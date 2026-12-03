@@ -21,6 +21,9 @@ namespace OrbitalAnte.Tests.EditMode
             List<SeaHaunt> haunts = SeaField.Build(rules, new SeededRandom(5), Radius, Depth);
             Assert.Greater(haunts.Count, 2, "a world that is half sea has several");
             Assert.LessOrEqual(haunts.Count, rules.mostHaunts);
+            // A world that is all deep ocean has about four times as many as one a quarter of which is (as far as they fit).
+            int all = SeaField.Build(rules, new SeededRandom(5), Radius, d => 40.0).Count, some = SeaField.Build(rules, new SeededRandom(5), Radius, d => d.Y > 0.5 ? 40.0 : 0.0).Count;
+            Assert.Greater(all, some * 2, "a little sea holds few, an ocean world many");
             for (int i = 0; i < haunts.Count; i++)
             {
                 Assert.AreEqual(1.0, haunts[i].Direction.Magnitude, 1e-9);

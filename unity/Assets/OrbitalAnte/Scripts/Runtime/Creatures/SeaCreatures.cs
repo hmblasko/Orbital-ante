@@ -63,7 +63,11 @@ namespace OrbitalAnte.Creatures
         CreatureConfig _config;
         readonly Dictionary<int, World> _worlds = new Dictionary<int, World>();
         readonly List<Live> _live = new List<Live>();
+        // A world's haunts are looked for on a background thread (the ground's rules are safe there).
+        readonly Dictionary<int, List<SeaHaunt>> _found = new Dictionary<int, List<SeaHaunt>>();
+        readonly Dictionary<int, PlanetJobs.Handle> _searches = new Dictionary<int, PlanetJobs.Handle>();
         float _nextThink;
+        bool _hasModel;
 
         /// <summary>Swimmers awake right now.</summary>
         public int LiveCount => _live.Count;
@@ -95,10 +99,13 @@ namespace OrbitalAnte.Creatures
             seas._world = world;
             seas._config = config;
             // Read the model while the run is being got ready, not on the frame the first one comes into range.
-            if (config != null && config.seas.creaturesInTheSeas)
+            seas._hasModel = OrbitalAnte.Look.ModelLibrary.Find(MawLayout.Model) != null || OrbitalAnte.Look.ModelLibrary.Find(BiterLayout.Model) != null;
+            if (config != null && config.seas.creaturesInTheSeas && seas._hasModel)
             {
                 OrbitalAnte.Look.ModelLibrary.MaterialFor(MawLayout.Model);
                 OrbitalAnte.Look.ModelLibrary.MaterialFor(BiterLayout.Model);
+                OrbitalAnte.Look.ModelLibrary.Find(MawLayout.Model + "Far");
+                OrbitalAnte.Look.ModelLibrary.Find(BiterLayout.Model + "Far");
             }
             return seas;
         }
@@ -115,9 +122,26 @@ namespace OrbitalAnte.Creatures
             PlanetTerrain terrain = surface.Terrain;
             if (terrain.HasSea)
             {
-                var random = GameSession.Stream("sea.creatures." + surface.Body.Spec.id);
-                double sea = terrain.SeaLevel;
-                w = new World { Haunts = SeaField.Build(_config.seas, random, surface.SurfaceRadius + sea, d => sea - terrain.Height(d)) };
+                if (!_found.TryGetValue(body, out List<SeaHaunt> haunts))
+                {
+                    // A search that was thrown away (the jobs were reset under it) is started again.
+                    if (_searches.TryGetValue(body, out PlanetJobs.Handle old) && old.Cancelled) _searches.Remove(body);
+                    if (!_searches.ContainsKey(body))
+                    {
+                        var random = GameSession.Stream("sea.creatures." + surface.Body.Spec.id);
+                        double sea = terrain.SeaLevel, radius = surface.SurfaceRadius + sea;
+                        SeaFieldRules rules = _config.seas;
+                        // Patient, like the search for bases: the ground under the player always comes first.
+                        _searches[body] = PlanetJobs.Run(() =>
+                            {
+                                try { return SeaField.Build(rules, random, radius, d => sea - terrain.Height(d)); }
+                                catch (System.Exception e) { Debug.LogException(e); return new List<SeaHaunt>(); }
+                            },
+                            result => { _found[body] = result; _searches.Remove(body); }, () => -2e6f + 320f, true);
+                    }
+                    return null;   // not found yet: ask again later
+                }
+                w = new World { Haunts = haunts };
                 w.Gone = new bool[w.Haunts.Count];
                 w.Awake = new bool[w.Haunts.Count];
                 w.Dead = new HashSet<int>[w.Haunts.Count];
@@ -148,7 +172,7 @@ namespace OrbitalAnte.Creatures
             int body = focus != null ? focus.Neighbourhood : -1;
             PlanetSurface surface = body > 0 && _world.Planets != null ? _world.Planets.SurfaceOf(body) : null;
             SeaFieldRules rules = _config.seas;
-            World w = rules.creaturesInTheSeas && surface != null && surface.Ready ? WorldOf(body) : null;
+            World w = rules.creaturesInTheSeas && _hasModel && surface != null && surface.Ready ? WorldOf(body) : null;
             Vector3 at = w != null ? surface.Body.transform.InverseTransformPoint(focus.transform.position) : Vector3.zero;
 
             // Put away whoever the player has left behind (or everyone, on leaving the world).
@@ -198,7 +222,7 @@ namespace OrbitalAnte.Creatures
             int bodyIndex = body;
             Vector3 home = world.TransformPoint(Place(surface, haunt));
             Quaternion facing = Quaternion.LookRotation(along.normalized, up);
-            System.Func<Vector3, MawWater> water = place => WaterAt(bodyIndex, place);
+            System.Func<Vector3, MawWater> water = place => WaterAt(bodyIndex, place, true);
             Component who;
             string id = w.Id;
             int hauntIndex = best;
@@ -216,7 +240,7 @@ namespace OrbitalAnte.Creatures
             }
             else
             {
-                Maw maw = Maw.Create(home, facing, w.Root, _config, "Maw " + best, water);
+                Maw maw = Maw.Create(home, facing, w.Root, _config, "Maw " + best, (place, floor) => WaterAt(bodyIndex, place, floor));
                 if (maw != null) maw.Credit = new CreatureCredit(MawLayout.Model, bodyIndex, OrbitalAnte.Tasks.TaskIds.Creature(id, hauntIndex, 0));
                 who = maw;
             }
@@ -247,7 +271,8 @@ namespace OrbitalAnte.Creatures
             return SpaceConvert.ToVector3(haunt.Direction * r);
         }
 
-        MawWater WaterAt(int body, Vector3 place)
+        /// <summary>Up, the water over a place and how the sea is moving there need no ground height; the sea floor does, and is only worked out when asked for.</summary>
+        MawWater WaterAt(int body, Vector3 place, bool floor)
         {
             // No up until the world is ready: a zero up leaves an animal as it is, where +Y would tip it over.
             var water = new MawWater { Up = Vector3.zero };
@@ -255,12 +280,13 @@ namespace OrbitalAnte.Creatures
             PlanetSurface surface = planets != null ? planets.SurfaceOf(body) : null;
             if (surface == null || !surface.Ready) return water;
             Vector3 from = place - surface.Body.transform.position;
-            if (from.sqrMagnitude > 1e-6f) water.Up = from.normalized;
-            GroundReading reading = planets.Read(body, place);
-            if (reading.Known)
+            float r = from.magnitude;
+            if (r > 1e-3f) water.Up = from / r;
+            water.Above = (float)(surface.SurfaceRadius + surface.Terrain.SeaLevel) - r;
+            if (floor)
             {
-                water.Above = (float)-reading.AboveSea;
-                water.Below = (float)reading.AboveGround;
+                GroundReading reading = planets.Read(body, place);
+                if (reading.Known) water.Below = (float)reading.AboveGround;
             }
             if (_world.System != null) water.Flow = _world.System.GroundVelocityAt(body, place);
             return water;

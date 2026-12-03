@@ -71,7 +71,7 @@ namespace OrbitalAnte.Creatures
                 case MawMode.Gape: return t < MawBrain.LockAt ? 0.25 + 0.30 * Smooth(t / MawBrain.LockAt) : 0.55 + 0.45 * Smooth((t - MawBrain.LockAt) / 0.10);
                 case MawMode.Inhale: return 1.0;
                 case MawMode.Chew: return 0.30 + 0.45 * Math.Abs(Math.Cos(t * Math.PI * 3.0));
-                case MawMode.Reel: return 0.6;
+                case MawMode.Reel: return 0.4;
                 case MawMode.Spent: return 0.04;
                 case MawMode.Flee: return 0.3;
                 default: return 0.12;

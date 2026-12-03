@@ -82,8 +82,12 @@ namespace OrbitalAnte.Creatures
         bool _threatens = true;
         public bool Alive => Body != null && Body.Alive;
         public event System.Action<Maw> Died;
-        /// <summary>What the water is like at a place in Unity's space. Null: the combat arena, where the air stands in for a sea.</summary>
-        [System.NonSerialized] public System.Func<Vector3, MawWater> Water;
+        /// <summary>
+        /// What the water is like at a place in Unity's space. Null: the combat arena, where the air stands in for a sea.
+        /// The second argument says whether the sea floor is wanted: that is the dear part (a ground height), so it is
+        /// asked five times a second and <see cref="MawWater.Below"/> is 0 when it was not.
+        /// </summary>
+        [System.NonSerialized] public System.Func<Vector3, bool, MawWater> Water;
 
         static readonly List<Maw> Everyone = new List<Maw>();
         public static IReadOnlyList<Maw> All => Everyone;
@@ -104,16 +108,16 @@ namespace OrbitalAnte.Creatures
         SphereCollider _throat;
         ScreamRings _rings;
         Vector3 _homeLocal, _thrown;
-        bool _blocked, _lookedForPlayer;
-        float _unposed, _ringIn;
+        bool _blocked, _lookedForPlayer, _throatOpen;
+        float _unposed, _ringIn, _below = 20f, _floorIn;
+        MawWater _here;
         FpsController _walker;
-        CharacterController _walkerBody;
         OrbitalAnte.Ship.Astronaut _crew;
         MawMode _lastMode = MawMode.Drift;
         Material _material;
 
         /// <summary>Makes a Drifting maw with its head at a place. Null if its model is not in the game.</summary>
-        public static Maw Create(Vector3 position, Quaternion rotation, Transform parent, CreatureConfig config, string name = null, System.Func<Vector3, MawWater> water = null)
+        public static Maw Create(Vector3 position, Quaternion rotation, Transform parent, CreatureConfig config, string name = null, System.Func<Vector3, bool, MawWater> water = null)
         {
             if (ModelLibrary.Find(MawLayout.Model) == null)
             {
@@ -253,9 +257,9 @@ namespace OrbitalAnte.Creatures
 
         // ------------------------------------------------------------------ every frame
 
-        MawWater WaterAt(Vector3 at)
+        MawWater WaterAt(Vector3 at, bool floor = false)
         {
-            if (Water != null) return Water(at);
+            if (Water != null) return Water(at, floor);
             // The arena: its air stands in for a sea, and the ground is the sea floor.
             Vector3 up = transform.up;
             float below = 40f;
@@ -279,7 +283,8 @@ namespace OrbitalAnte.Creatures
         {
             var senses = new MawSenses
             {
-                Blocked = _blocked, Home = D(transform.InverseTransformPoint(HomeWorld)),
+                // Water too shallow to keep its back under and its belly off the bottom is a wall to it.
+                Blocked = _blocked || here.Above + here.Below < _rules.keepUnder + _rules.keepOff, Home = D(transform.InverseTransformPoint(HomeWorld)),
                 WaterAbove = here.Above, FloorBelow = here.Below,
             };
             eye = CombatWorld.PlayerPresent ? CombatWorld.PlayerEye : null;
@@ -291,7 +296,7 @@ namespace OrbitalAnte.Creatures
                 senses.Hostile = true;
                 senses.Player = D(transform.InverseTransformPoint(chest));
                 // It takes no notice of anyone who is not in the water with it (in the arena, everyone is).
-                senses.PlayerInWater = Water == null || (Suit != null && Water(chest).Above > 0.3f);
+                senses.PlayerInWater = Water == null || (Suit != null && Water(chest, false).Above > 0.3f);
             }
             _inReach = Water == null || senses.PlayerInWater;
             return senses;
@@ -303,7 +308,13 @@ namespace OrbitalAnte.Creatures
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f) return;
 
-            MawWater here = WaterAt(transform.position);
+            // The sea floor under it is asked about five times a second; between, it is moved by its own climb.
+            _floorIn -= dt;
+            bool floor = _floorIn <= 0f || Water == null;
+            MawWater here = WaterAt(transform.position, floor);
+            if (floor) { _below = here.Below; _floorIn = 0.2f; }
+            here.Below = _below;
+            _here = here;
             // "Up" changes as it swims round its world.
             if (here.Up.sqrMagnitude > 0.5f) transform.rotation = Quaternion.FromToRotation(transform.up, here.Up) * transform.rotation;
 
@@ -323,6 +334,7 @@ namespace OrbitalAnte.Creatures
             WindupTell.Tell(this, _windup.Step(Windups.Maw(orders)), GapeSound, AimSound, MouthPoint());
             _threatens = orders.Mode != MawMode.Inhale || orders.Pull.Magnitude > 1e-9;
             Vector3 moved = Move(orders, dt);
+            _below += moved.y;
             // Cruising far from anyone it is posed five times a second, not every frame.
             Transform near = CombatWorld.PlayerEye;
             bool far = near == null || (near.position - transform.position).sqrMagnitude > 90f * 90f;
@@ -352,9 +364,8 @@ namespace OrbitalAnte.Creatures
                 if (_ringIn <= 0f) { beat = true; _ringIn = 0.3f; }
             }
             else _ringIn = 0f;
-            Transform head = _node[0];
-            Vector3 forward = head != null ? head.forward : transform.forward;
-            _rings.Run(drawing, beat, MouthPoint(), forward, transform.up, _rules.pullReach * (float)Body.PullShare, _rules.pullCone, dt);
+            // Along the way it really pulls (straight ahead of the animal), not the way its nose is tipped.
+            _rings.Run(drawing, beat, MouthPoint(), transform.forward, transform.up, _rules.pullReach * (float)Body.PullShare, _rules.pullCone, dt);
         }
 
         /// <summary>What it does to the player this frame: draws them in, holds them in its mouth, bites, throws them out.</summary>
@@ -368,8 +379,11 @@ namespace OrbitalAnte.Creatures
                 Vector3 want = MouthPoint() - transform.up * 0.3f;
                 if (suit != null)
                 {
-                    Vector3 to = (want - suit.position) / Mathf.Max(dt, 0.02f);
-                    suit.linearVelocity = here.Flow + Vector3.ClampMagnitude(to, 14f);
+                    // Their chest goes to its mouth (the suit's own origin is at their boots).
+                    Vector3 chest = eye.position - here.Up * 0.5f;
+                    Vector3 to = (MouthPoint() - chest) / Mathf.Max(dt, 0.02f);
+                    // At the end of a taut tether the line wins: it cannot drag them further out.
+                    if (_crew == null || !_crew.TetherTaut) suit.linearVelocity = here.Flow + Vector3.ClampMagnitude(to, 14f);
                 }
                 else if (_walker != null) _walker.Carry(Vector3.ClampMagnitude((want - _walker.transform.position) / Mathf.Max(dt, 0.02f), 10f));
             }
@@ -377,15 +391,20 @@ namespace OrbitalAnte.Creatures
             {
                 if (suit != null)
                 {
-                    if (pull != Vector3.zero) suit.AddForce(pull * dt, ForceMode.VelocityChange);
+                    if (pull != Vector3.zero)
+                    {
+                        suit.AddForce(pull * dt, ForceMode.VelocityChange);
+                        // Standing on the sea floor their legs would walk a push off: there it is added to their walk.
+                        _crew.Draw(pull * 0.5f);
+                    }
                     if (orders.Spit.SqrMagnitude > 0.0) suit.linearVelocity = here.Flow + transform.TransformDirection(V(orders.Spit));
                 }
-                else if (_walkerBody != null)
+                else if (_walker != null)
                 {
                     // The arena's player has no water to be drawn through: they are slid over the ground, and can still walk against it.
                     if (orders.Spit.SqrMagnitude > 0.0) _thrown = transform.TransformDirection(V(orders.Spit));
                     Vector3 slide = Vector3.ProjectOnPlane(pull * 0.5f + _thrown, transform.up);
-                    if (slide.sqrMagnitude > 0.0001f && _walkerBody.enabled) _walkerBody.Move(slide * dt);
+                    if (slide.sqrMagnitude > 0.0001f) _walker.Push(slide);
                     _thrown *= Mathf.Max(0f, 1f - 2.5f * dt);
                 }
             }
@@ -433,8 +452,16 @@ namespace OrbitalAnte.Creatures
                 if (_fin[side] != null) _fin[side].SetLocalPositionAndRotation(V(_pose.FinPosition[side]), Q(_pose.FinRotation[side]));
             if (_backFin != null) _backFin.SetLocalPositionAndRotation(V(_pose.BackFinPosition), Q(_pose.BackFinRotation));
             if (_tailFin != null) _tailFin.SetLocalPositionAndRotation(V(_pose.TailFinPosition), Q(_pose.TailFinRotation));
-            // The way down its throat is open only while its mouth is wide.
-            if (_throat != null) _throat.enabled = _pose.Gape > 0.5 && Body.JawOn;
+            // The way down its throat is open only while it draws in or holds: the reward is for facing its pull.
+            bool open = (orders.Mode == MawMode.Inhale || orders.Mode == MawMode.Chew) && Body.JawOn;
+            if (_throat != null && open != _throatOpen)
+            {
+                _throatOpen = open;
+                _throat.enabled = open;
+            }
+            // Someone it holds is in its mouth: the way down is then further back, so their shot does not start inside it.
+            if (_throat != null && open)
+                _throat.center = new Vector3(0f, (float)MawLayout.Mouth.Y - 0.14f, (float)MawLayout.Mouth.Z - (orders.Holding ? 1.0f : 0.45f));
         }
 
         // ------------------------------------------------------------------ being hit
@@ -469,12 +496,20 @@ namespace OrbitalAnte.Creatures
                     outcome.Label = "Maw jaw";
                     if (result.JawLost) LoseJaw(hit.Direction);
                     break;
+                case MawPiece.Throat when _node[0] != null && Vector3.Dot(hit.Direction, _node[0].forward) > -0.3f:
+                    // Through its cheek from the side, not down its throat: that is skull.
+                    result = Body.HitHead(hit.Damage);
+                    outcome.Label = "Maw skull";
+                    armour = true;
+                    break;
                 case MawPiece.Throat:
                     result = Body.HitTrunk(hit.Damage, throat: true);
                     outcome.Label = "Maw throat";
                     soft = true;
+                    // It rings like a head: this is the place to shoot.
+                    outcome.Head = true;
                     // Enough down its throat and it chokes: whatever it was doing is over.
-                    choked = !result.Killed && Brain.Throat(result.Throat);
+                    choked = !result.Killed && Brain.Throat(result.Throat * MawBody.ThroatTimes);   // (chokeDamage is in damage done, as the asset holds it)
                     break;
                 case MawPiece.Seg:
                     result = Body.HitTrunk(hit.Damage);
@@ -497,7 +532,7 @@ namespace OrbitalAnte.Creatures
             Vector3 push = transform.InverseTransformDirection(hit.Direction);
             if (!killed)
             {
-                MawSenses senses = Senses(WaterAt(transform.position), out _, out bool hostile);
+                MawSenses senses = Senses(_here, out _, out bool hostile);
                 // Hurt by someone it can reach it comes for them; by someone on the shore it makes off and down.
                 if (hostile) Brain.Hurt(senses.PlayerInWater);
                 if (choked)
@@ -587,12 +622,12 @@ namespace OrbitalAnte.Creatures
         }
 
         /// <summary>A piece leaves the animal as a loose physics object.</summary>
-        WalkerChunk Throw(Transform piece, string name, float mass, Vector3 velocity)
+        WalkerChunk Throw(Transform piece, string name, float mass, Vector3 velocity)   // (the water's own speed is the last one read: pieces leave from where it is)
         {
             WalkerChunk chunk = WalkerChunk.Make(name, piece.position, piece.rotation, LooseParent, mass, _rules.pieceLife, _rules.maxLoosePieces);
             Loosen(piece, chunk.transform);
             // Thrown from the water it was in: a spinning world's sea is moving.
-            chunk.Body.linearVelocity = WaterAt(piece.position).Flow + velocity;
+            chunk.Body.linearVelocity = _here.Flow + velocity;
             chunk.Body.angularVelocity = Random.onUnitSphere * Random.Range(1.5f, 4f);
             return chunk;
         }
@@ -633,6 +668,7 @@ namespace OrbitalAnte.Creatures
             Vector3 middle = _node[3] != null ? _node[3].position : transform.position;
             if (_rings != null) _rings.Stop();
             if (_throat != null) _throat.enabled = false;
+            _throatOpen = false;
             for (int side = 0; side < MawLayout.Fins; side++)
                 if (_fin[side] != null) LoseFin(side, hit.Direction);
             if (_backFin != null) LoseBackFin(hit.Direction);
@@ -675,7 +711,7 @@ namespace OrbitalAnte.Creatures
                     Quiet(chunk.gameObject.AddComponent<MeshRenderer>());
                     var ball = chunk.gameObject.AddComponent<SphereCollider>();
                     ball.radius = 0.09f;
-                    chunk.Body.linearVelocity = WaterAt(at).Flow + (Random.onUnitSphere + up * 0.5f).normalized * Random.Range(3f, 6f);
+                    chunk.Body.linearVelocity = _here.Flow + (Random.onUnitSphere + up * 0.5f).normalized * Random.Range(3f, 6f);
                     chunk.Body.angularVelocity = Random.onUnitSphere * 6f;
                 }
             }

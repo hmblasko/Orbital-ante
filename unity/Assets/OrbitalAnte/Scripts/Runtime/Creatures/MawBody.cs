@@ -17,14 +17,14 @@ namespace OrbitalAnte.Creatures
         /// <summary>The skull: it knocks.</summary>
         public double Head;
 
-        public static MawHp Default => new MawHp { Fin = 60, BackFin = 45, TailFin = 90, Jaw = 140, Trunk = 320, Head = 420 };
+        public static MawHp Default => new MawHp { Fin = 60, BackFin = 45, TailFin = 90, Jaw = 100, Trunk = 320, Head = 420 };
     }
 
     public struct MawHit
     {
         public int FinLost;
         public bool BackFinLost, TailFinLost, JawLost, Killed;
-        /// <summary>Damage that went down its throat with this hit (the brain counts it toward a choke).</summary>
+        /// <summary>The damage of a hit that went down its throat, before it is multiplied (the brain counts it toward a choke).</summary>
         public double Throat;
         public bool Lost => FinLost >= 0 || BackFinLost || TailFinLost || JawLost;
         public static MawHit None => new MawHit { FinLost = -1 };
@@ -124,7 +124,7 @@ namespace OrbitalAnte.Creatures
             MawHit hit = MawHit.None;
             if (!Alive) return hit;
             double done = Math.Max(0.0, damage) * (throat ? ThroatTimes : 1.0);
-            if (throat) hit.Throat = done;
+            if (throat) hit.Throat = Math.Max(0.0, damage);
             Trunk -= lethal ? Trunk : done;
             if (Trunk <= 0.0) Die(ref hit);
             return hit;
