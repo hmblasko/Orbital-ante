@@ -18,6 +18,12 @@ namespace OrbitalAnte.Planets
         /// two canyons meet the floor is as deep as the deeper one, not both depths added together.
         /// </summary>
         public double Cut;
+        /// <summary>
+        /// How sandy the ground is here, 0 to 1 (Ralph loop pass 14): the share of their height the dunes are drawn at, as
+        /// <see cref="PlanetTerrain.Sand"/> gives it, carried out of the height sum so the ground's colour shows the
+        /// Ambusher's sand at no extra cost. A far tile works it out from coarser ground and may differ a little by a sea.
+        /// </summary>
+        public float Sand;
     }
 
     /// <summary>One formation pressed into a body's surface at a particular spot.</summary>
@@ -51,6 +57,8 @@ namespace OrbitalAnte.Planets
 
         public float TintR, TintG, TintB;
         public float TintStrength;
+        /// <summary>A field of sand (<see cref="PlanetTerrain.IsSandField"/>), set once a world's stamps are placed.</summary>
+        public bool SandField;
     }
 
     /// <summary>One ready-made shape stood on (or floating on, or hidden inside) a body.</summary>

@@ -509,8 +509,15 @@ namespace OrbitalAnte.Tasks
         /// </summary>
         public const string KeptAway = "KILLS PAY ONLY WHEN IT CAN GET AT YOU";
 
+        /// <summary>
+        /// The note when the Ambusher is killed after it was kept from the player out on a world (off its sand, beyond where
+        /// it comes up to strike, or above it): it says why it could not answer them as well as that it pays nothing
+        /// (Ralph loop pass 14, from its design review).
+        /// </summary>
+        public const string SandBound = "IT CANNOT LEAVE ITS SAND · NO PAY OUT OF REACH";
+
         /// <summary>The note for a kill that pays nothing because the creature could not reach the player.</summary>
-        public static string NoPayNote(string kind) => Swims(kind) ? OutOfReach : KeptAway;
+        public static string NoPayNote(string kind) => Swims(kind) ? OutOfReach : kind == "Ambusher" ? SandBound : KeptAway;
 
         /// <summary>The creatures of the seas (<see cref="Creatures.SeaCreatures"/>): the Drifting maw and the Pack biter.</summary>
         public static bool Swims(string kind) => kind == "Maw" || kind == "Biter";

@@ -882,6 +882,39 @@ namespace OrbitalAnte.Tests
             return log;
         }
 
+        /// <summary>
+        /// An Ambusher on a world (Ralph loop pass 14): the times the end of its sand stopped it as it tunnelled after the
+        /// player are counted with it, so a playtest can tell whether the edge of the dunes is felt in play. Never for any
+        /// other animal, nor for a worm in the practice range, which has no sand.
+        /// </summary>
+        [Test]
+        public void AWormOnAWorld_CountsTheTimesItsSandsEdgeStoppedIt()
+        {
+            PlaytestLog log = NewLog();
+            var worm = new Thing("worm");
+            var range = new Thing("range worm");
+            var strider = new Thing("strider");
+            log.Woke(10f, worm, "Ambusher", "Mars", 1, 95f, false);
+            log.Woke(11f, range, "Ambusher", "practice range", 0, 20f, false, true);
+            log.Woke(12f, strider, "Strider", "Mars", 1, 100f, false);
+            log.EdgeStops(worm, 1);
+            log.EdgeStops(worm, 3);
+            log.Finish(100f, RunEnd.Left, "", 1, 0);
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("came up at its sand's edge 3 times, stopped there by the end of the sand", report, "the latest count");
+            Assert.AreEqual(1, Occurrences(report, "sand's edge"), "only the worm on a world");
+            Assert.AreEqual(-1, log.Find(strider).EdgeStops);
+            Assert.AreEqual(-1, log.Find(range).EdgeStops);
+            log.EdgeStops(new Thing("never woken"), 2);
+        }
+
+        static int Occurrences(string text, string part)
+        {
+            int n = 0;
+            for (int at = text.IndexOf(part, System.StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, System.StringComparison.Ordinal)) n++;
+            return n;
+        }
+
         [Test]
         public void TheReport_HasASectionForEachProtocol_AndCountsNeverPercentages()
         {

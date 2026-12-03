@@ -301,6 +301,7 @@ namespace OrbitalAnte.Playtest
             PlaytestLog log = Log;
             if (log == null || who == null) return;
             if (who is Walker walker) log.Slips(who, walker.FootSlips);
+            if (who is Ambusher worm && worm.Footing is LandFooting) log.EdgeStops(who, worm.EdgeStops);
             log.PutAway(At, who);
         }
 
@@ -527,6 +528,7 @@ namespace OrbitalAnte.Playtest
                 case Screamer screamer: return screamer.Footing;
                 case Stalker stalker: return stalker.Footing;
                 case Hunter hunter: return hunter.Footing;
+                case Ambusher ambusher: return ambusher.Footing;
                 default: return null;
             }
         }
@@ -727,11 +729,14 @@ namespace OrbitalAnte.Playtest
             _aimTarget = target;
         }
 
-        /// <summary>Just before the log is finished: the slips of the walkers still about, and a wake still being timed.</summary>
+        /// <summary>Just before the log is finished: the slips of the walkers and the edge stops of the worms still about, and a wake still being timed.</summary>
         public void BeforeEnd(PlaytestLog log, Moment t)
         {
             for (int i = 0; i < _watched.Count; i++)
+            {
                 if (_watched[i] is Walker walker && walker != null) log.Slips(walker, walker.FootSlips);
+                if (_watched[i] is Ambusher worm && worm != null && worm.Footing is LandFooting) log.EdgeStops(worm, worm.EdgeStops);
+            }
             if (_waking != null) FinishWake(log);
         }
 
@@ -842,6 +847,7 @@ namespace OrbitalAnte.Playtest
                     o.Label, o.Zone, o.Severed, o.Killed, gun, range, credit != null ? credit.Claim : null, creature.InReach);
                 Watch(target);
                 if (o.Killed && target is Walker walker) log.Slips(target, walker.FootSlips);
+                if (o.Killed && target is Ambusher worm && worm.Footing is LandFooting) log.EdgeStops(target, worm.EdgeStops);
                 return;
             }
             if (o.Enemy || o.Disarmed) log.PersonHit(t, gun, o.Label, o.Head, o.Severed, o.Disarmed, o.Killed, o.HeadshotKill, range);
@@ -1004,6 +1010,8 @@ namespace OrbitalAnte.Playtest
                 // After a soldier: its fight with the camps goes on, and how near the player is.
                 if (who is ICampFoe foe && !ReferenceEquals(foe.Camp.Person, null)) log.CampFightGoesOn(t, who, PlaytestHooks.RangeTo(who));
                 if (a.SeenAt >= 0f || view == null) continue;
+                // Wholly under the ground (an Ambusher woken on a world, or between tries) it is not there to be seen.
+                if (who is Ambusher worm && !worm.Showing) continue;
                 Vector3 at = PlaytestHooks.PositionOf(who);
                 if (!PlaytestHooks.InFrame(view, at, out float from) || from > MostInView) continue;
                 if (GroundBetween(who, view.transform.position, at)) continue;
@@ -1039,7 +1047,8 @@ namespace OrbitalAnte.Playtest
                 case Screamer screamer: return screamer.AwareOfPlayer;
                 case Maw maw: return maw.AwareOfPlayer;
                 case BiterShoal pack: return pack.AwareOfPlayer;
-                case Ambusher ambusher: return ambusher.Alive && ambusher.Brain != null && AmbusherAfter(ambusher.Brain.Mode);
+                // Feeling them or coming for them (never a worm that only comes up by itself), whether it can reach them or not.
+                case Ambusher ambusher: return ambusher.Brain != null && ambusher.Hunting;
                 // After the player (not a soldier) and coming: going to a place it heard, rushing, gaping or lunging.
                 case Stalker stalker: return stalker.AwareOfPlayer && StalkerAfter(stalker.Brain.Mode);
                 // After the player (not a soldier): it sees them or, hurt, knows where they are, is going where it last saw
@@ -1048,10 +1057,6 @@ namespace OrbitalAnte.Playtest
                 default: return false;
             }
         }
-
-        /// <summary>Rearing, striking, holding, or coming after footsteps under the ground: the Ambusher knows where someone is.</summary>
-        static bool AmbusherAfter(AmbusherMode mode) =>
-            mode == AmbusherMode.Coil || mode == AmbusherMode.Strike || mode == AmbusherMode.Hold || mode == AmbusherMode.Tunnel || mode == AmbusherMode.Rise;
 
         /// <summary>Going to a place it heard, rushing, gaping or lunging: the Blind stalker is after someone.</summary>
         static bool StalkerAfter(StalkerMode mode) =>

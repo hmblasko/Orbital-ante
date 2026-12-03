@@ -159,10 +159,11 @@ namespace OrbitalAnte.Tests.EditMode
                     Assert.AreEqual(Regex.Matches(text, @"outcome\.Enemy = true;").Count, Regex.Matches(text, @"outcome\.Enemy = true;\s*outcome\.Target = this;").Count,
                         name + ": every hit that counts as an enemy names it as the target");
                     // A swimmer reaches only someone in the water with it; a creature that lives on the worlds' ground
-                    // until it has been kept from the player a while (LandReach), and the caves' two in a cave network the
-                    // same (the Blind stalker since pass 11, the Cave hunter since pass 12); the rest can always come to them.
+                    // until it has been kept from the player a while (LandReach; the Ambusher in its sand since pass 14), and
+                    // the caves' two in a cave network the same (the Blind stalker since pass 11, the Cave hunter since pass
+                    // 12); the rest can always come to them.
                     bool swims = name == "Maw" || name == "Biter";
-                    bool onLand = name == "Walker" || name == "Roller" || name == "Screamer";
+                    bool onLand = name == "Walker" || name == "Roller" || name == "Screamer" || name == "Ambusher";
                     bool inCave = name == "Stalker" || name == "Hunter";
                     if (swims)
                     {
@@ -203,6 +204,13 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.LessOrEqual(CreatureTiers.KeptAway.Length, 46, "as short as the readout's other notes");
             foreach (string kind in CreatureTiers.Kinds)
                 StringAssert.DoesNotContain(kind.ToUpperInvariant(), CreatureTiers.KeptAway, "never a placeholder name on screen");
+            // The Ambusher in its sand (Ralph loop pass 14) says why it could not answer: it cannot leave the sand.
+            Assert.AreEqual(CreatureTiers.SandBound, CreatureTiers.NoPayNote("Ambusher"));
+            StringAssert.Contains("SAND", CreatureTiers.SandBound, "it says what kept it from the player");
+            StringAssert.Contains("REACH", CreatureTiers.SandBound, "and when a kill pays");
+            Assert.LessOrEqual(CreatureTiers.SandBound.Length, 46, "as short as the readout's other notes");
+            foreach (string kind in CreatureTiers.Kinds)
+                StringAssert.DoesNotContain(kind.ToUpperInvariant(), CreatureTiers.SandBound, "never a placeholder name on screen");
         }
     }
 }

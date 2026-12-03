@@ -165,6 +165,20 @@ apart from the two known `excludeLayers` errors.
 The full rule tests ran after the pass's last fixes: 3,378 tests, 3,377 passed, 0 failed, 1 skipped (the cabin bake
 check). The runtime compiles apart from the two known `excludeLayers` errors.
 
+## Pass 14 (3 Dec 2026): after the Ambusher lives in the sand
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | Where the worm can get you can be seen: the sand has a colour of its own (`PlanetTerrain.ColorAt`), paler or darker than the ground it lies on, coming in over a few metres where its sand begins (a typical colour difference of 9 to 32 at the 23 edges tested on four worlds; 5 is plain), from the ship and from the edge of the dunes; a kill from where it could never reach says why (IT CANNOT LEAVE ITS SAND · NO PAY OUT OF REACH). The design review would have taken a point for an edge the player could not see; the colour closes it | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The Ambusher lives in the sand of Mars, Titan, inside Saturn and Earth's dune fields (`BurrowField`, `BurrowGround`, `BurrowReach`, held by `AmbusherInTheSandTests` on the real terrain): sand is exactly where the dunes are drawn, burrows are seeded per world, a worm is woken buried and never leaves its sand; a player just off the sand is felt, tunnelled to and struck on all four worlds, one on the rock past its strike or perched over it never is and its kill pays nothing; its hold lets go of someone driven off or lifted clear. The dunes are a choice of route with a known danger, and Titan and Saturn have a third kind of animal | Its fights with the camps (next pass); giving way within the shared cap; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,398 tests, 3,397 passed, 0 failed, 1 skipped (the cabin bake
+check). The runtime compiles apart from the two known `excludeLayers` errors.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -190,8 +204,8 @@ check). The runtime compiles apart from the two known `excludeLayers` errors.
    taking cover from a creature, a creature hearing a soldier who is not firing and a squad's voices on meeting one
    wait for a playtest to ask for them.
 13. **Gameplay: the cave and burrow creatures on the worlds.** The Blind stalker is done in pass 11
-   (`docs/reports/cave-creatures.md`) and the Cave hunter in pass 12 (`docs/reports/cave-hunter.md`): one animal to a
-   cave network, which kind by the kind of cave. Still to do: the Ambusher on soft ground (its haunts, its footing, its
-   waking and its credit, then pass 10's camp rules; the brief's soft ground is not yet known to the terrain), and the
-   hunter's drop from a cave roof and the skitter of its legs (the brief; pass 12's design review), which want the Deck
-   to judge first. After pass 13 the Ambusher is the last piece of line 4 that can be built in the cloud.
+   (`docs/reports/cave-creatures.md`), the Cave hunter in pass 12 (`docs/reports/cave-hunter.md`) and the Ambusher in
+   pass 14 (`docs/reports/ambusher-in-the-sand.md`: it lives in the sand, which is where the dunes are drawn, and the
+   sand has a colour of its own). Still to do: the Ambusher and the camps (pass 10's rules; the first item of pass 15),
+   and the hunter's drop from a cave roof and the skitter of its legs (the brief; pass 12's design review), which want the
+   Deck to judge first. After pass 15 line 4 has nothing more that can be built in the cloud.

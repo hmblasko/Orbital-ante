@@ -68,6 +68,21 @@ namespace OrbitalAnte.Creatures
 
         public void Flinch(Vec3d push) => _flinchSpeed += push;
 
+        /// <summary>
+        /// Wholly under the ground from the start (Ralph loop pass 14: how a world wakes one, buried): its head down its hole
+        /// and the heap over it flat, to swell up to a buried worm's heap, never shown at full size on the first frame.
+        /// </summary>
+        public void StartUnder(AmbusherPose pose)
+        {
+            _mode = AmbusherMode.Under;
+            _sinceMode = 1.0;
+            _blend = 0.14;
+            _y = _fromY = -Depth;
+            _z = _fromZ = 0.0;
+            _mound = 0.0;
+            if (pose != null) pose.Mound = 0.0;
+        }
+
         static double Smooth(double x)
         {
             x = Math.Max(0.0, Math.Min(1.0, x));

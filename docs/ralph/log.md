@@ -841,3 +841,78 @@ Ambusher on soft ground (gap 13), the hunter's drop from a cave roof and the ski
 on soft ground, if the terrain's own sums (its soil on gentle ground, its dunes) can say where the ground is soft within
 one pass; otherwise the biggest piece of line 3 or 6 that can be closed without the Deck, or the report that the loop
 has done what it can on paper.
+
+## Pass 14 (3 Dec 2026): the Ambusher lives in the sand
+
+**Gap closed:** gap 13 for the Ambusher. It lived only in the practice range, because the worlds had no "soft ground"
+(the brief) for it to live in. The terrain's own sums can say where it is: sand is where the dunes are drawn.
+
+**Built** (report `docs/reports/ambusher-in-the-sand.md`):
+
+- `PlanetTerrain.Sand` and `TerrainPoint.Sand`: the share of their height the dunes are drawn at, from the dune country
+  of a world's profile (handed out of the height sum, so the sand and the dunes never disagree) or a stamped field of
+  sand (`IsSandField`: barchan, linear and star dunes, sand seas); plain C#, safe on any thread, no garbage. Mars,
+  Titan and inside Saturn have dune country (a quarter to a third of their ground), Earth only its dune fields.
+- `BurrowField` (plain C#): one burrow for every `sandPerBurrow` 60,000 square metres of sand, at most `mostBurrows` 12,
+  on sand at least `sandAtLeast` 0.5 with sand `sandAround` 8 m off on four sides, no steeper than `burrowSlope` 0.5,
+  dry, clear of caves, 70 m apart, 60 m from the other haunts, 80 m from camps and bases, 250 m from the pad; a seeded
+  stream of their own (`land.burrows.<world>`), after the other haunts in the list so none moves or is renumbered; lived
+  in by the haunts' rule. Found on the haunts' patient job by `LandCreatures`, which wakes a worm buried
+  (`StartUnder`, `ClearSand`).
+- `BurrowGround`: it moves, comes up and strikes only in its sand, so the edge of the sand is the edge of its world;
+  tunnelling after someone off its sand it comes up at the edge, and stopped where it cannot come up it gives up and
+  goes home. `Ambusher` on a world: `Footing`, `Burrow`, `Steepest`, `Credit`, `Move` in its sand, `ClearAbove` by the
+  terrain's sums, the drag through `Astronaut.Carry`.
+- `BurrowReach` (its pay, on `LandReach`): someone it could never come up and strike (no sand within its rear range,
+  4.3 m, of their feet; beyond where it roams; perched over 1 m up on something or on their jets) is somewhere it cannot
+  follow; only its own fight answers; out of reach after 4 s, and the note says IT CANNOT LEAVE ITS SAND · NO PAY OUT
+  OF REACH (`CreatureTiers.SandBound`).
+- From the reviews: the hold lets go of someone driven off or lifted clear, and the suit is carried in the air too
+  (never upward); one rear range for its warning and its pay; a worm that comes up by itself is after nobody
+  (`AfterPlayer`, `Hunting`); the player's place in its parent's space; the heap swells from flat; the hold survives a
+  pause; its pictures only when it lives in the sand; hitboxes synced only within 30 m; the sand looked at first in the
+  burrow search. And the sand's colour (`ColorAt`): the world's own sand-field colours at their strengths, at least 0.2
+  lighter or darker than the ground it lies on, bleached toward a pale grey where pale sand cannot be made paler, coming
+  in over a few metres round sand 0.5, so the edge of its world can be seen from the ship and from the dunes' edge.
+- The playtest log: its footing and sight, its notice by `Hunting`, and for each worm on a world how often it came up at
+  its sand's edge, stopped there (`EdgeStops`).
+- `tools/terrain_view sand <body> [seed]`: places on the edge of a world's sand to point a camera at.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,398 tests, 3,397 passed, 0 failed, 1 skipped (the cabin bake check), after the pass's last fixes. New: `AmbusherInTheSandTests` (16, on the real terrain of Mars, Titan,
+  Saturn and Earth at three seeds: the sand is the dunes to 1e-5; burrows Mars 7, 7, 6, Titan 2, 2, 2, Saturn 12, 12, 12,
+  Earth 2, 1, 3; a player 2.2 m and 4 m past the edge struck on all four worlds, 5.4 to 8.7 s in, and it never leaves its
+  sand; a player on the rock 4.5 to 7.6 m past the edge, or perched 1.5 m up, never struck and out of reach from
+  4.00 s; the sand's colour a typical colour difference of 9.0 to 32.2 at 23 edges, coming in over 0.3 to 4 m at most),
+  three in `AmbusherRulesTests` (coming up by itself is after nobody; driven off or lifted clear it lets go; stopped
+  where it cannot come up it gives up and goes home), and additions to `CreatureKillTests` and `PlaytestLogTests`. The
+  realism rules still hold with the sand's colour.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+- `tools/terrain_view`: before and after pictures of the sand's edge on Mars, Titan and Earth (`ralph/pass14/` in the
+  project's files; not Unity screenshots).
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: rising by itself counted as hunting; the player's place in world space; the heap popped in; the drag
+  only on the ground; a pause could drop the hold: all applied. The far copy over budget (6,395 against 4,800): kept and
+  written down.
+- game-designer: the rule is right (the dunes are a visible choice of route), the warning holds. The hold never let go,
+  the pay judged reach by its strike and a metre more (a player 4.3 to 5.6 m off on the rock, or 1 m up, was in reach and
+  never struck), the edge of its world could not be seen: all applied (the edge by the sand's colour; stones left off
+  the sand in the shader not built). The camps: pass 15's first item. The shared cap: giving way not built; the endless
+  tunnelling at a blocked edge fixed. Hopping on Titan: a Deck question.
+- deck-performance: no garbage a frame; the sand 0.1 to 2.7 µs; the height sum unchanged. Pictures gated, hitbox sync
+  within 30 m, the sand before the height in the search, the cheap reach test first: applied. The death's 26 pieces, the
+  pose while waiting, the buried checks and keeping the reach answer: kept, each with what to try if the Deck says it is
+  dear (the budget's "The Ambusher in the sand").
+
+**Scores after:** see `scorecard.md`, pass 14. Line 2 stays 8: the design review would have taken a point for an edge
+the player could not see, and the sand's colour closes it. Line 4 stays 7 until the worm fights the camps.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: its fights with
+the camps, giving way within the shared cap, the shader's stones left off the sand, a tunnelling sound, the heap taking
+the ground's colour, the far copy brought to budget, the hunter's drop from a cave roof and the skitter of its legs.
+Next pass: the Ambusher and the camps (pass 10's rules: its strike landing on soldiers, soldiers' bullets stopping at it,
+`ICampFoe`, layer 15), then the report that line 4 is done on paper, or the biggest piece of line 3 or 6 that can be
+closed without the Deck.

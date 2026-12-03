@@ -39,7 +39,10 @@ namespace OrbitalAnte.Planets
 
         readonly uint _s;
         int[][] _cells;
-        readonly float[] _low, _mid, _high, _cliff, _peak, _shore, _pole, _seaDeep;
+        readonly float[] _low, _mid, _high, _cliff, _peak, _shore, _pole, _seaDeep, _sand;
+        readonly float _sandShown;
+        readonly double _sandLight;
+        readonly bool _sandPaler;
         readonly bool _hasShore, _hasPole, _iceShelf;
         readonly float[][] _zoneColors;
 
@@ -66,8 +69,12 @@ namespace OrbitalAnte.Planets
             _zoneColors = new float[profile.zones.Count][];
             for (int i = 0; i < _zoneColors.Length; i++) _zoneColors[i] = ColorUtil.Parse(profile.zones[i].color);
 
+            _sand = SandColour(profile, _low, _mid, out _sandShown, out _sandPaler);
+            _sandLight = Lightness(_sand);
+
             _cells = new int[CubeSphere.Faces * Grid * Grid][];
             FormationGenerator.PlaceStamps(this);
+            foreach (Stamp s in Stamps) s.SandField = s.Kind == StampKind.Region && IsSandField(s.Formation);
             BuildCells();
             EstimateBounds();
             FormationGenerator.PlaceTheRest(this);
@@ -86,14 +93,15 @@ namespace OrbitalAnte.Planets
             Vec3d p = direction * Radius;
             var point = new TerrainPoint();
             ApplyStamps(direction, p, minWavelength, ref point);
-            point.Height += Base(direction, p, minWavelength, point.Flatten) + point.Cut;
+            point.Height += Base(direction, p, minWavelength, point.Flatten, out double dunes) + point.Cut;
+            if (dunes > point.Sand) point.Sand = (float)Math.Min(1.0, dunes);
             return point;
         }
 
         /// <summary>The broad lie of the land with no formations and no small hills. Used to decide what goes where.</summary>
         public double CoarseHeight(Vec3d direction)
         {
-            return Base(direction, direction * Radius, Profile.hillWavelength * 0.9, 1.0 / 0.85);
+            return Base(direction, direction * Radius, Profile.hillWavelength * 0.9, 1.0 / 0.85, out _);
         }
 
         public Vec3d SurfacePoint(Vec3d direction) => direction * (Radius + Height(direction));
@@ -112,9 +120,12 @@ namespace OrbitalAnte.Planets
         /// dunes. Each world has its own mix (the dials on its profile). Two broad patterns divide a world into
         /// kinds of country, so towers gather in tower country and dunes in dune country, with ordinary land between.
         /// </summary>
-        double Standouts(Vec3d p, Vec3d q, double height, double minW, double keep)
+        /// <param name="dunes">How much of their height the dune country's dunes are drawn at here (<see cref="DuneCountry"/>), for the colour.</param>
+        /// <param name="duneBed">Stop short of the dunes: the ground they are laid on (for <see cref="Sand"/>'s shore).</param>
+        double Standouts(Vec3d p, Vec3d q, double height, double minW, double keep, out double dunes, bool duneBed = false)
         {
             PlanetProfile f = Profile;
+            dunes = 0;
             // Each kind of landform keeps to its own country.
             double countryA = f.ridgeHeight > 0 || f.spireHeight > 0 || f.duneHeight > 0 ? Noise3.Perlin(p, CountrySize, _s + 31) : 0;
 
@@ -201,11 +212,10 @@ namespace OrbitalAnte.Planets
                 }
             }
 
-            if (f.duneHeight > 0)
+            if (f.duneHeight > 0 && !duneBed)
             {
-                double where = Noise3.Smooth(0.1, 0.32, -countryA) * keep;
-                // Sand lies in the low country, not on the heights or under the sea.
-                if (f.hasSea) where *= Noise3.Smooth(f.seaLevel + 1.5, f.seaLevel + 4, height);
+                double where = DuneCountry(countryA, keep, height);
+                dunes = where;
                 double carried = Noise3.Smooth(minW * 0.6, minW * 1.6, f.duneSpacing * 0.5);
                 if (where > 0 && carried > 0)
                 {
@@ -224,6 +234,20 @@ namespace OrbitalAnte.Planets
         /// <summary>The size of one kind of country (tower country, dune country, ridge country), in metres.</summary>
         double CountrySize => Math.Max(260, Profile.hillWavelength * 4.5);
 
+        /// <summary>
+        /// How much of their height the dunes of the dune country are drawn at, 0 to 1, from the pattern that divides the
+        /// world into kinds of country (<paramref name="countryA"/>), what the formations there leave of the land's own
+        /// relief (<paramref name="keep"/>) and, on a world with a sea, the land's height: sand lies in the low country,
+        /// not on the heights or under the sea. One sum for the dunes drawn and for <see cref="Sand"/>.
+        /// </summary>
+        double DuneCountry(double countryA, double keep, double height)
+        {
+            PlanetProfile f = Profile;
+            double where = Noise3.Smooth(0.1, 0.32, -countryA) * keep;
+            if (f.hasSea) where *= Noise3.Smooth(f.seaLevel + 1.5, f.seaLevel + 4, height);
+            return where;
+        }
+
         /// <summary>The cross-section of a valley: 1 on its line, 0 at its edge, with a flat floor and steepening sides.</summary>
         static double Channel(double value, double width)
         {
@@ -233,9 +257,14 @@ namespace OrbitalAnte.Planets
             return side * (0.6 + 0.4 * side);
         }
 
-        double Base(Vec3d direction, Vec3d p, double minW, double flatten)
+        /// <param name="duneBed">
+        /// Stop short of the dunes and return the ground they are laid on, there (Ralph loop pass 14, for <see cref="Sand"/>:
+        /// the dunes keep off a sea's shore by its height). Only asked where the dunes of the dune country could lie.
+        /// </param>
+        double Base(Vec3d direction, Vec3d p, double minW, double flatten, out double dunes, bool duneBed = false)
         {
             PlanetProfile f = Profile;
+            dunes = 0;
             double cw = f.continentWavelength;
             double ww = cw * 0.7;
             // Pushing the sample point about bends coastlines and ridges so they do not follow the noise's grid.
@@ -311,9 +340,10 @@ namespace OrbitalAnte.Planets
                 }
                 if (f.canyonDepth > 0 || f.ridgeHeight > 0 || f.spireHeight > 0 || f.duneHeight > 0)
                 {
-                    height = Standouts(p, q, height, minW, keep);
+                    height = Standouts(p, q, height, minW, keep, out dunes, duneBed);
                 }
             }
+            if (duneBed) return height;
 
             if (f.detailHeight > 0) height += Noise3.Fbm(p, f.detailWavelength, 2, _s + 6, minW) * f.detailHeight * 1.6;
 
@@ -643,13 +673,23 @@ namespace OrbitalAnte.Planets
             Tint(ref point, s, Math.Min(1, Math.Abs(w)) * taper);
         }
 
-        void Region(Stamp s, Vec3d d, Vec3d p, double minW, ref TerrainPoint point)
+        /// <summary>
+        /// How much of a region formation lies at a spot, 0 (beyond its edge) to 1 (well inside it): its edge is worn
+        /// ragged where the formation says so. One sum for the region drawn and for <see cref="Sand"/>.
+        /// </summary>
+        double RegionWeight(Stamp s, Vec3d d, Vec3d p)
         {
             Formation f = s.Formation;
             double dn = d.Magnitude * Radius / s.Size;
             if (f.EdgeNoise > 0) dn *= 1.0 + f.EdgeNoise * 0.6 * Noise3.Fbm(p, s.Size * 0.6, 3, s.Seed + 1);
-            if (dn >= 1) return;
-            double w = 1 - Noise3.Smooth(0.6, 1, dn);
+            return dn >= 1 ? 0 : 1 - Noise3.Smooth(0.6, 1, dn);
+        }
+
+        void Region(Stamp s, Vec3d d, Vec3d p, double minW, ref TerrainPoint point)
+        {
+            Formation f = s.Formation;
+            double w = RegionWeight(s, d, p);
+            if (w <= 0) return;
             double scale = f.TextureScale * Math.Max(0.6, Scale);
             double tex = 0;
             double tint = 1;
@@ -749,6 +789,7 @@ namespace OrbitalAnte.Planets
             point.Height += (s.Height + tex * f.TextureHeight * Math.Max(0.6, Scale)) * w;
             point.Flatten = Math.Max(point.Flatten, f.Flatten * w);
             Tint(ref point, s, w * tint);
+            if (s.SandField && w > point.Sand) point.Sand = (float)Math.Min(1.0, w);
         }
 
         void EstimateBounds()
@@ -785,6 +826,146 @@ namespace OrbitalAnte.Planets
             // Formations overlap now and then, so leave room for two of the biggest.
             MaxHeight = f.continentBias + swing + f.mountainHeight * 1.5 * MountainGain(f.erosion) + f.ridgeHeight * 1.35 + f.spireHeight * 1.1 + f.duneHeight + up * 2;
             MinHeight = f.continentBias - swing - f.valleyDepth - f.canyonDepth - down * 2;
+        }
+
+        // ------------------------------------------------------------------ soft ground
+
+        /// <summary>The formations that are fields of sand: barchan, linear and star dunes, and the sand seas (Ralph loop pass 14).</summary>
+        public static bool IsSandField(Formation f) =>
+            f != null && (f.Id == "barchan_dunes" || f.Id == "linear_dunes" || f.Id == "star_dunes" || f.Id == "sand_sea");
+
+        /// <summary>
+        /// How sandy the ground is in a direction, 0 to 1 (Ralph loop pass 14: the soft ground the Ambusher burrows in): the
+        /// share of their height the dunes are drawn at there, so the sand is exactly where the dunes are. Two kinds: the
+        /// dune country of a world with dunes (<see cref="PlanetProfile.duneHeight"/>: Mars, Titan, inside Saturn), by the
+        /// very sum <see cref="Standouts"/> lays its dunes by (<see cref="DuneCountry"/>), with what the formations there
+        /// flatten and, on a world with a sea, the height of the ground the dunes are laid on, which keeps them off the
+        /// shore; and the dune fields and sand seas stamped on a world (<see cref="IsSandField"/>: Earth, Mars, Titan, inside
+        /// Saturn), to the same edge <see cref="Region"/> draws them to. The ideal ground's sand, as every tile's dunes are
+        /// (a far tile only leaves the dunes' fine shape out, never their country). Cheap: one noise sum and the formations
+        /// of one cell, and only where the dunes could lie on a world with a sea the ground under them (about what one
+        /// height costs). Safe on background threads, as everything here is.
+        /// </summary>
+        public double Sand(Vec3d direction)
+        {
+            PlanetProfile f = Profile;
+            double sand = 0, flatten = 0;
+            Vec3d p = direction * Radius;
+            int[] list = _cells[CellIndex(direction)];
+            if (list != null)
+            {
+                for (int i = 0; i < list.Length; i++)
+                {
+                    Stamp s = Stamps[list[i]];
+                    if (!s.SandField) continue;
+                    Vec3d d = direction - s.Center;
+                    double bound = s.BoundRadius / Radius;
+                    if (d.SqrMagnitude > bound * bound) continue;
+                    sand = Math.Max(sand, RegionWeight(s, d, p));
+                }
+                if (f.duneHeight > 0 && sand < 1)
+                {
+                    // What the formations here leave of the land's own relief, the dunes of the dune country among it.
+                    var point = new TerrainPoint();
+                    ApplyStamps(direction, p, 0, ref point);
+                    flatten = point.Flatten;
+                }
+            }
+            if (f.duneHeight > 0 && sand < 1)
+            {
+                double keep = 1.0 - 0.85 * flatten;
+                if (keep > 0.001)
+                {
+                    double countryA = Noise3.Perlin(p, CountrySize, _s + 31);
+                    // The ground the dunes are laid on is worked out only where they could lie and would add to the sand,
+                    // and only for the shore of a sea.
+                    if (Noise3.Smooth(0.1, 0.32, -countryA) * keep > sand)
+                        sand = Math.Max(sand, DuneCountry(countryA, keep, f.hasSea ? Base(direction, p, 0, flatten, out _, true) : 0));
+                }
+            }
+            return Math.Min(1, sand);
+        }
+
+        /// <summary>
+        /// The sand's own colour comes in on the ground between these two sandinesses (<see cref="TerrainPoint.Sand"/>),
+        /// centred on where the Ambusher's sand begins (<c>LandFieldRules.sandAtLeast</c>, 0.5): over some fifteen metres
+        /// at the edge of a world's dune country, so the edge of the ground it lives in can be seen (Ralph loop pass 14's
+        /// design review: its world's edge had no colour of its own, and it struck from what looked like rock).
+        /// </summary>
+        public const double SandEdgeFrom = 0.46, SandEdgeTo = 0.54;
+
+        /// <summary>How strongly the sand's colour is laid over the ground, at least and at most: a world's own fields of sand are drawn at 0.45 to 0.6.</summary>
+        public const float SandShownLeast = 0.35f, SandShownMost = 0.6f;
+
+        /// <summary>
+        /// How far the sand's colour stands from the ground it lies on in lightness (0 to 1, as <see cref="Lightness"/>
+        /// measures it), at the least, before it is laid over it at <see cref="SandStrength"/>: so its edge shows even where
+        /// the ground is the colour of sand already (inside Saturn, Earth's dune fields). Pale sand that cannot be made that
+        /// much paler under <see cref="SandBrightest"/> is bleached toward a pale grey; only ground paler than the brightest
+        /// less this keeps it from standing that far apart.
+        /// </summary>
+        public const double SandLightApart = 0.2;
+
+        /// <summary>Whether a world's sand is paler than its ground (Mars, Earth) or darker (Titan's dark dunes; inside Saturn, whose ground is pale sand already).</summary>
+        public bool SandPaler => _sandPaler;
+
+        /// <summary>The brightest a channel of the sand's colour is ever made: under the brightest coloured ground the realism rule allows (0.86).</summary>
+        public const float SandBrightest = 0.84f;
+
+        /// <summary>Lightness of a colour, 0 to 1: the share each channel gives to how bright it looks.</summary>
+        public static double Lightness(float[] c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+        /// <summary>The colour a world's sand is drawn in, red, green and blue (<see cref="SandColour"/>).</summary>
+        public float[] SandTone => (float[])_sand.Clone();
+
+        /// <summary>How strongly a world's sand colour is laid over its ground where it is all sand.</summary>
+        public float SandStrength => _sandShown;
+
+        /// <summary>
+        /// The colour of a world's sand (Ralph loop pass 14): the colours its own fields of sand are drawn in (<see cref="IsSandField"/>),
+        /// as many of each as it lists, so its dune country and its dune fields read as one kind of ground; and how strongly,
+        /// their own strengths the same way. A world with no field of sand listed takes its lowland's colour, a little paler.
+        /// It is paler than the ground it lies on (<paramref name="paler"/>) if its fields are paler than the lowland and it can
+        /// be made <see cref="SandLightApart"/> paler than the midland under <see cref="SandBrightest"/>; else darker. Worked
+        /// out from what the profile already holds, so no world's Planets asset needs making again.
+        /// </summary>
+        static float[] SandColour(PlanetProfile profile, float[] low, float[] mid, out float shown, out bool paler)
+        {
+            float[] tone = SandFields(profile, low, out shown);
+            for (int i = 0; i < 3; i++) tone[i] = Math.Min(SandBrightest, tone[i]);
+            double sand = Math.Max(1e-4, Lightness(tone));
+            // As pale as it can be made with no channel past the brightest.
+            double palest = sand * SandBrightest / Math.Max(1e-4, Math.Max(tone[0], Math.Max(tone[1], tone[2])));
+            paler = sand >= Lightness(low) && palest >= Math.Max(Lightness(low), Lightness(mid)) + SandLightApart;
+            return tone;
+        }
+
+        /// <summary>The colours a world's fields of sand are drawn in, as many of each as it lists, and how strongly.</summary>
+        static float[] SandFields(PlanetProfile profile, float[] low, out float shown)
+        {
+            double r = 0, g = 0, b = 0, strength = 0, count = 0;
+            if (profile.formations != null)
+            {
+                foreach (FormationUse use in profile.formations)
+                {
+                    if (use == null || use.count <= 0) continue;
+                    Formation f = FormationIndex.Get(use.formation);
+                    if (!IsSandField(f) || string.IsNullOrEmpty(f.Tint)) continue;
+                    float[] c = ColorUtil.Parse(f.Tint);
+                    r += c[0] * use.count;
+                    g += c[1] * use.count;
+                    b += c[2] * use.count;
+                    strength += f.TintStrength * use.count;
+                    count += use.count;
+                }
+            }
+            if (count <= 0)
+            {
+                shown = SandShownLeast;
+                return new[] { Math.Min(1f, low[0] * 1.12f), Math.Min(1f, low[1] * 1.12f), Math.Min(1f, low[2] * 1.12f) };
+            }
+            shown = (float)Math.Max(SandShownLeast, Math.Min(SandShownMost, strength / count));
+            return new[] { (float)(r / count), (float)(g / count), (float)(b / count) };
         }
 
         // ------------------------------------------------------------------ holes
@@ -867,6 +1048,32 @@ namespace OrbitalAnte.Planets
                 cb += (point.TintB - cb) * point.TintAmount;
             }
 
+            // The sand (Ralph loop pass 14): its own colour, coming in over a short way centred on where the Ambusher's sand
+            // begins, so the edge of the ground it lives in can be seen from where it can strike, and from the ship.
+            double sandShown = point.Sand > SandEdgeFrom ? Noise3.Smooth(SandEdgeFrom, SandEdgeTo, point.Sand) * _sandShown : 0;
+            if (sandShown > 0)
+            {
+                // It stands apart from the ground it lies on by its lightness, paler or darker as the world's sand is, so its
+                // edge shows on ground of any colour; never brighter than the brightest coloured ground.
+                double ground = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+                double want = _sandPaler ? Math.Max(_sandLight, ground + SandLightApart) : Math.Min(_sandLight, Math.Max(0.03, ground - SandLightApart));
+                float k = (float)(want / Math.Max(1e-4, _sandLight));
+                float top = Math.Max(_sand[0], Math.Max(_sand[1], _sand[2])) * k;
+                if (top > SandBrightest) k *= SandBrightest / top;
+                float tr = _sand[0] * k, tg = _sand[1] * k, tb = _sand[2] * k;
+                double reached = 0.2126 * tr + 0.7152 * tg + 0.0722 * tb;
+                if (_sandPaler && reached < want)
+                {
+                    // Paler than its colour can be made under the brightest (over ground that is pale sand already, as in
+                    // Earth's dune fields): bleached toward a pale grey, as sand is by the sun.
+                    float bleach = (float)Math.Min(1.0, (want - reached) / Math.Max(1e-4, SandBrightest - reached));
+                    tr += (SandBrightest - tr) * bleach;
+                    tg += (SandBrightest - tg) * bleach;
+                    tb += (SandBrightest - tb) * bleach;
+                }
+                Blend3(ref cr, ref cg, ref cb, tr, tg, tb, sandShown);
+            }
+
             // Dips hold damp, fine, darker ground; crests are scoured pale and dry.
             if (hollow != 0)
             {
@@ -874,8 +1081,8 @@ namespace OrbitalAnte.Planets
                 cr *= k; cg *= k; cb *= k;
             }
 
-            // Formations keep most of their own colour even where they are steep.
-            double own = 1 - 0.65 * point.TintAmount;
+            // Formations keep most of their own colour even where they are steep, and so does sand on a dune's slip face.
+            double own = 1 - 0.65 * Math.Max(point.TintAmount, sandShown);
             double edge = slope + n * 0.05;
             double steep = Noise3.Smooth(0.46, 0.72, edge) * own;
             // Loose stone gathers on the slopes below the faces.

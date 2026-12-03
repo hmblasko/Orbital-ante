@@ -12,10 +12,11 @@ namespace OrbitalAnte.Creatures
 {
     /// <summary>
     /// The creatures of the land on the worlds of the solar system (Ralph loop pass 8): the Strider, the Sprinter, the
-    /// Roller and the Screamer, each world with its own animals (<see cref="LandHabitats"/>). Where they live is seeded
-    /// per world (<see cref="LandField"/>, worked out on a background thread), more of the haunts are lived in at each
-    /// ante, and this wakes the animal of a haunt when the player comes near it, puts it away when they leave, and
-    /// remembers the ones that were killed for the rest of the run.
+    /// Roller and the Screamer, each world with its own animals (<see cref="LandHabitats"/>), and since pass 14 the
+    /// Ambusher in the sand of the worlds that have dunes (<see cref="BurrowField"/>). Where they live is seeded per world
+    /// (<see cref="LandField"/>, <see cref="BurrowField"/>, worked out on a background thread), more of the haunts are
+    /// lived in at each ante, and this wakes the animal of a haunt when the player comes near it, puts it away when they
+    /// leave, and remembers the ones that were killed for the rest of the run.
     ///
     /// - An animal is a child of its world, so it is carried round with it, and stands on the world's own built ground
     ///   (<see cref="LandFooting"/>), which needs no colliders, so it keeps to the ground however far off it is awake.
@@ -35,6 +36,8 @@ namespace OrbitalAnte.Creatures
             /// <summary>The world's id, for claims ("Mars").</summary>
             public string Id;
             public LandFooting Footing;
+            /// <summary>The world's sand, for its Ambushers.</summary>
+            public BurrowGround Burrow;
         }
 
         /// <summary>What the background search hands back: the haunts, and how far from the world's middle the ground is at each.</summary>
@@ -46,7 +49,7 @@ namespace OrbitalAnte.Creatures
 
         sealed class Live
         {
-            /// <summary>A <see cref="Walker"/>, a <see cref="Roller"/> or a <see cref="Screamer"/>.</summary>
+            /// <summary>A <see cref="Walker"/>, a <see cref="Roller"/>, a <see cref="Screamer"/> or an <see cref="Ambusher"/>.</summary>
             public Component Who;
             public int Body, Haunt;
         }
@@ -77,6 +80,7 @@ namespace OrbitalAnte.Creatures
                     if (who is Walker walker && walker.AwareOfPlayer) return true;
                     if (who is Roller roller && roller.AwareOfPlayer) return true;
                     if (who is Screamer screamer && screamer.AwareOfPlayer) return true;
+                    if (who is Ambusher ambusher && ambusher.AwareOfPlayer) return true;
                 }
                 return false;
             }
@@ -114,7 +118,12 @@ namespace OrbitalAnte.Creatures
             // Read the models while the run is being got ready, not on the frame the first one comes into range.
             if (config != null && config.land.creaturesOnLand)
             {
-                foreach (LandKind kind in System.Enum.GetValues(typeof(LandKind))) ModelLibrary.MaterialFor(LandHabitats.ModelOf(kind));
+                foreach (LandKind kind in System.Enum.GetValues(typeof(LandKind)))
+                {
+                    // The Ambusher's pictures (about 12 MB) only when it lives in the sand at all.
+                    if (kind == LandKind.Ambusher && !config.land.burrowsInSand) continue;
+                    ModelLibrary.MaterialFor(LandHabitats.ModelOf(kind));
+                }
             }
             return land;
         }
@@ -135,7 +144,9 @@ namespace OrbitalAnte.Creatures
             LandFieldRules rules = _config.land;
             string id = surface.Body.Spec.id;
             LandMix mix = LandHabitats.For(id);
-            if (LandField.HauntCount(rules, surface.SurfaceRadius, mix) == 0)
+            // A world with no animals of the mix may still have sand (its burrows are looked for with the haunts).
+            bool sand = BurrowField.Count(rules, surface.SurfaceRadius, 1.0) > 0 && BurrowField.MayHaveSand(surface.Terrain);
+            if (LandField.HauntCount(rules, surface.SurfaceRadius, mix) == 0 && !sand)
             {
                 _worlds[body] = null;
                 return null;
@@ -159,6 +170,8 @@ namespace OrbitalAnte.Creatures
                 if (_world.Base != null && _world.Base.Surface == surface) pad = _world.Base.Spot.Up;
                 else if (id == "Earth") pad = OrbitalAnte.Launch.LaunchSite.Find(surface.Terrain).Up;
                 var random = GameSession.Stream("land.creatures." + id);
+                // The burrows have a stream of their own, so the other animals' haunts are where they were before there were any.
+                var burrowRandom = GameSession.Stream("land.burrows." + id);
                 PlanetTerrain terrain = surface.Terrain;
                 double radius = surface.SurfaceRadius, slope = rules.hauntSlope, around = rules.roomAround, rise = rules.roomRise;
                 // It ranks as a ground tile 400 m off and never takes the last free core, so the ground under the player
@@ -168,6 +181,9 @@ namespace OrbitalAnte.Creatures
                         try
                         {
                             var result = new Found { Haunts = LandField.Build(rules, random, radius, mix, d => Fits(terrain, radius, slope, around, rise, d), pad, clear) };
+                            // Then the burrows, in the sand, clear of the haunts just found; after them in the list, so a
+                            // haunt's number (and its claim) is what it always was.
+                            result.Haunts.AddRange(BurrowField.Find(rules, burrowRandom, terrain, pad, clear, result.Haunts));
                             result.Ground = new double[result.Haunts.Count];
                             for (int i = 0; i < result.Ground.Length; i++) result.Ground[i] = radius + terrain.Height(result.Haunts[i].Direction);
                             return result;
@@ -187,7 +203,7 @@ namespace OrbitalAnte.Creatures
             }
             _found.Remove(body);
             List<LandHaunt> haunts = found.Haunts;
-            w = new World { Haunts = haunts, Id = id, Footing = new LandFooting(surface.Body.transform, surface) };
+            w = new World { Haunts = haunts, Id = id, Footing = new LandFooting(surface.Body.transform, surface), Burrow = new BurrowGround(surface.Terrain, rules.sandAtLeast) };
             w.Places = new Vector3[haunts.Count];
             for (int i = 0; i < haunts.Count; i++) w.Places[i] = SpaceConvert.ToVector3(haunts[i].Direction * found.Ground[i]);
             w.Gone = new bool[haunts.Count];
@@ -305,7 +321,9 @@ namespace OrbitalAnte.Creatures
             Vector3 along = Vector3.ProjectOnPlane(world.TransformDirection(localWay), up);
             if (along.sqrMagnitude < 1e-4f) along = Vector3.ProjectOnPlane(world.right, up);
             along.Normalize();
-            Vector3 place = Clear(footing, world.TransformPoint(Place(surface, haunt)), up, along, haunt.Kind);
+            Vector3 place = haunt.Kind == LandKind.Ambusher
+                ? ClearSand(footing, w.Burrow, world, world.TransformPoint(Place(surface, haunt)), up, along)
+                : Clear(footing, world.TransformPoint(Place(surface, haunt)), up, along, haunt.Kind);
             Vector3 placeUp = footing.Up(place);
             Quaternion facing = Quaternion.LookRotation(Vector3.ProjectOnPlane(along, placeUp).normalized, placeUp);
             string name = haunt.Kind + " " + index;
@@ -341,6 +359,22 @@ namespace OrbitalAnte.Creatures
                         roller.Died += _ => there.Gone[hauntIndex] = true;
                     }
                     who = roller;
+                    break;
+                }
+                case LandKind.Ambusher:
+                {
+                    Ambusher ambusher = Ambusher.Create(place, facing, w.Root, _config, name);
+                    if (ambusher != null)
+                    {
+                        ambusher.Footing = footing;
+                        ambusher.Burrow = w.Burrow;
+                        ambusher.Steepest = rules.burrowSlope;
+                        ambusher.Credit = Credit(haunt, body, w.Id, hauntIndex);
+                        ambusher.Died += _ => there.Gone[hauntIndex] = true;
+                        // Woken under the ground, so it is never seen to appear: it comes up out of its burrow once settled.
+                        ambusher.StartUnder();
+                    }
+                    who = ambusher;
                     break;
                 }
                 default:
@@ -394,6 +428,35 @@ namespace OrbitalAnte.Creatures
                     Vector3 ground = footing.OnTheGround(at);
                     if (footing.AboveWater(ground) < 1.0) continue;
                     if (!Physics.CheckSphere(ground + footing.Up(ground) * height, radius, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return ground;
+                }
+            }
+            return footing.OnTheGround(place);
+        }
+
+        /// <summary>
+        /// Where to dig an Ambusher in: its burrow, or the nearest spot round it (rings at 3 and 6 m) that is still its sand,
+        /// above the water, with nothing standing a metre up (a rock over its hole would keep it under for good).
+        /// </summary>
+        static Vector3 ClearSand(LandFooting footing, BurrowGround burrow, Transform world, Vector3 place, Vector3 up, Vector3 along)
+        {
+            Vector3 side = Vector3.Cross(up, along).normalized;
+            for (int ring = 0; ring < 3; ring++)
+            {
+                int around = ring == 0 ? 1 : 8;
+                for (int k = 0; k < around; k++)
+                {
+                    Vector3 at = place;
+                    if (ring > 0)
+                    {
+                        float a = k * Mathf.PI * 2f / around;
+                        at = place + (along * Mathf.Cos(a) + side * Mathf.Sin(a)) * (ring * 3f);
+                    }
+                    Vector3 ground = footing.OnTheGround(at);
+                    if (footing.AboveWater(ground) < 1.0) continue;
+                    Vec3d inBody = SpaceConvert.ToVec3d(world.InverseTransformPoint(ground));
+                    double r = inBody.Magnitude;
+                    if (r < 1e-6 || (burrow != null && !burrow.Sandy(inBody / r))) continue;
+                    if (!Physics.CheckSphere(ground + footing.Up(ground) * 1.0f, 0.5f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return ground;
                 }
             }
             return footing.OnTheGround(place);

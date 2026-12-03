@@ -122,6 +122,11 @@ namespace OrbitalAnte.Playtest
         public bool PeopleFirst;
         /// <summary>A walker's feet that slipped toward their legs, out of reach of the ground (WalkerAnimator.Slips).</summary>
         public int Slips = -1;
+        /// <summary>
+        /// An Ambusher on a world (Ralph loop pass 14): times it came up at its sand's edge, stopped there by the end of the
+        /// sand while it tunnelled after the player; -1 for every other animal, and for one in the practice range.
+        /// </summary>
+        public int EdgeStops = -1;
         /// <summary>The wake frame's own length, the longest frame in the half second after it, and the middle frame of the second before, in ms.</summary>
         public float WakeFrameOwnMs = -1f, WakeFrameMs = -1f, WakeBaselineMs = -1f;
         /// <summary>The first of its kind woken this session: its model and pictures may have been loaded as it woke.</summary>
@@ -1537,6 +1542,13 @@ namespace OrbitalAnte.Playtest
         {
             AnimalRecord a = Find(who);
             if (a != null) a.Slips = slips;
+        }
+
+        /// <summary>An Ambusher on a world: the times so far it came up at its sand's edge, stopped there by the end of the sand.</summary>
+        public void EdgeStops(object who, int stops)
+        {
+            AnimalRecord a = Find(who);
+            if (a != null) a.EdgeStops = stops;
         }
 
         // ------------------------------------------------------------------ music

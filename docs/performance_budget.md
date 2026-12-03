@@ -737,3 +737,29 @@ under 3 ms; (4) texture memory at a run's start, before and after; (5) the Cave 
 awake in a lava tube with a camp's squad firing within 40 m of its lair: the most of `OA.Cave.Ear` on look frames, the
 frame its bite lands on the squad, the most of `MannequinCombat.Update` while the squad fires on it, and GC Alloc (0 B);
 (7) a camp on the ground fighting over the network with the stalker awake below: `Stalker.Update` on look frames.
+
+## The Ambusher in the sand (Ralph loop pass 14, 3 Dec 2026): estimates from an off-engine bench, not measured in Unity
+
+The Deck cost review's bench: the Unity-free rules under .NET 8 (Release, a 2.3 GHz Xeon) on Mars, Titan, Saturn and
+Earth at three seeds each; on the Deck under Mono guessed at 2.5 to 4 times that. Its body, draw calls, hitboxes and
+death are the arena's (the "Ambusher" row above); what is new is the sand, the burrows and living on a world.
+
+| | Cost | Cap |
+|---|---|---|
+| The sand (`PlanetTerrain.Sand`, `TerrainPoint.Sand`) | A sample hands the dune weight out of the height sum it already does, so the ground's tiles get it free. `Sand` alone (the burrow search, the worm's moves and its reach look) 0.1 to 2.7 µs (6.5 µs p99), 0 B. `Height` gives the same answers to the last digit and costs within 2% of before on five worlds | |
+| The sand's colour (`ColorAt`) | A few more sums only where the sand shows: a colour question on Mars 1.05 to 1.06 µs before and 1.08 after, Titan 0.77 to 0.79 and 0.80, Earth and the Moon the same (`tools/terrain_view cost`, the quickest of five goes over 150,000 places); whole ground tiles were too noisy to tell apart on the shared machine (1.9 to 7.4 ms a finest tile in both builds over five runs). No garbage. The far ball from orbit, a cave mouth's lip and the launch dust take it from the same sum | |
+| Burrows (`BurrowField.Find`) | Once a sandy world a run, in the haunts' patient job on a background core: 0.6 to 2.5 ms off-engine and under 2 KB (the sand looked at before the height: Earth's 1.26 to 0.15 ms), guessed 2 to 10 ms of one worker | 12 a world, 70 m apart |
+| Awake | Five ground reads a frame (on the ground, lying along it); while it tunnels also a step, two sand looks and a sphere check; guessed 0.06 to 0.18 ms. Four times a second within 34.6 m of its hole, its reach look: up to 17 sand looks (71 µs p99 off-engine), the cheap test (beyond where it roams) first. Hitboxes synced every frame only within 30 m. No garbage a frame | `liveCap` 2 between all the land creatures; one worm near enough to look at a time |
+| Death | Up to 26 loose pieces in one frame, each with a `GravityBody` on a world, guessed 2 to 4 ms | 34 loose pieces between all creatures |
+| Pictures | About 12 MB, read while a run is got ready, only when `burrowsInSand` is on | |
+
+If it proves dear on the Deck, in this order: throw its body's lengths over two frames, or cap loose pieces at 16 on
+worlds (if the frame it dies reads over 3 ms); pose it five times a second while it waits with nobody within its feel
+range, as the Blind stalker does (if `Ambusher.Update` reads over 0.1 ms while it waits); keep its reach look's answer
+while the player's feet stay within 0.5 m (if look frames read over 0.3 ms).
+
+To read off in Unity (a development build on the Deck, the Profiler's CPU Usage, sorted by Time ms): (1) on Titan,
+standing on the rock within 30 m of a burrow: `Ambusher.Update` at its highest on look frames (under 0.3 ms) and GC
+Alloc (0 B); (2) while it tunnels after you: `Ambusher.Update` (under 0.2 ms); (3) the frame one dies (act if over
+3 ms); (4) the Memory module: texture memory at a run's start, before and after (about 12 MB more on a run with sand);
+(5) a ground tile's build time on Mars's dune country against the Moon's (the colour's few extra sums).

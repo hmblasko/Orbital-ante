@@ -514,6 +514,7 @@ namespace OrbitalAnte.Playtest
                 parts.Add(a.EnemySawYou ? "an enemy had you in sight during its fight" + (a.PeopleFirst ? " (people were after you already as it began)" : " (only after it began)")
                                         : "no enemy saw you during its fight");
             if (a.Slips >= 0) parts.Add("feet slipped " + Count(a.Slips, "time", "times"));
+            if (a.EdgeStops >= 0) parts.Add("came up at its sand's edge " + Count(a.EdgeStops, "time", "times") + ", stopped there by the end of the sand");
             if (a.WakeUntimed) parts.Add("its wake not timed (a pause or a write of this log fell in it)");
             else if (a.WakeFrameMs >= 0f)
                 parts.Add("its wake frame " + Ms(a.WakeFrameOwnMs) + ", the longest in the half second after " + Ms(a.WakeFrameMs)

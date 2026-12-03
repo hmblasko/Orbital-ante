@@ -97,6 +97,11 @@ namespace OrbitalAnte.Creatures
         public bool ClearAbove;
         /// <summary>Where it was first, in creature space.</summary>
         public Vec3d Home;
+        /// <summary>
+        /// Its last step under the ground was refused (Ralph loop pass 14: on a world, the edge of its sand). Tunnelling,
+        /// it takes a moment of that as having come as near as it can, and comes up there.
+        /// </summary>
+        public bool Blocked;
     }
 
     public struct AmbusherOrders
@@ -140,10 +145,32 @@ namespace OrbitalAnte.Creatures
         public const double Settle = 0.4;
         /// <summary>Someone whose feet are higher than this above its ground is out of its reach.</summary>
         public const double TooHigh = 1.0;
+        /// <summary>Tunnelling, refused this long (seconds) it has come as near as it can: it comes up where it is.</summary>
+        public const double BlockedRise = 0.4;
+        /// <summary>It rears only at someone this much nearer than its strike reaches (metres): see <see cref="RearRange"/>.</summary>
+        public const double RearShort = 0.3;
+        /// <summary>
+        /// Holding someone, it lets go once they are this much further off than its strike reaches (metres): someone driven
+        /// off is not bitten from afar (Ralph loop pass 14: it held on at any range while they drove away).
+        /// </summary>
+        public const double LetGoBeyond = 1.5;
+        /// <summary>Holding someone, it lets go once their feet are this much higher above its ground than <see cref="TooHigh"/> (metres).</summary>
+        public const double LetGoAbove = 0.5;
+        /// <summary>
+        /// Tunnelling, stopped this long (seconds) where it cannot come up (refused at the edge of its sand where the ground
+        /// over it is not open), it gives up on them and goes back toward its hole to come up there.
+        /// </summary>
+        public const double GiveUpStopped = 2.0;
+
+        /// <summary>
+        /// How near someone must be for it to rear at them (metres): a little short of its strike, so a strike always
+        /// reaches. The one number for its warning and for the pay rule's "could it strike them from its sand".
+        /// </summary>
+        public static double RearRange(AmbusherRules rules) => Math.Max(0.5, (rules ?? new AmbusherRules()).strikeRange - RearShort);
 
         readonly AmbusherRules _rules;
-        double _t, _aim, _turnLeft, _out, _held, _beat, _hurt, _restless, _tunnel, _lost, _pass;
-        bool _locked, _goAfter, _maimed;
+        double _t, _aim, _turnLeft, _out, _held, _beat, _hurt, _restless, _tunnel, _lost, _pass, _blocked, _stopped;
+        bool _locked, _goAfter, _maimed, _risingAfter, _homeward;
 
         public AmbusherBrain(AmbusherRules rules)
         {
@@ -153,6 +180,16 @@ namespace OrbitalAnte.Creatures
         public AmbusherMode Mode { get; private set; } = AmbusherMode.Lurk;
         /// <summary>Under the ground, where nothing can hit it.</summary>
         public bool Buried => Mode == AmbusherMode.Under || Mode == AmbusherMode.Tunnel;
+
+        /// <summary>
+        /// Rearing, striking, holding, coming after someone under the ground, or coming up to meet someone it followed or
+        /// feels within its strike: it knows where they are. Coming up by itself after its time under, with nobody
+        /// followed (as it does when a world wakes it, buried), is not after anyone (Ralph loop pass 14).
+        /// </summary>
+        public bool AfterPlayer => Mode == AmbusherMode.Coil || Mode == AmbusherMode.Strike || Mode == AmbusherMode.Hold
+            || (Mode == AmbusherMode.Tunnel && !_homeward) || (Mode == AmbusherMode.Rise && _risingAfter);
+        /// <summary>Rearing at, striking at or holding the player: answering them, whatever else is judged.</summary>
+        public bool Answering => Mode == AmbusherMode.Coil || Mode == AmbusherMode.Strike || Mode == AmbusherMode.Hold;
         public bool Holding => Mode == AmbusherMode.Hold;
 
         /// <summary>From how far it feels someone this loud walking.</summary>
@@ -210,6 +247,19 @@ namespace OrbitalAnte.Creatures
         {
             Mode = mode;
             _t = 0.0;
+            _risingAfter = false;
+        }
+
+        /// <summary>
+        /// Starts wholly under the ground (Ralph loop pass 14: how a world wakes one, so it is never seen to appear): once
+        /// it has settled there it comes up, or tunnels after footsteps it follows, as after any time under.
+        /// </summary>
+        public void StartUnder()
+        {
+            Enter(AmbusherMode.Under);
+            _out = 0.0;
+            _goAfter = false;
+            _homeward = false;
         }
 
         public AmbusherOrders Think(AmbusherBody body, in AmbusherSenses senses, double dt)
@@ -232,7 +282,8 @@ namespace OrbitalAnte.Creatures
                     if (felt) orders.TurnRate = Toward(bearing, _rules.aimTurn);
                     // With no jaws it can only wait.
                     if (!body.CanBite) break;
-                    if (felt && level && senses.ClearLine && _t >= Settle && distance < _rules.strikeRange - 0.3)
+                    double rear = RearRange(_rules);
+                    if (felt && level && senses.ClearLine && _t >= Settle && distance < rear)
                     {
                         Enter(AmbusherMode.Coil);
                         _locked = false;
@@ -240,7 +291,7 @@ namespace OrbitalAnte.Creatures
                         break;
                     }
                     // Someone it can feel but cannot reach: it waits a while, then goes after them.
-                    _restless = followed && distance >= _rules.strikeRange - 0.3 ? _restless + dt : 0.0;
+                    _restless = followed && distance >= rear ? _restless + dt : 0.0;
                     if (_restless >= _rules.restSeconds)
                     {
                         Enter(AmbusherMode.Withdraw);
@@ -312,7 +363,9 @@ namespace OrbitalAnte.Creatures
                 {
                     _held += dt;
                     _beat += dt;
-                    bool gone = !senses.Hostile || distance > _out + GripGap + 1.5;
+                    // Gone: out of the game, or further than its head can be (driven off), or lifted clear of its ground.
+                    bool gone = !senses.Hostile || distance > Math.Min(_out, _rules.strikeRange) + GripGap + LetGoBeyond
+                        || Math.Abs(senses.Player.Y) > TooHigh + LetGoAbove;
                     if (gone || !body.CanHold || _hurt >= _rules.letGoDamage || _held >= _rules.holdSeconds)
                     {
                         Enter(AmbusherMode.Withdraw);
@@ -325,7 +378,7 @@ namespace OrbitalAnte.Creatures
                         orders.Bite = _rules.holdDamage * _rules.holdBeat;
                     }
                     // Its head stays on whoever it holds; it hauls them in until they are at the mouth of its hole.
-                    _out = Math.Max(0.5, distance - GripGap);
+                    _out = Math.Min(_rules.strikeRange, Math.Max(0.5, distance - GripGap));
                     if (distance > _rules.holdAt && distance > 1e-6) orders.Pull = flat * (-_rules.dragPace / distance);
                     orders.TurnRate = Toward(bearing, _rules.aimTurn * 2.0);
                     orders.Holding = true;
@@ -368,9 +421,15 @@ namespace OrbitalAnte.Creatures
                     if (followed && !inReach)
                     {
                         Enter(AmbusherMode.Tunnel);
-                        _tunnel = _lost = _pass = 0.0;
+                        _tunnel = _lost = _pass = _blocked = _stopped = 0.0;
+                        _homeward = false;
                     }
-                    else if (_t >= 1.0 && senses.ClearAbove) Enter(AmbusherMode.Rise);
+                    else if (_t >= 1.0 && senses.ClearAbove)
+                    {
+                        Enter(AmbusherMode.Rise);
+                        // Up under someone it feels within its strike: up to meet them. Otherwise only up by itself.
+                        _risingAfter = inReach;
+                    }
                     _goAfter = false;
                     break;
 
@@ -379,19 +438,31 @@ namespace OrbitalAnte.Creatures
                     _tunnel += dt;
                     _lost = followed ? 0.0 : _lost + dt;
                     _pass = Math.Max(0.0, _pass - dt);
-                    Vec3d target = AmbushPoint(senses, flat, distance);
+                    _blocked = senses.Blocked ? _blocked + dt : 0.0;
+                    // Stopped where it cannot come up (refused at the edge of its sand, and the ground over it not open): it
+                    // gives up on them and heads home, where it went down, to come up there (Ralph loop pass 14: it had
+                    // gone on trying under the ground for as long as they stood there).
+                    _stopped = senses.Blocked && !senses.ClearAbove ? _stopped + dt : 0.0;
+                    if (_stopped >= GiveUpStopped) _homeward = true;
+                    var home = new Vec3d(senses.Home.X, 0, senses.Home.Z);
+                    Vec3d target = _homeward ? home : AmbushPoint(senses, flat, distance);
                     double far = target.Magnitude;
-                    bool arrived = far < 0.5 && _pass <= 0.0;
+                    // There, or as near as it can come (refused a moment: the edge of its sand on a world).
+                    bool arrived = (far < 0.5 || _blocked >= BlockedRise) && _pass <= 0.0;
                     if ((arrived || _lost > 3.0 || _tunnel > 10.0) && senses.ClearAbove)
                     {
+                        // Up to meet someone it was still following; given up on them, or lost them, only up by itself.
+                        bool after = !_homeward && _lost <= 3.0;
                         Enter(AmbusherMode.Rise);
+                        _risingAfter = after;
+                        _homeward = false;
                         break;
                     }
                     // Something stands over the place: it goes on a little way and tries again.
-                    if (arrived) _pass = 0.6;
+                    if (arrived && !_homeward) _pass = 0.6;
                     if (_pass > 0.0) target = flat;
                     far = target.Magnitude;
-                    if (far > 1e-6 && _lost <= 3.0)
+                    if (far > 1e-6 && (_lost <= 3.0 || _homeward))
                     {
                         orders.Velocity = target * (Math.Min(_rules.tunnelPace, far / Math.Max(dt, 1e-6)) / far);
                         orders.TurnRate = Toward(Math.Atan2(target.X, target.Z), 6.0);

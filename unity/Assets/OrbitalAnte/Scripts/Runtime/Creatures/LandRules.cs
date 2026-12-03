@@ -4,8 +4,12 @@ using OrbitalAnte.Core;
 
 namespace OrbitalAnte.Creatures
 {
-    /// <summary>The creatures that live on the ground of the worlds (the swimmers live in the seas: <see cref="SeaField"/>).</summary>
-    public enum LandKind { Strider, Sprinter, Roller, Screamer }
+    /// <summary>
+    /// The creatures that live on the ground of the worlds (the swimmers live in the seas: <see cref="SeaField"/>). The
+    /// first four are spread by each world's <see cref="LandMix"/>; the Ambusher lives only in the sand, in burrows of its
+    /// own (<see cref="BurrowField"/>, Ralph loop pass 14). New kinds go on the end.
+    /// </summary>
+    public enum LandKind { Strider, Sprinter, Roller, Screamer, Ambusher }
 
     [Serializable]
     public sealed class LandFieldRules
@@ -50,8 +54,31 @@ namespace OrbitalAnte.Creatures
         /// </summary>
         public float stepOver = 0.3f, striderStepOver = 1.2f;
 
+        /// <summary>Untick to leave the sand empty (Ralph loop pass 14): the Ambusher's burrows (<see cref="BurrowField"/>).</summary>
+        public bool burrowsInSand = true;
+        /// <summary>One burrow for every this many square metres of sand on a world (Mars has about 0.4 square kilometres of it).</summary>
+        public float sandPerBurrow = 60000f;
+        public int mostBurrows = 12;
+        /// <summary>
+        /// How sandy ground must be to be the Ambusher's: the share of their height the dunes are drawn at there
+        /// (<see cref="Planets.PlanetTerrain.Sand"/>). It burrows, tunnels and comes up only where the ground is this sandy.
+        /// </summary>
+        public float sandAtLeast = 0.5f;
+        /// <summary>A burrow has sand all round it this far off (metres), so it has somewhere to come up round its hole.</summary>
+        public float sandAround = 8f;
+        /// <summary>
+        /// The steepest sand (rise over run) a burrow is dug in and the Ambusher comes up through: it lies along the ground it
+        /// strikes over, leaning at most about this much, and a dune's slip face is steeper.
+        /// </summary>
+        public float burrowSlope = 0.5f;
+        /// <summary>No two burrows nearer than this (metres over the ground): each worm's sand is its own (it roams 30 m from its hole).</summary>
+        public float burrowSpacing = 70f;
+        /// <summary>No burrow nearer the haunt of another land creature than this (metres over the ground), so two fights never start on top of each other.</summary>
+        public float burrowClear = 60f;
+
         public float StepOverFor(LandKind kind) => kind == LandKind.Strider ? striderStepOver : stepOver;
 
+        /// <summary>The steepest ground a kind walks over. The Ambusher walks nowhere: it goes under the sand, wherever the sand lies.</summary>
         public float SlopeFor(LandKind kind)
         {
             switch (kind)
@@ -59,7 +86,8 @@ namespace OrbitalAnte.Creatures
                 case LandKind.Strider: return striderSlope;
                 case LandKind.Sprinter: return sprinterSlope;
                 case LandKind.Roller: return rollerSlope;
-                default: return screamerSlope;
+                case LandKind.Screamer: return screamerSlope;
+                default: return 0f;
             }
         }
     }
@@ -92,6 +120,7 @@ namespace OrbitalAnte.Creatures
         public int Total => Math.Max(0, Strider) + Math.Max(0, Sprinter) + Math.Max(0, Roller) + Math.Max(0, Screamer);
         public bool Any => Total > 0;
 
+        /// <summary>A kind's weight. The Ambusher has none: it is not spread by the mix but lives wherever the sand is.</summary>
         public int Of(LandKind kind)
         {
             switch (kind)
@@ -99,7 +128,8 @@ namespace OrbitalAnte.Creatures
                 case LandKind.Strider: return Math.Max(0, Strider);
                 case LandKind.Sprinter: return Math.Max(0, Sprinter);
                 case LandKind.Roller: return Math.Max(0, Roller);
-                default: return Math.Max(0, Screamer);
+                case LandKind.Screamer: return Math.Max(0, Screamer);
+                default: return 0;
             }
         }
 
@@ -181,6 +211,7 @@ namespace OrbitalAnte.Creatures
                 case LandKind.Strider: return WalkerLayout.Strider.Model;
                 case LandKind.Sprinter: return WalkerLayout.Sprinter.Model;
                 case LandKind.Roller: return RollerLayout.Model;
+                case LandKind.Ambusher: return AmbusherLayout.Model;
                 default: return ScreamerLayout.Model;
             }
         }
@@ -352,13 +383,15 @@ namespace OrbitalAnte.Creatures
         /// <param name="cannotFollow">
         /// The player is somewhere it cannot go at all, however near (Ralph loop pass 11: out of a cave creature's cave, or
         /// held up off its floor): such a frame is never in its reach, whatever it is doing, and a window made only of such
-        /// frames counts as kept. The land creatures never say so.
+        /// frames counts as kept. The land creatures never say so, but for the Ambusher in its sand (pass 14: someone with
+        /// none of its sand within its strike, or beyond where it roams).
         /// </param>
         /// <param name="nearAnswers">
         /// Whether being near (within its strike's reach and <see cref="Margin"/>, and its climb) counts as answering. A cave
         /// creature stopped within the last second says no (Ralph loop pass 11: one at a shaft's mouth, five metres from the
         /// player across the hole, was near by this measure, and every time it turned back to them the count started again).
-        /// The land creatures always say yes.
+        /// The Ambusher in its sand never does (pass 14: only its strike or ground gained answers). The land creatures always
+        /// say yes.
         /// </param>
         public void Step(bool after, bool refused, double across, double rise, double gained, double reach, double climb, double dt,
                          bool cannotFollow = false, bool nearAnswers = true)
