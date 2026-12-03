@@ -53,7 +53,9 @@ namespace OrbitalAnte.Creatures
     ///   hears only someone in the cave with it. In the practice range it walks and hunts as it always did.
     /// - It takes part in the camps' fight (pass 10's rules), in a cave and in the practice range alike: a soldier who
     ///   hurts it is the one it goes after, by ear, its bite lands on whoever stands in its jaws, and soldiers' bullets stop
-    ///   at it. It never picks a soldier out itself: it cannot see them.
+    ///   at it. In its cave it also goes for the nearest sound (Ralph loop pass 13, <see cref="CampEar"/>): a soldier's shot
+    ///   in the cave's air is as loud to it as the player's own, so a gunfight it hears draws it unless it hears the player
+    ///   nearer. In the practice range it never picks a soldier out itself.
     /// - The player's feet are their eye less its real height over them (<see cref="CombatWorld.PlayerEyeHeight"/>), so a
     ///   player lying flat is bitten where they lie.
     /// </summary>
@@ -118,6 +120,11 @@ namespace OrbitalAnte.Creatures
             {
                 _footing = value ?? Footing.Flat;
                 if (Brain != null) Brain.Ground = _footing is CaveFooting cave ? new CaveGround(transform, cave, () => Steepest, BiteClimb) : null;
+                // In its cave it hears the camps' soldiers fire, in the cave's air (Ralph loop pass 13); the practice range keeps
+                // the old rule (only a hurt turns it).
+                bool inCave = _footing is CaveFooting;
+                _camp.Ear = inCave ? _ear : null;
+                _camp.HeardIn = inCave ? InItsAir : null;
             }
         }
         Footing _footing = Footing.Flat;
@@ -132,13 +139,21 @@ namespace OrbitalAnte.Creatures
             get => Brain != null ? Brain.Roam : double.PositiveInfinity;
             set { if (Brain != null) Brain.Roam = value; }
         }
-        /// <summary>How loud a soldier it is after sounds to it (<see cref="CaveFieldRules.soldierNoise"/>).</summary>
+        /// <summary>How loud a soldier it is after sounds to it between shots (<see cref="CaveFieldRules.soldierNoise"/>).</summary>
         public float SoldierNoise { get; set; } = 1.5f;
+        /// <summary>
+        /// How loud a soldier's shot is to it, and for how long (Ralph loop pass 13): the player's own shot's figures, the
+        /// suit's <c>StanceRules.shotHeard</c> and <c>shotLoudFor</c>, given by whatever woke it.
+        /// </summary>
+        public float ShotNoise { get; set; } = 2f;
+        public float ShotLoudFor { get; set; } = 1.5f;
+        /// <summary>Seconds it goes on after a soldier it has stopped hearing, to where it last heard them (<see cref="CaveFieldRules.soldierMemory"/>).</summary>
+        public float SoldierMemory { get; set; } = 6f;
+        /// <summary>What it hears of the camps' soldiers in its cave (<see cref="CampEar"/>); its hearing set each frame.</summary>
+        readonly CampEar _ear = new CampEar();
         readonly LandReach _reach = new LandReach();
         /// <summary>A bite reaches someone standing no more than this above or below where it lands (metres): <see cref="StalkerBrain.BiteHits"/>.</summary>
         const float BiteClimb = 1.2f;
-        /// <summary>It heard or felt the player last frame (its look, for whom it is after).</summary>
-        bool _heard;
         /// <summary>In a cave: where the player's boots are, to a walker on its floor (<see cref="CaveStep.FootOf"/>), looked at four times a second.</summary>
         CaveFoot _playerFoot;
         float _awayLookedAt = -1f;
@@ -348,25 +363,36 @@ namespace OrbitalAnte.Creatures
             // (Noise is worked out over the frame's real length, or a slow frame would make a walk a sprint.)
             StalkerSenses senses = Senses(Time.deltaTime, out Transform eye, out bool hostile);
             // Whom it is after (Ralph loop pass 11, the camps' rules of pass 10): whoever hurt it last, while it can hear
-            // where they are, else the player, as before. It never picks a soldier out itself: it cannot see them. Never
-            // changed in the middle of a warning or a lunge.
+            // where they are; in its cave the nearest sound, a soldier it hears firing or the player it hears (pass 13, so a
+            // player can lure it into a camp); else the player, as before. Never changed in the middle of a warning or a
+            // lunge. Whether it hears the player is its brain's own sum on the player's senses, whomever it is after now.
             Vector3 head = HeadPoint();
-            MannequinCombat person = hostile
-                ? _camp.Think(this, head, (float)StalkerBrain.HearRange(_rules, Body, SoldierNoise), _windup.Stage != WindupStage.None, _heard,
-                              Vector3.Distance(head, eye.position), _footing is CaveFooting, false, Time.time)
-                : null;
+            bool inCave = _footing is CaveFooting;
+            MannequinCombat person = null;
+            if (hostile)
+            {
+                _ear.Hearing = StalkerBrain.HearRange(_rules, Body, 1.0);
+                _ear.SoldierNoise = SoldierNoise;
+                _ear.ShotNoise = ShotNoise;
+                _ear.LoudFor = ShotLoudFor;
+                _ear.Memory = SoldierMemory;
+                // The player touching it is whom it is after, whatever hold or grudge (pass 13's design review).
+                person = _camp.Think(this, head, (float)StalkerBrain.HearRange(_rules, Body, SoldierNoise), _windup.Stage != WindupStage.None,
+                                     Brain.Hears(Body, senses), Vector3.Distance(head, eye.position), inCave, inCave, Time.time, Brain.Feels(Body, senses));
+            }
             // Back from the soldiers: their bullets told its brain where they were, never where the player is.
             if (_camp.LeftPeople) Brain.Calm(Time.time - _camp.PlayerHurtAt);
             if (person != null)
             {
-                // Its ears are on the soldier now: where their feet are, and as loud as a soldier is.
+                // Its ears are on the soldier now: where their feet are, and as loud as a soldier is. In its cave, as loud as a
+                // shot while their last one is heard, and silent while it only remembers them (it goes on to where it last
+                // heard them, as for the player).
                 senses.Hostile = true;
                 senses.Player = D(transform.InverseTransformPoint(CampFight.FeetOf(person)));
-                senses.Noise = SoldierNoise;
+                senses.Noise = !inCave ? SoldierNoise : _camp.SeesPerson ? _ear.Loudness(Time.time - person.LastShotAt) : 0.0;
                 senses.Aloft = false;
             }
             StalkerOrders orders = Brain.Think(Body, senses, dt);
-            _heard = orders.Aware && _camp.AfterPlayer;
             if (orders.Mode != _lastMode)
             {
                 Vector3 at = HeadPoint();
@@ -375,8 +401,10 @@ namespace OrbitalAnte.Creatures
                 if (orders.Mode == StalkerMode.Lunge) Audio.AudioDirector.Play(LungeSound, at);
                 _lastMode = orders.Mode;
             }
-            // Each time it takes a new place it clicks, quietly: where you are now is known.
-            else if (orders.Took && orders.Mode != StalkerMode.Still) Audio.AudioDirector.Play(ClickSound, HeadPoint(), 0.5f, 1f);
+            // Each time it takes a new place it clicks, quietly: where you are now is known. Only a place of the player's (pass
+            // 13's design review): after a soldier its gills still kick, silently, so the click never lies to someone hiding
+            // beside a gunfight it is after.
+            else if (orders.Took && orders.Mode != StalkerMode.Still && _camp.AfterPlayer) Audio.AudioDirector.Play(ClickSound, HeadPoint(), 0.5f, 1f);
             // Its warning is heard and seen (UI/WindupCues) until the lunge is over: its own wind-up as its jaw drops, and
             // its mark the very frame it takes aim. One at a soldier is heard, and put on the visor only once its jaws could
             // reach the player where they stand.
@@ -483,6 +511,9 @@ namespace OrbitalAnte.Creatures
         }
 
         bool PlayerAway(CaveFooting cave, Transform eye) => PlayerFoot(cave, eye) != CaveFoot.OnFloor;
+
+        /// <summary>Whether someone whose boots are here is in its cave's air, where it hears them (the soldiers; Ralph loop pass 13).</summary>
+        bool InItsAir(Vector3 feet) => _footing is CaveFooting cave && CaveStep.InCave(cave.Network, Held(cave, feet));
 
         StalkerSenses Senses(float dt, out Transform eye, out bool hostile)
         {

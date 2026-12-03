@@ -507,6 +507,209 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.IsFalse(q.Step(v, r), "no grudge left: the old hurt is forgotten");
         }
 
+        // ------------------------------------------------------------------ by ear (Ralph loop pass 13: the Blind stalker)
+
+        [Test]
+        public void ToItsEars_ASoldiersShot_IsThePlayersOwnShot_AsLoudAndAsLong_ThenTheyAreAsLoudAsASoldier()
+        {
+            var stances = new Spacewalk.StanceRules();
+            var caves = new CaveFieldRules();
+            var rules = new StalkerRules();
+            var body = new StalkerBody(rules.hp);
+            var ear = new CampEar
+            {
+                Hearing = StalkerBrain.HearRange(rules, body, 1.0), SoldierNoise = caves.soldierNoise, ShotNoise = stances.shotHeard,
+                LoudFor = stances.shotLoudFor, Memory = caves.soldierMemory,
+            };
+            // A soldier who has just fired is as loud as the player who has just fired, for as long.
+            float playersShot = Spacewalk.StanceState.HeardFrom(Spacewalk.Stance.Stand, false, false, false, true, stances);
+            Assert.AreEqual(playersShot, ear.Loudness(0.0), 1e-6);
+            Assert.AreEqual(playersShot, ear.Loudness(stances.shotLoudFor), 1e-6, "heard as long as the player's own shot");
+            Assert.AreEqual(caves.soldierNoise, ear.Loudness(stances.shotLoudFor + 0.01), 1e-6, "then as loud as a soldier between shots");
+            Assert.AreEqual(caves.soldierNoise, ear.Loudness(1000.0), 1e-6, "one who never fired");
+            Assert.AreEqual(caves.soldierNoise, ear.Loudness(-0.5), 1e-6, "a shot not yet fired is not heard");
+            Assert.Greater(playersShot, caves.soldierNoise, "a shot carries further than a soldier going about the fight");
+            Assert.GreaterOrEqual(caves.soldierNoise, rules.loud, "a soldier it goes after brings it at a run, as a shot does");
+
+            // Heard from exactly as far as its brain hears the player fire, and no further.
+            double shotRange = StalkerBrain.HearRange(rules, body, playersShot);
+            Assert.AreEqual(shotRange, ear.Reach, 1e-9);
+            Assert.IsTrue(ear.InEarshot(shotRange - 0.01, 0.2));
+            Assert.IsFalse(ear.InEarshot(shotRange, 0.2), "strictly within, as its brain asks");
+            Assert.IsFalse(ear.InEarshot(shotRange - 0.01, stances.shotLoudFor + 0.1), "once the shot is no longer heard, only as near as a soldier is heard");
+            Assert.IsTrue(ear.InEarshot(StalkerBrain.HearRange(rules, body, caves.soldierNoise) - 0.01, 100.0));
+
+            // A gill shot off: it hears soldiers less far, as it hears the player.
+            body.HitGill(0, 1000.0);
+            Assert.Less(body.HearShare, 1.0);
+            ear.Hearing = StalkerBrain.HearRange(rules, body, 1.0);
+            Assert.AreEqual(StalkerBrain.HearRange(rules, body, playersShot), ear.Reach, 1e-9);
+
+            // It goes on after the one it is after while it hears them, and for its memory after it last did.
+            Assert.IsTrue(ear.StillAfter(true, 1000.0));
+            Assert.IsTrue(ear.StillAfter(false, caves.soldierMemory));
+            Assert.IsFalse(ear.StillAfter(false, caves.soldierMemory + 0.01));
+            Assert.IsFalse(ear.StillAfter(false, -1.0), "never heard is not remembered");
+            // A squad's pause between bursts (the soldiers' own dial is held to this by CampFightWiringTests) is well inside it.
+            Assert.Greater(caves.soldierMemory, 1.3f + stances.shotLoudFor, "a pause in a squad's fire never loses it the gunfight");
+            Assert.Less(caves.soldierMemory, 12f, "a gunfight that has ended lets it go soon");
+        }
+
+        [Test]
+        public void ByEar_TheNearestSoundWins_ASoldierItHearsFiring_OrThePlayerItHears()
+        {
+            var r = new CampFightRules();
+            var ear = new CampEar { Hearing = 20.0 };
+            Assert.AreEqual(40.0, ear.Reach, 1e-9);
+            var q = new Quarry();
+            QuarryView v = Nobody(0);
+            v.Notices = true;
+            v.NoticeRange = ear.Reach;
+            v.CurrentValid = true;
+            // A soldier firing 30 m off, well past the sight's notice range but inside what it hears of a shot; the player quiet.
+            v.NearestId = 5;
+            v.NearestDistance = 30;
+            v.SeesPlayer = false;
+            v.PlayerDistance = 12;
+            Assert.Greater(v.NearestDistance, r.noticeRange);
+            Assert.IsTrue(q.Step(v, r), "a gunfight it hears, and the player silent: the gunfight");
+            Assert.AreEqual(5, q.PersonId);
+            Assert.IsFalse(q.ByHurt, "it went for them by ear, not for a hurt");
+
+            q.Reset();
+            v.SeesPlayer = true;
+            Assert.IsFalse(q.Step(v, r), "it hears the player, nearer: the player it is");
+            Assert.AreEqual(QuarryKind.Player, q.Kind);
+            v.PlayerDistance = v.NearestDistance + r.nearerBy;
+            Assert.IsTrue(q.Step(v, r), "the gunfight clearly nearer than the player it hears: the gunfight");
+
+            // Kept while no further than the player it hears; the player nearer, back to them (after the hold).
+            v.Now = r.holdSeconds + 0.01;
+            v.PlayerDistance = v.NearestDistance + 0.5;
+            Assert.IsFalse(q.Step(v, r));
+            Assert.AreEqual(5, q.PersonId);
+            v.Now += 0.1;
+            v.PlayerDistance = v.NearestDistance - 0.5;
+            Assert.IsTrue(q.Step(v, r));
+            Assert.AreEqual(QuarryKind.Player, q.Kind);
+
+            // Past what it hears of a shot, never.
+            q.Reset();
+            v.Now = 0;
+            v.SeesPlayer = false;
+            v.NearestDistance = ear.Reach + 0.5;
+            Assert.IsFalse(q.Step(v, r));
+            // With no notice range given, a creature that sees keeps its sight's: the same soldier at 30 m is not noticed.
+            v.NoticeRange = 0.0;
+            v.NearestDistance = 30;
+            Assert.IsFalse(q.Step(v, r), "by eye only within noticeRange, as before");
+            v.NearestDistance = r.noticeRange - 1;
+            Assert.IsTrue(q.Step(v, r));
+        }
+
+        [Test]
+        public void ThePlayerTouchingIt_IsWhomItIsAfter_WhateverItsHoldOrGrudge_ButNeverInTheMiddleOfAStrike()
+        {
+            // Pass 13's design review: someone against its body is whom it is after. The hold (one turn every 4 s) and the
+            // grudge (8 s after a soldier's hurt) are for choosing between sounds and shooters, never for walking past someone
+            // it is touching.
+            var r = new CampFightRules();
+            var q = new Quarry();
+            QuarryView v = Nobody(0);
+            v.Notices = true;
+            v.NoticeRange = 40.0;
+            v.CurrentValid = true;
+            v.NearestId = 5;
+            v.NearestDistance = 25;
+            v.SeesPlayer = false;
+            v.PlayerDistance = 30;
+            Assert.IsTrue(q.Step(v, r), "a gunfight it hears");
+            Assert.AreEqual(5, q.PersonId);
+
+            // Half a second later, on its way, the player standing still in its path: inside the hold.
+            v.Now = 0.5;
+            v.SeesPlayer = true;
+            v.PlayerDistance = 1.0;
+            Assert.IsFalse(q.Step(v, r), "the rule before: its hold kept the gunfight, and it walked on past them");
+            v.PlayerFelt = true;
+            Assert.IsTrue(q.Step(v, r), "touching it: the player");
+            Assert.AreEqual(QuarryKind.Player, q.Kind);
+            Assert.IsFalse(q.ByHurt);
+            Assert.AreEqual(0.5, q.ChosenAt, 1e-9, "a turn like any other: the hold now keeps the player");
+            // They step back out of its touch, and keep quiet: its hold keeps it on them.
+            v.Now = 0.6;
+            v.PlayerFelt = false;
+            v.SeesPlayer = false;
+            v.PlayerDistance = 2.0;
+            Assert.IsFalse(q.Step(v, r));
+            Assert.AreEqual(QuarryKind.Player, q.Kind);
+
+            // A soldier who shot it a moment ago: its grudge, and the player then against it.
+            q.Reset();
+            q.HurtByPerson(1.0);
+            v = Nobody(1.0);
+            v.HurterId = 7;
+            v.HurterValid = true;
+            v.CurrentValid = true;
+            Assert.IsTrue(q.Step(v, r));
+            Assert.IsTrue(q.ByHurt);
+            v.Now = 1.5;
+            v.PlayerDistance = 1.0;
+            Assert.IsFalse(q.Step(v, r), "the rule before: its grudge held");
+            v.PlayerFelt = true;
+            Assert.IsTrue(q.Step(v, r), "touching it beats the grudge");
+            Assert.AreEqual(QuarryKind.Player, q.Kind);
+            Assert.IsFalse(q.ByHurt, "it is after the player for the touch, not for a hurt");
+
+            // But never in the middle of a strike: the jaws already opening on the soldier shut on the soldier.
+            q.Reset();
+            q.HurtByPerson(2.0);
+            v = Nobody(2.0);
+            v.HurterId = 7;
+            v.HurterValid = true;
+            v.CurrentValid = true;
+            Assert.IsTrue(q.Step(v, r));
+            v.Now = 2.2;
+            v.Striking = true;
+            v.PlayerFelt = true;
+            Assert.IsFalse(q.Step(v, r));
+            Assert.AreEqual(7, q.PersonId);
+            v.Striking = false;
+            Assert.IsTrue(q.Step(v, r), "the strike over, the player still against it");
+
+            // After the player already, for their own hurt: the touch changes nothing, and keeps the grudge as it was.
+            q.Reset();
+            q.HurtByPlayer(3.0);
+            v = Nobody(3.0);
+            Assert.IsFalse(q.Step(v, r));
+            Assert.IsTrue(q.ByHurt);
+            v.PlayerFelt = true;
+            Assert.IsFalse(q.Step(v, r));
+            Assert.IsTrue(q.ByHurt);
+        }
+
+        [Test]
+        public void ALure_IsATurnByEarToASoldier_WithThePlayerInItsEarsAMomentAgo_AndItsLineShowsOnlyNearAndWithTheTips()
+        {
+            // What the playtest log counts as a lure, and what names the rule once over the crosshair (pass 13's design review).
+            Assert.IsTrue(CampEar.Lured(true, true, false, 0.0));
+            Assert.IsTrue(CampEar.Lured(true, true, false, CampEar.LureWindow));
+            Assert.IsFalse(CampEar.Lured(true, true, false, CampEar.LureWindow + 0.01), "the player long gone from its ears: it was lying still");
+            Assert.IsFalse(CampEar.Lured(true, true, false, -1.0), "never heard");
+            Assert.IsFalse(CampEar.Lured(true, true, true, 0.0), "a soldier who shot it: its grudge, not a lure");
+            Assert.IsFalse(CampEar.Lured(false, true, false, 0.0), "a creature that sees picks the nearest: not by ear");
+            Assert.IsFalse(CampEar.Lured(true, false, false, 0.0), "back to the player");
+            Assert.Less(CampEar.LureWindow, new CampFightRules().grudgeSeconds, "a moment, not the whole of a hunt");
+
+            Assert.IsTrue(LureLine.Shows(true, LureLine.Within));
+            Assert.IsFalse(LureLine.Shows(true, LureLine.Within + 0.1), "too far off to have heard or seen it go");
+            Assert.IsFalse(LureLine.Shows(false, 1.0), "only with the new-player tips on");
+            Assert.LessOrEqual(LureLine.Words.Length, 44, "no longer than an aim line");
+            Assert.AreEqual(LureLine.Words.ToUpperInvariant(), LureLine.Words, "in the aim lines' capitals");
+            StringAssert.DoesNotContain("%", LureLine.Words);
+            Assert.IsNull(WhereToShoot.Line(LureLine.Key), "its key is no creature's kind");
+        }
+
         // ------------------------------------------------------------------ the squads' side
 
         [Test]

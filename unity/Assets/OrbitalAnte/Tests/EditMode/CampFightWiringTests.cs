@@ -159,6 +159,111 @@ namespace OrbitalAnte.Tests.EditMode
             StringAssert.Contains("CampFight.ResetStatics()", Read("Core", "GameBootstrap.cs"), "the list of creatures and the event are cleared with a run");
         }
 
+        [Test]
+        public void InItsCave_TheStalkerHearsSoldiersFire_AsLoudAsThePlayersShot_AndNothingElseHearsThem()
+        {
+            // Ralph loop pass 13: its camp side has an ear only in its cave; the practice range keeps the old rule.
+            string stalker = Read("Creatures", "Stalker.cs");
+            StringAssert.Contains("_camp.Ear = inCave ? _ear : null;", stalker);
+            StringAssert.Contains("_camp.HeardIn = inCave ? InItsAir : null;", stalker);
+            StringAssert.Contains("CaveStep.InCave(cave.Network, Held(cave, feet))", Body(stalker, "bool InItsAir("), "only soldiers in its cave's air");
+            string update = Body(stalker, "void Update()");
+            StringAssert.Contains("Brain.Hears(Body, senses)", update, "whether it hears the player is its brain's own sum, whomever it is after");
+            StringAssert.Contains("inCave, inCave, Time.time, Brain.Feels(Body, senses))", update,
+                                  "it picks a soldier out by ear only in its cave, and says when the player touches it");
+            StringAssert.Contains("_ear.Memory = SoldierMemory;", update);
+            StringAssert.Contains("senses.Noise = !inCave ? SoldierNoise : _camp.SeesPerson ? _ear.Loudness(Time.time - person.LastShotAt) : 0.0;", update,
+                                  "a soldier it is after is as loud as a shot while it is heard, and silent while only remembered");
+            int think = update.IndexOf("_camp.Think(", Ordinal), senses = update.IndexOf("StalkerSenses senses = Senses(", Ordinal);
+            Assert.Greater(think, senses, "it asks whether it hears the player of the player's own senses, before they are the soldier's");
+
+            // A soldier's shot is stamped before the round flies, so a creature it hurts judges the hurt as a shot.
+            string combat = Read("AI", "MannequinCombat.cs");
+            int stamp = combat.IndexOf("LastShotAt = now;", Ordinal), fire = combat.IndexOf("Ballistics.FireFromEnemy(", Ordinal);
+            Assert.GreaterOrEqual(stamp, 0);
+            Assert.Greater(fire, stamp);
+            Assert.Less(fire - stamp, 300, "in the same shot");
+
+            // The cave's stalker hears a soldier's shot by the suit's own figures for the player's shot: one dial for both.
+            string caves = Read("Creatures", "CaveCreatures.cs");
+            StringAssert.Contains("Spacewalk.SuitConfig.Load().stances", caves);
+            StringAssert.Contains("stalker.ShotNoise = stances.shotHeard;", caves);
+            StringAssert.Contains("stalker.ShotLoudFor = stances.shotLoudFor;", caves);
+            StringAssert.Contains("stalker.SoldierMemory = rules.soldierMemory;", caves);
+
+            // The camp side by ear: it picks out only soldiers it hears firing, in its cave's air, with no look.
+            string camp = Read("Creatures", "CampFight.cs");
+            string listen = Body(camp, "void Listen(");
+            StringAssert.Contains("Ear.FiredLately(since)", listen);
+            StringAssert.Contains("Ear.StillAfter(heard, now - _personHeardAt)", listen);
+            StringAssert.Contains("Hears(c, d, since)", listen);
+            StringAssert.Contains("ReferenceEquals(_person, _hurter) ? _hurterValid : Hears(_person, eye, now)", listen, "one sum for one who is both (the Deck review)");
+            StringAssert.DoesNotContain("Clear(", listen, "no line of sight: it hears through the rock between rooms");
+            StringAssert.Contains("HeardIn(CampFight.FeetOf(c))", camp);
+            StringAssert.Contains("NoticeRange = Ear != null ? Ear.Reach : 0.0", camp);
+            string hurtBy = Body(camp, "public void HurtBy(");
+            StringAssert.Contains("Ear != null ? Hears(c, _eye, now) : Within(c, _eye, _sight)", hurtBy, "one who just shot it is judged by ear at once");
+            StringAssert.Contains("if (c != _hurter || Ear != null)", hurtBy, "by ear every shot is judged at once, the same shooter's too (the Unity review)");
+            StringAssert.Contains("Ear != null, lured);", Body(camp, "public MannequinCombat Think(Component who, Vector3 eye, float sightRange, bool striking, bool seesPlayer, float playerDistance, bool onWorld,"),
+                                  "the playtest log counts a turn to a soldier it heard fire, and whether it was a lure");
+
+            // Every other creature keeps its eyes.
+            foreach (string kind in CampFoes)
+                if (kind != "Stalker") StringAssert.DoesNotContain(".Ear =", Read("Creatures", kind + ".cs"), kind + " sees: it has no ear");
+
+            // Its memory outlasts a squad's longest pause between bursts and the shot heard before it.
+            Match pause = Regex.Match(Read("Dismemberment", "MannequinConfig.cs"), @"burstPause = new Vector2\(([0-9.]+)f, ([0-9.]+)f\)");
+            Assert.IsTrue(pause.Success, "the soldiers' pause between bursts");
+            double longest = double.Parse(pause.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Greater(new Creatures.CaveFieldRules().soldierMemory, longest + new Spacewalk.StanceRules().shotLoudFor);
+        }
+
+        [Test]
+        public void ItsClickIsOnlyForThePlayer_ThePlayersTouchReachesItsCampSide_AndALureNamesTheRuleOnce()
+        {
+            // Ralph loop pass 13's three reviews, wired into the game.
+            string stalker = Read("Creatures", "Stalker.cs");
+            string update = Body(stalker, "void Update()");
+            // The click is the player's tell: after a soldier its gills kick silently (the design and Unity reviews).
+            string click = LineWith(update, "else if (orders.Took && orders.Mode != StalkerMode.Still");
+            StringAssert.Contains("_camp.AfterPlayer", click);
+            StringAssert.Contains("ClickSound", click);
+            Assert.AreEqual(1, Regex.Matches(stalker, @"Play\(ClickSound").Count, "one place it clicks");
+
+            string camp = Read("Creatures", "CampFight.cs");
+            string think = Body(camp, "public MannequinCombat Think(Component who, Vector3 eye, float sightRange, bool striking, bool seesPlayer, float playerDistance, bool onWorld,");
+            // The touch beats every hold and grudge (the design review): handed to the rules as it is.
+            StringAssert.Contains("PlayerFelt = feelsPlayer,", think);
+            // A turn held back never lands on a shot it no longer hears (the Unity review): between looks the candidate is
+            // let go once their shot is no longer heard.
+            StringAssert.Contains("!Ear.FiredLately(now - _nearest.LastShotAt)", think);
+            // A lure: by ear, with the player in its ears a moment ago; it raises the line's event and the log's count.
+            StringAssert.Contains("if (AfterPlayer && seesPlayer) _playerSensedAt = now;", think);
+            StringAssert.Contains("CampEar.Lured(true, !AfterPlayer, _quarry.ByHurt, now - _playerSensedAt)", think);
+            StringAssert.Contains("if (lured) CombatWorld.RaiseCreatureLured(playerDistance);", think);
+            int sensed = think.IndexOf("_playerSensedAt = now;", Ordinal), step = think.IndexOf("_quarry.Step(view", Ordinal);
+            Assert.Less(sensed, step, "the player in its ears is stamped before the turn is made");
+            // Its looks by ear are measured on their own (the Deck review).
+            StringAssert.Contains("new ProfilerMarker(\"OA.Cave.Ear\")", camp);
+            StringAssert.Contains("using (EarMarker.Auto()) Listen(eye, notices, now);", Body(camp, "void Look("));
+
+            // The line names the rule over the crosshair, with the aim lines' limits and memory; never a save mid-fight.
+            string marker = Read("UI", "HitMarker.cs");
+            StringAssert.Contains("CombatWorld.CreatureLured += OnLured;", marker);
+            StringAssert.Contains("CombatWorld.CreatureLured -= OnLured;", marker);
+            string onLured = Body(marker, "void OnLured(");
+            StringAssert.Contains("LureLine.Shows(FeelSettings.GuideTips, playerDistance)", onLured);
+            StringAssert.Contains("Lines.Tell(LureLine.Key, Time.unscaledTime)", onLured);
+            StringAssert.Contains("PlayerPrefs.SetString(AimKey, Lines.Store());", onLured);
+            StringAssert.Contains("_aim.text = LureLine.Words;", onLured);
+            StringAssert.Contains("PlaytestHooks.LureLine()", onLured);
+            StringAssert.DoesNotContain("PlayerPrefs.Save", marker);
+            // The event is long-lived, like the sighting's: a world's reset leaves its listener alone.
+            string world = Read("AI", "CombatWorld.cs");
+            StringAssert.Contains("public static event Action<float> CreatureLured;", world);
+            StringAssert.DoesNotContain("CreatureLured", Body(world, "public static void Reset()"));
+        }
+
         // ------------------------------------------------------------------ reading the code
 
         static string Read(string folder, string file) => File.ReadAllText(Path.Combine(RuntimeFolder(), folder, file));

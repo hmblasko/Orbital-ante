@@ -784,3 +784,60 @@ drop from a cave roof and the skitter of its legs (the brief), the Ambusher on s
 soldiers who fire (gap 12), either kind in the old single caves. Next pass: the stalker hearing soldiers who fire (a
 plan to lure it into a camp, pass 11's design review), or the Ambusher on soft ground if the terrain can say where the
 ground is soft; whichever can be finished properly in one pass.
+
+## Pass 13 (3 Dec 2026): the Blind stalker hears the camps' guns
+
+**Gap closed:** gap 12 for the stalker. Blind, it went only for a soldier who had shot it: a gunfight in the next room
+meant nothing to an animal that hunts by ear, so a player could not set it on a camp on purpose (pass 11's design
+review: "so a player can plan to lure it into a camp").
+
+**Built** (report `docs/reports/stalker-hears-gunfire.md`):
+
+- `CampEar` (plain C#): a soldier's shot in its cave is as loud to it as the player's own and heard as long (the suit's
+  `StanceRules.shotHeard` 2.0 and `shotLoudFor` 1.5 s, one dial for both); between shots a soldier is as loud as
+  `soldierNoise` 1.5; it goes on after a soldier it has stopped hearing for `soldierMemory` 6 s, to where it last heard
+  them. Pass 10's `Quarry` decides with "sees" read as "hears", so the nearest sound wins (`QuarryView.NoticeRange`).
+- `CampSide` by ear (`Ear`, `HeardIn`, `Listen` inside `OA.Cave.Ear`), set only for a stalker on a cave network; only
+  soldiers in its cave's air are heard, through the rock between rooms. `MannequinCombat.LastShotAt` is stamped before
+  the round flies. `StalkerBrain.Hears` and `Feels` are its think's own sums, asked of the player's senses every frame.
+- From the reviews: the click is the player's alone (after a soldier its gills kick silently); the player touching it
+  beats every hold and grudge (`QuarryView.PlayerFelt`), never a strike under way; the first lure names the rule once
+  over the crosshair (`LureLine`, `AimLines.Tell`, `CombatWorld.CreatureLured`, `HitMarker`), with the aim lines'
+  limits; between looks a soldier picked out is let go once their shot is no longer heard; every shot that hurts it is
+  judged by ear at once; one sum for one who is both hurter and quarry.
+- The playtest log counts turns by ear (`TurnsByEar`), fights begun that way (`BeganByEar`), lures and how each ended
+  (`Lures`, `LuresOnSoldier`, `LuresBack`), hurts by its kind within 10 s of a lure (`HurtAfterLure`) and the line's
+  showings (`LureLinesShown`).
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,378 tests, 3,377 passed, 0 failed, 1 skipped (the cabin bake check), after the pass's last fixes. New: `CaveEarTests` (7, in the same class as `CaveCreatureTests`, on the real
+  networks: 32 of 32 gunfights bitten, 16 of 16 over a roof never heard, 32 of 32 short gunfights bitten (18 from past
+  30 m), 18 of 18 lone marksmen, 46 of 46 lures, 12 of 12 nearer players kept, 32 of 32 players in its way bitten where
+  the hold alone walked past all 32, its hearing its brain's own sum on 1,800 senses), and additions to
+  `CampFightRulesTests` (4), `CampFightWiringTests` (2), `PlaytestLogTests` (2) and `WhereToShootTests` (1).
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: the tests' gunfights went on at nobody where the game's soldiers fire only at what they see (now
+  short gunfights too, in their own test and the lure test, and hide-and-wait in the protocol); the click went off for
+  soldiers; a turn could land on a shot no longer heard; a repeat shooter was judged late; two nits: all applied.
+- game-designer: the rule is right and small, a tactic not a farm. The click no longer meant "it has your place", a
+  touch during a lure was a coin flip, nothing named the rule: applied. Numbers and the trade-off: kept. A soldier
+  outside the cave who shoots it is now ignored: kept on purpose and written down. The protocol's counts: applied in
+  part (lures, how they ended, hurts soon after, the line); why a lure ended, the stance and planned lures are read off
+  the event lines.
+- deck-performance: no garbage, under 1 µs a frame; one sum for one soldier who is both, and the marker `OA.Cave.Ear`:
+  applied. Bites on squads more often, up to 13 sums a look, a sum a hurting shot, looks sharing frames: kept, each with
+  what to try if the Deck says it is dear (the budget's "Cave creatures").
+
+**Scores after:** see `scorecard.md`, pass 13. All stay: line 4 still has the Ambusher on soft ground, now the last
+piece of it that can be built in the cloud.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: the Cave
+hunter or the land creatures hearing soldiers (they see them), the stalker hearing soldiers who are not fighting, the
+Ambusher on soft ground (gap 13), the hunter's drop from a cave roof and the skitter of its legs. Next pass: the Ambusher
+on soft ground, if the terrain's own sums (its soil on gentle ground, its dunes) can say where the ground is soft within
+one pass; otherwise the biggest piece of line 3 or 6 that can be closed without the Deck, or the report that the loop
+has done what it can on paper.

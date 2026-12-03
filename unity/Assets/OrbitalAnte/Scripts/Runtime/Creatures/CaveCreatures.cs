@@ -342,6 +342,12 @@ namespace OrbitalAnte.Creatures
                 stalker.Footing = footing;
                 stalker.Steepest = rules.steepest;
                 stalker.SoldierNoise = rules.soldierNoise;
+                // A soldier's shot is as loud to it as the player's own and heard as long, from the one dial (Ralph loop pass
+                // 13): a gunfight in its cave is a sound it goes to.
+                Spacewalk.StanceRules stances = Spacewalk.SuitConfig.Load().stances ?? new Spacewalk.StanceRules();
+                stalker.ShotNoise = stances.shotHeard;
+                stalker.ShotLoudFor = stances.shotLoudFor;
+                stalker.SoldierMemory = rules.soldierMemory;
                 // The whole network is its range unless the dial gives it a territory.
                 stalker.Roam = rules.roam > 0f ? rules.roam : double.PositiveInfinity;
                 stalker.Credit = credit;

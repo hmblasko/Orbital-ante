@@ -31,6 +31,11 @@ namespace OrbitalAnte.AI
 
         /// <summary>A number for this one in the creatures' rules (<see cref="Quarry"/>), never 0.</summary>
         public int CampId { get; private set; }
+        /// <summary>
+        /// When it last fired (Time.time; long ago for never). A creature that hunts by ear hears a soldier's shot as long and
+        /// from as far as the player's own (Ralph loop pass 13, <see cref="CampEar"/>), so a gunfight in its cave draws it.
+        /// </summary>
+        public float LastShotAt { get; private set; } = -1000f;
         public Mannequin Owner => _owner;
 
         public static void ResetStatics()

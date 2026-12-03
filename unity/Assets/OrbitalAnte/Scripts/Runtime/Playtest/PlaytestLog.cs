@@ -143,8 +143,20 @@ namespace OrbitalAnte.Playtest
         public int Kills;
         /// <summary>The last time the player hit it, in game seconds; and the last hit that did more than glance off its armour (what an assist needs).</summary>
         public float LastHitGame = -1f, LastShareGame = -1f;
-        /// <summary>Times it turned from the player to a soldier (pass 10), and of those, the turns to one who had hurt it.</summary>
-        public int TurnsOnPeople, TurnsByHurt;
+        /// <summary>
+        /// Times it turned from the player to a soldier (pass 10), and of those, the turns to one who had hurt it, and (pass
+        /// 13) to one it heard fire (the Blind stalker in its cave).
+        /// </summary>
+        public int TurnsOnPeople, TurnsByHurt, TurnsByEar;
+        /// <summary>
+        /// Lures (pass 13's design review): turns by ear to a soldier it heard fire, made within <c>CampEar.LureWindow</c> of
+        /// having the player in its ears; how many ended on a soldier (its blow landed on one) and how many came back for the
+        /// player; and the player's hurts by its kind within <see cref="PlaytestLog.LureHurtWithin"/> of a lure's start.
+        /// </summary>
+        public int Lures, LuresOnSoldier, LuresBack, HurtAfterLure;
+        /// <summary>When the last lure began (game seconds; -1 never), and whether it is still under way.</summary>
+        public float LureGame = -1f;
+        public bool LureOpen;
         /// <summary>Every change of whom it is after (to a soldier, between soldiers, back to the player), and those within <see cref="PlaytestLog.QuickTurn"/> of the one before.</summary>
         public int Turns, QuickTurns;
         public float LastTurnGame = -1f;
@@ -330,11 +342,14 @@ namespace OrbitalAnte.Playtest
         public const float CampFightGap = 10f;
         /// <summary>A change of whom a creature is after within this long of the one before is a quick one (game seconds; pass 10's design review).</summary>
         public const float QuickTurn = 4f;
+        /// <summary>A hurt by a creature's kind this soon after one of them was lured off the player counts against the lure (seconds).</summary>
+        public const float LureHurtWithin = 10f;
         /// <summary>A soldier the player hurt leaves the creature it fights within this long, or it has not answered (game seconds).</summary>
         public const float AnswerWithin = 4f;
         /// <summary>How a fight with the camps began.</summary>
         public const string BeganByShot = "a soldier shot it", BeganByNearest = "it went for the nearest soldier",
-                            BeganByBlow = "its strike landed on a soldier", BeganByTurn = "it went for a soldier";
+                            BeganByBlow = "its strike landed on a soldier", BeganByTurn = "it went for a soldier",
+                            BeganByEar = "it heard a soldier fire";
         /// <summary>How a fight with the camps ended.</summary>
         public const string EndedByYou = "killed by you", EndedBySoldier = "killed by a soldier", EndedApart = "apart (nothing for 10 s)",
                             EndedPutAway = "put away", EndedStillOn = "still on as the run ended";
@@ -1113,6 +1128,10 @@ namespace OrbitalAnte.Playtest
             hurt.Total += amount;
             string kind = StrikeWords.KindOf(cause);
             if (kind == null) return;
+            // Hurt by a kind that was lured off the player a moment ago (pass 13's design review: "bitten when you thought it
+            // was busy").
+            AnimalRecord lured = LuredLately(kind, t);
+            if (lured != null) lured.HurtAfterLure++;
             WarningRecord w = WarningFor(kind, t);
             AnimalRecord a = w != null ? w.Animal : HoldsOn(kind) ? LastWarned(kind, t) : null;
             if (w != null)
@@ -1159,6 +1178,17 @@ namespace OrbitalAnte.Playtest
                 if (t.Game - w.BeganGame > 120f) break;
                 if (w.Animal.Kind != kind || !w.Marked) continue;
                 if (w.OverAt < 0f || t.Game - w.OverGame <= HurtGrace) return w;
+            }
+            return null;
+        }
+
+        /// <summary>The newest creature of <paramref name="kind"/> lured off the player within <see cref="LureHurtWithin"/>, or null.</summary>
+        AnimalRecord LuredLately(string kind, Moment t)
+        {
+            for (int i = _animals.Count - 1; i >= 0; i--)
+            {
+                AnimalRecord a = _animals[i];
+                if (a.Kind == kind && a.LureGame >= 0f && t.Game - a.LureGame <= LureHurtWithin) return a;
             }
             return null;
         }
@@ -1275,7 +1305,7 @@ namespace OrbitalAnte.Playtest
         /// A creature of the land turned on a soldier (<paramref name="toPerson"/>: one who had hurt it when
         /// <paramref name="byHurt"/>, else the nearest), or left the soldiers for the player again.
         /// </summary>
-        public void CampTurn(Moment t, object who, string kind, string world, int ante, bool toPerson, bool byHurt)
+        public void CampTurn(Moment t, object who, string kind, string world, int ante, bool toPerson, bool byHurt, bool byEar = false, bool lured = false)
         {
             AnimalRecord a = Meet(who, kind, world, ante, null);
             if (a == null || a.End != AnimalEnd.StillThere) return;
@@ -1287,15 +1317,41 @@ namespace OrbitalAnte.Playtest
             {
                 if (!a.AfterPerson) return;
                 a.AfterPerson = false;
+                if (a.LureOpen)
+                {
+                    // A lure that ended with it coming back for the player (their noise nearer, their hit, their touch).
+                    a.LureOpen = false;
+                    a.LuresBack++;
+                }
                 Line(t.Real, a.Name + " stops going for soldiers");
                 return;
             }
             a.AfterPerson = true;
             a.TurnsOnPeople++;
+            // A creature that hunts by ear picks out a soldier only by their shots (pass 13).
+            bool heard = byEar && !byHurt;
             if (byHurt) a.TurnsByHurt++;
-            Touch(a, t, byHurt ? BeganByShot : BeganByNearest);
-            Line(t.Real, a.Name + " goes for a soldier (" + (byHurt ? "one who shot it" : "the nearest") + ")");
+            if (heard) a.TurnsByEar++;
+            if (heard && lured)
+            {
+                // Lured off the player by a gunfight it heard (pass 13's design review).
+                a.Lures++;
+                a.LureOpen = true;
+                a.LureGame = t.Game;
+            }
+            Touch(a, t, byHurt ? BeganByShot : heard ? BeganByEar : BeganByNearest);
+            Line(t.Real, a.Name + " goes for a soldier (" + (byHurt ? "one who shot it" : heard ? (lured ? "one it heard fire, leaving you" : "one it heard fire") : "the nearest") + ")");
         }
+
+        /// <summary>The line naming the Blind stalker's rule showed over the crosshair (pass 13's design review).</summary>
+        public void LureLine(Moment t)
+        {
+            LureLinesShown++;
+            Line(t.Real, "the lure line showed (\"" + Creatures.LureLine.Words + "\")");
+        }
+
+        /// <summary>Times the line naming the stalker's rule showed (at most twice a profile, with the tips on).</summary>
+        public int LureLinesShown { get; private set; }
 
         /// <summary>A creature's blow landed on a soldier: <paramref name="off"/> pieces came off, and it <paramref name="killed"/> them or not.</summary>
         public void StruckPerson(Moment t, object who, string kind, string world, int ante, int off, bool killed)
@@ -1305,6 +1361,12 @@ namespace OrbitalAnte.Playtest
             a.StrikesOnPeople++;
             a.PeoplePiecesOff += Math.Max(0, off);
             if (killed) a.PeopleKilled++;
+            if (a.LureOpen)
+            {
+                // A lure that ended on a soldier: its blow landed on one.
+                a.LureOpen = false;
+                a.LuresOnSoldier++;
+            }
             CampFightRecord f = Touch(a, t, BeganByBlow);
             if (f != null)
             {

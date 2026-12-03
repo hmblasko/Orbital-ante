@@ -74,10 +74,17 @@ namespace OrbitalAnte.Creatures
         /// </summary>
         public float steepest = 1.6f;
         /// <summary>
-        /// How loud one of the camps' soldiers is to it, once that soldier has hurt it and it goes after them (a walk is 1,
-        /// a shot 2.2): they shoot and do not sneak, so it hears them a little further than someone walking.
+        /// How loud one of the camps' soldiers is to the Blind stalker between shots, once it goes after them (a walk is 1,
+        /// the player's shot 2): they fight and do not sneak, so it hears them a little further than someone walking. A
+        /// soldier's shot is as loud to it as the player's own, from the suit's dials (Ralph loop pass 13).
         /// </summary>
         public float soldierNoise = 1.5f;
+        /// <summary>
+        /// Seconds the Blind stalker goes on after a soldier it has stopped hearing, to where it last heard them (Ralph loop
+        /// pass 13, <see cref="CampEar.Memory"/>). A squad's pause between bursts (0.6 to 1.3 s) and a marksman's between
+        /// shots fall well inside it, so a gunfight that pauses is not lost; a gunfight that ends lets it go within it.
+        /// </summary>
+        public float soldierMemory = 6f;
         /// <summary>
         /// The share of the networks the Cave hunter lives in, by the kind of cave (Ralph loop pass 12); the Blind stalker
         /// lives in the rest. Both are animals of the brief's caves: the stalker hunts by ear and the hunter by sight, so a

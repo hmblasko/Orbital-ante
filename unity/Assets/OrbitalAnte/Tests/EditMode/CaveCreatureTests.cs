@@ -241,6 +241,22 @@ namespace OrbitalAnte.Tests.EditMode
 
         // ------------------------------------------------------------------ finding its way along the passages
 
+        /// <summary>One of the camps' soldiers in a cave, to a stalker's ears and jaws (Ralph loop pass 13).</summary>
+        sealed class Soldier
+        {
+            public int Id;
+            /// <summary>Where their boots are (the network's body's space).</summary>
+            public Vec3d Feet;
+            /// <summary>When they last fired, on the stalker's clock (long ago for never).</summary>
+            public double LastShot = -1000.0;
+            /// <summary>Alive and able to fight (the game's <c>CampFight.Fighter</c>).</summary>
+            public bool Fighting = true;
+            /// <summary>Times its jaws shut on them.</summary>
+            public int Bitten;
+            /// <summary>The middle of their body, where its ears measure them from (the game's <c>CampFight.ChestOf</c>).</summary>
+            public Vec3d Chest => Feet + Feet.Normalized * 1.15;
+        }
+
         /// <summary>
         /// A Blind stalker on a real network, moved as the game moves it (<c>Stalker.MoveInCave</c>, through
         /// <see cref="CaveStep"/>): upright to its world, its places kept on the network's floor (<c>Stalker.CaveGround</c>),
@@ -275,6 +291,36 @@ namespace OrbitalAnte.Tests.EditMode
             public readonly LandReach Reach = new LandReach();
             Vec3d _routeTo, _routeStep, _routeFrom;
             double _routeAt = -10.0, _awayAt = -10.0, _thwartedAt = -10.0, _time;
+
+            /// <summary>Seconds since it was laid down: a soldier's shots are stamped on this clock (the game's Time.time).</summary>
+            public double Time => _time;
+            /// <summary>
+            /// The camps' soldiers in its cave (Ralph loop pass 13). With none, nothing below runs and every older test is as it
+            /// was. With some, whom it goes for is worked out as the game's <c>Stalker.Update</c> and its <c>CampSide</c> do it
+            /// by ear: a look four times a second at the soldiers it hears (<see cref="CampEar"/>), <see cref="Quarry"/> on the
+            /// nearest of them against the player it hears (its brain's own <see cref="StalkerBrain.Hears"/>), and its senses
+            /// on the soldier it is after, as loud as a shot while their last one is heard.
+            /// </summary>
+            public readonly List<Soldier> Soldiers = new List<Soldier>();
+            public readonly Quarry Quarry = new Quarry();
+            public readonly CampFightRules CampRules = new CampFightRules();
+            public readonly CampEar Ear = new CampEar
+            {
+                SoldierNoise = new CaveFieldRules().soldierNoise, ShotNoise = new StanceRules().shotHeard, LoudFor = new StanceRules().shotLoudFor,
+                Memory = new CaveFieldRules().soldierMemory,
+            };
+            /// <summary>The soldier it is after now (null: the player); its turns to soldiers and back; its jaws shutting on the player.</summary>
+            public Soldier Person;
+            public int TurnsToSoldiers, TurnsBack, PlayerBitten;
+            /// <summary>Its turns to a soldier by ear that left the player (<see cref="CampEar.Lured"/>), as the game counts them.</summary>
+            public int Lures;
+            /// <summary>Frames it took a new place while after a soldier (its gills kick, and since pass 13's design review it is silent), and while after the player (its click).</summary>
+            public int SilentTakes, Clicks;
+            /// <summary>Whether the player touching it is whom it is after whatever its hold or grudge (pass 13's design review); false is the rule before it.</summary>
+            public bool Touch = true;
+            Soldier _nearest;
+            double _nearestDistance, _nextLook, _personHeardAt = -1000.0, _playerSensedAt = -1000.0;
+            bool _currentValid, _hearsPerson;
 
             public CaveWorld(CaveNetwork net, Vec3d at, Vec3d facing, Vec3d player)
             {
@@ -342,6 +388,7 @@ namespace OrbitalAnte.Tests.EditMode
                     Hostile = Hostile, Player = ToLocal(PlayerFeet), Noise = CaveStep.InCave(Net, PlayerFeet) ? Noise : 0.0,
                     Home = ToLocal(Home), North = Vec3d.Forward, Blocked = Blocked, Aloft = Away,
                 };
+                if (Soldiers.Count > 0 && Hostile) senses = ByEar(senses);
                 StalkerOrders orders = Brain.Think(Body, senses, Dt);
                 Vec3d was = At;
                 Vec3d moved = Move(orders);
@@ -355,8 +402,21 @@ namespace OrbitalAnte.Tests.EditMode
                     if (air >= 0.1) NodesInRock++;
                 }
                 Judge(At - was);
-                if (orders.Snap) Snaps++;
+                if (orders.Snap)
+                {
+                    Snaps++;
+                    // As the game's Snap: whoever stands in its jaws as they shut, after its move, whomever it was after.
+                    if (Hostile && Brain.BiteHits(ToLocal(PlayerFeet))) PlayerBitten++;
+                    foreach (Soldier c in Soldiers)
+                        if (c.Fighting && Brain.BiteHits(ToLocal(c.Feet))) c.Bitten++;
+                }
                 if (orders.Bite > 0.0) Bites++;
+                // The game's click (Stalker.Update): only for a place of the player's; after a soldier its gills kick silently.
+                if (orders.Took && orders.Mode != StalkerMode.Still)
+                {
+                    if (Person == null) Clicks++;
+                    else SilentTakes++;
+                }
                 // Its body's middle in the rock (more than a stone spike's needle tip brushing its belly): in a wall.
                 if (Net.Air(At + Up * 0.3) >= 0.1) InRock = true;
                 if (!CaveStep.InCave(Net, At)) LeftTheCave = true;
@@ -364,6 +424,106 @@ namespace OrbitalAnte.Tests.EditMode
                 Last = orders;
                 return orders;
             }
+
+            /// <summary>
+            /// The game's <c>Stalker.Update</c> and <c>CampSide.Think</c> by ear (Ralph loop pass 13): whom it goes for, and its
+            /// senses for them.
+            /// </summary>
+            StalkerSenses ByEar(StalkerSenses player)
+            {
+                // Whether it hears the player is its brain's own sum on their senses, whomever it is after; and whether it feels
+                // them against its body, which beats every hold and grudge (pass 13's design review).
+                bool hearsPlayer = Brain.Hears(Body, player), feelsPlayer = Brain.Feels(Body, player);
+                if (Quarry.Kind == QuarryKind.Player && hearsPlayer) _playerSensedAt = _time;
+                Ear.Hearing = StalkerBrain.HearRange(Rules, Body, 1.0);
+                // Its head (its origin is under it) and the player's eye.
+                Vec3d head = At + Up * 0.3, eye = PlayerFeet + PlayerFeet.Normalized * 1.6;
+                double playerDistance = Vec3d.Distance(head, eye);
+                // The camps' fight only on the solid ground round the player (90 m less 10).
+                bool inPlay = CampFightRules.InPlay(true, playerDistance, 90.0);
+                if (Person != null && !Person.Fighting)
+                {
+                    _currentValid = false;
+                    _hearsPerson = false;
+                }
+                if (!inPlay)
+                {
+                    _currentValid = false;
+                    _nearest = null;
+                }
+                else if (_time >= _nextLook)
+                {
+                    // CampSide.LookEvery.
+                    _nextLook = _time + 0.25;
+                    Look(head);
+                }
+                else if (_nearest != null && _nearest != Person && !Ear.FiredLately(_time - _nearest.LastShot))
+                {
+                    // CampSide.Think between looks (pass 13's Unity review): a new soldier is picked only while their shot is heard.
+                    _nearest = _currentValid ? Person : null;
+                    _nearestDistance = _nearest != null ? Vec3d.Distance(head, _nearest.Chest) : double.MaxValue;
+                    if (_nearestDistance > Ear.Reach) _nearest = null;
+                }
+                var view = new QuarryView
+                {
+                    Now = _time, Striking = Last.Mode == StalkerMode.Gape || Last.Mode == StalkerMode.Lunge,
+                    NearestId = _nearest != null ? _nearest.Id : 0, NearestDistance = _nearest != null ? _nearestDistance : double.MaxValue,
+                    SeesPlayer = hearsPlayer, PlayerDistance = playerDistance, CurrentValid = _currentValid, Notices = inPlay, NoticeRange = Ear.Reach,
+                    PlayerFelt = Touch && feelsPlayer,
+                };
+                bool was = Quarry.Kind == QuarryKind.Person;
+                bool changed = Quarry.Step(view, CampRules);
+                if (changed && was && Quarry.Kind == QuarryKind.Player)
+                {
+                    // Back from the soldiers: their place says nothing of the player's.
+                    Brain.Calm(_time - Quarry.PlayerHurtAt);
+                    TurnsBack++;
+                }
+                if (Quarry.Kind == QuarryKind.Player) Person = null;
+                else if (changed)
+                {
+                    Person = _nearest != null && _nearest.Id == Quarry.PersonId ? _nearest : Person;
+                    _currentValid = true;
+                    _hearsPerson = true;
+                    _personHeardAt = _time;
+                    TurnsToSoldiers++;
+                    if (CampEar.Lured(true, true, Quarry.ByHurt, _time - _playerSensedAt)) Lures++;
+                }
+                if (Person == null) return player;
+                StalkerSenses s = player;
+                s.Hostile = true;
+                s.Player = ToLocal(Person.Feet);
+                // As loud as a shot while their last one is heard; silent while it only remembers them.
+                s.Noise = _hearsPerson ? Ear.Loudness(_time - Person.LastShot) : 0.0;
+                s.Aloft = false;
+                return s;
+            }
+
+            /// <summary>The game's <c>CampSide.Listen</c>: a look by ear.</summary>
+            void Look(Vec3d head)
+            {
+                bool heard = Person != null && Hears(Person, head);
+                if (heard) _personHeardAt = _time;
+                _currentValid = Person != null && Person.Fighting && Ear.StillAfter(heard, _time - _personHeardAt);
+                _hearsPerson = heard;
+                _nearest = null;
+                _nearestDistance = double.MaxValue;
+                double reach = Ear.Reach;
+                foreach (Soldier c in Soldiers)
+                {
+                    if (!c.Fighting) continue;
+                    bool current = c == Person;
+                    double since = _time - c.LastShot;
+                    if (current ? !_currentValid : !Ear.FiredLately(since)) continue;
+                    double d = Vec3d.Distance(head, c.Chest);
+                    if (d > reach || d >= _nearestDistance) continue;
+                    if (!current && !(Ear.InEarshot(d, since) && CaveStep.InCave(Net, c.Feet))) continue;
+                    _nearest = c;
+                    _nearestDistance = d;
+                }
+            }
+
+            bool Hears(Soldier c, Vec3d head) => c.Fighting && Ear.InEarshot(Vec3d.Distance(head, c.Chest), _time - c.LastShot) && CaveStep.InCave(Net, c.Feet);
 
             /// <summary>The player's shot hits it: pain tells it where they are (<c>Stalker.TakeHit</c>).</summary>
             public void Hurt()

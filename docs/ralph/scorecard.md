@@ -151,6 +151,20 @@ shaft it goes round by the passages): 3,361 passed, 0 failed, 1 skipped. After t
 again (the cave, stalker, hunter, camp, creature kill and playtest log tests): 144 of 144 passed. The runtime compiles
 apart from the two known `excludeLayers` errors.
 
+## Pass 13 (3 Dec 2026): after the Blind stalker hears the camps' guns
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The stalker's new rule is the one the player already knows: a shot is a shot to it, whoever fires it, and it goes for the nearest sound. Its click now always means "it has your place" (only for the player's place; going for a soldier its gills kick silently), someone touching it is always whom it is after (never brushed past on a hidden timer), and the first lure names the rule once over the crosshair, in the aim lines' place and with their limits (IT GOES FOR THE NEAREST SOUND · THEIRS TOO) | A Deck playtest, counted from the log (lures, how each ended, hurts soon after one); nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The Blind stalker hears the camps' guns in its cave (`CampEar`, `CampSide.Listen`, held by `CaveEarTests` on the real networks): a soldier's shot is as loud to it as the player's own, it goes for the nearest sound, goes on to where it last heard a gunfight that pauses or stops, and bites the soldier it finds (32 of 32 gunfights, 32 of 32 gunfights of two bursts, 18 of 18 lone marksmen; never heard over its roof); a player who draws it and goes quiet leaves it the guns (46 of 46), and a player it hears nearer keeps it (12 of 12). So a player can plan to set it on a camp, and its cave asks two things: keep quiet, and know who is louder than you | The Ambusher on soft ground (gap 13); the hunter's drop from a roof; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,378 tests, 3,377 passed, 0 failed, 1 skipped (the cabin bake
+check). The runtime compiles apart from the two known `excludeLayers` errors.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -170,14 +184,14 @@ apart from the two known `excludeLayers` errors.
    would make "get in the water with them" a rule you can see, but lets a swimmer dive out of gunfire (pass 3's design
    review). A design question to settle before the seas get more creatures.
 12. ~~**Gameplay: creatures and the camps notice each other.**~~ Done in pass 10 for the four land creatures
-   (`docs/reports/creatures-and-camps.md`), in pass 11 for the Blind stalker and in pass 12 for the Cave hunter (which
-   sees soldiers through the network's rock as it sees the player). Soldiers taking cover from a creature, a creature
-   hearing a soldier and a squad's voices on meeting one wait for a playtest to ask for them; pass 11's design review
-   asks for the second for the stalker, which hunts by ear, so a player can plan to lure it into a camp. That is the
-   smaller of the two pieces of line 4 still open in the cloud.
+   (`docs/reports/creatures-and-camps.md`), in pass 11 for the Blind stalker, in pass 12 for the Cave hunter (which
+   sees soldiers through the network's rock as it sees the player) and in pass 13 for the stalker hearing soldiers who
+   fire (`docs/reports/stalker-hears-gunfire.md`: a plan to lure it into a camp, pass 11's design review). Soldiers
+   taking cover from a creature, a creature hearing a soldier who is not firing and a squad's voices on meeting one
+   wait for a playtest to ask for them.
 13. **Gameplay: the cave and burrow creatures on the worlds.** The Blind stalker is done in pass 11
    (`docs/reports/cave-creatures.md`) and the Cave hunter in pass 12 (`docs/reports/cave-hunter.md`): one animal to a
    cave network, which kind by the kind of cave. Still to do: the Ambusher on soft ground (its haunts, its footing, its
    waking and its credit, then pass 10's camp rules; the brief's soft ground is not yet known to the terrain), and the
    hunter's drop from a cave roof and the skitter of its legs (the brief; pass 12's design review), which want the Deck
-   to judge first.
+   to judge first. After pass 13 the Ambusher is the last piece of line 4 that can be built in the cloud.

@@ -888,6 +888,9 @@ namespace OrbitalAnte.AI
             if (toTarget.sqrMagnitude < 0.01f) toTarget = Weapon.Muzzle.forward;
             Vector3 direction = Ballistics.SpreadDirection(toTarget, (shot.SpreadDegrees + AimError) * (covering ? Dials.suppress.spreadScale : 1f), _rng);
 
+            // Heard as a shot from now (a creature that hunts by ear; Ralph loop pass 13): stamped before the round flies, so a
+            // creature it hurts judges the hurt as a shot.
+            LastShotAt = now;
             ShotResult result = Ballistics.FireFromEnemy(Weapon.Data, muzzle, direction, this);
             // A round meant for a creature that the player stood in the way of (the playtest log: development builds only).
             if (beast && result.HitPlayer && Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.PlayerHitByShotAtCreature(this, _cfg.aimTell > 0f);

@@ -700,7 +700,7 @@ To read off in Unity (a development build, the Profiler's CPU Usage): (1) in the
 three mannequins: that frame's time and GC Alloc; (2) a squad shooting a Strider: `MannequinCombat.Update` GC Alloc
 (should be 0 B) and the rays a frame; (3) a Roller rolling through a squad: `Roller.Update` time.
 
-## Cave creatures (Ralph loop passes 11 and 12, 3 Dec 2026): estimates from an off-engine bench, not measured in Unity
+## Cave creatures (Ralph loop passes 11 to 13, 3 Dec 2026): estimates from an off-engine bench, not measured in Unity
 
 The Deck cost review's bench: the Unity-free rules under .NET 8 (Release, a 2.3 GHz Xeon), on 28 networks from six seeds,
 with the chase from `CaveCreatureTests`; on the Deck under Mono guessed at 2.5 to 4 times that. One `CaveNetwork.Air` is
@@ -717,11 +717,14 @@ Blind stalker in a cave touches no collider and makes no physics query: it feels
 | Route plans (`CaveNetwork.NextStep` through `CaveFooting.OneWalker`) | Once a second, on reaching its step, or when the place moves 2 m (no longer when it has itself moved 2 m: that was 60% of its plans in a rush). The reviewer's bench of the ordered search: 116 `Air` a plan on average, 278 at p99, 386 at most (it was 191, 580, 729), so at most 1.2 to 1.7 ms on the Deck by the guess. Inside `OA.Cave.Plan`. No garbage but a new goal's walk field | 2 plans a frame, shared with the cave soldiers |
 | Pictures | About 12 MB, read while the run is got ready, so a first wake never stalls on them. The practice range holds them already, so the session's total of model pictures does not grow | |
 | Cave hunter (Ralph loop pass 12) | After nobody it prowls within 6 m of where it lay (a floor step, 12 `Air`, on the frames it moves) and rests between; with nobody in its cave it lies still where it is, posed five times a second from half a second in, which costs what the stalker's lying still does. Hunting: a step a frame; four times a second its sight through the rock (`CaveField.Sees`, up to 55 `Air`, and one physics line) and, a sixteenth of a second later, where the player stands (`FootOf`, about 12); the place it keeps (11) a few times a second; its looks for soldiers (up to 115, never on the frame of its own look, `CampSide.LooksNow`); a route plan each time the one it sees moves 2 m (up to 4 a second, `OA.Cave.Plan`); its body laid on its head's trail (17 lengths, each a walk back along at most 96 kept points) and the height trail (15 µs off-engine; the stalker's 6). Guessed 0.15 to 0.35 ms a frame. Each strike or cut: a search for a line to run back along (up to 10 `LungeClear`s inside `OA.Cave.Line`: 127 `Air` at the median, 423 at p99, 944 at most), 0.4 to 2.5 ms, up to 6. Its pictures, about 9.6 MB, are read at a run's start too. The Deck review's bench and guesses, not measured in Unity | Shares `liveCap` 1 with the stalker: this is the slot's cost |
+| Hearing the camps fire (`CampSide.Listen`, `CampEar`; Ralph loop pass 13) | Per frame under 1 µs, 0 B. Four looks a second by ear, inside `OA.Cave.Ear`: whether each soldier present is alive; one in-the-cave sum (`InCave`: a box test, then one `Air`) for the hurter and the one it is after (one sum when they are the same soldier) and for each soldier who fired in the last 1.5 s within 40 m and nearer than the best so far: 13 at most, typically 3 to 6, at most 2 in a quiet cave. The review's bench: 0.75 to 1 µs a sum in a room, 0.27 µs over the ground, 0.01 µs beyond the box; guessed 0.04 to 0.08 ms a look on the Deck at worst. Each shot that hurts it: one sum, in the shooter's `MannequinCombat.Update`. Its bites now land on squads more often (pass 10's `StrikeAt`, guessed 1.5 to 5 ms for three bunched soldiers). The lure line: one event and a `PlayerPrefs.SetString`, at most twice a profile. Not measured in Unity | 1 ear creature (`liveCap` 1); 12 soldiers present |
 
 If it proves dear on the Deck, in this order: build a wake over several frames (if it measures over 3 ms; the Cave
 hunter's legs over the next two frames first); the hunter's run-back search at most 3 lines a frame (if `OA.Cave.Line`
 reads over 1 ms); its plans only on the 1 s clock while it sees the player straight ahead (if `OA.Cave.Plan` reads over
-1 ms); before
+1 ms); a bite on a squad one soldier a frame from a queue, pass 10's fallback (if the frame it lands reads over 3 ms);
+each soldier's answer by ear kept half a second while their feet stay within 1 m (if `OA.Cave.Ear` reads over 0.2 ms,
+or before a second creature gets an ear); before
 `liveCap` rises, start `FeetAt` from the last floor height and halve it four times instead of six, or put a grid over the
 network's pieces in index order (the sums stay the same to the last digit), which takes the 0.3 µs box loop out of
 every `Air`.
@@ -730,4 +733,7 @@ To read off in Unity (a development build on the Deck, the Profiler's CPU Usage)
 lava tube: `Stalker.Update` typical and worst, and GC Alloc (0 B outside plan frames); (2) the most of `OA.Cave.Plan`
 (if it stays under 1 ms, the planner's savings were not needed); (3) on the frame one wakes, `CaveCreatures.Update`
 under 3 ms; (4) texture memory at a run's start, before and after; (5) the Cave hunter in a Moon or Mars lava tube:
-`Hunter.Update` lying still, prowling and chasing, and the most of `OA.Cave.Line` after its strikes.
+`Hunter.Update` lying still, prowling and chasing, and the most of `OA.Cave.Line` after its strikes; (6) the stalker
+awake in a lava tube with a camp's squad firing within 40 m of its lair: the most of `OA.Cave.Ear` on look frames, the
+frame its bite lands on the squad, the most of `MannequinCombat.Update` while the squad fires on it, and GC Alloc (0 B);
+(7) a camp on the ground fighting over the network with the stalker awake below: `Stalker.Update` on look frames.

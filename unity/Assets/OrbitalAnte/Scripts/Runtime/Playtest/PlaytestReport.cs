@@ -327,8 +327,9 @@ namespace OrbitalAnte.Playtest
         /// <summary>The creatures and the camps (pass 10): who went for whom, what each did to the other, what you got for it.</summary>
         static void Camps(StringBuilder sb, PlaytestLog log)
         {
-            int creatures = 0, turns = 0, byHurt = 0, changes = 0, quick = 0, blows = 0, off = 0, killedPeople = 0, shotBy = 0, killedBy = 0;
+            int creatures = 0, turns = 0, byHurt = 0, byEar = 0, changes = 0, quick = 0, blows = 0, off = 0, killedPeople = 0, shotBy = 0, killedBy = 0;
             int yours = 0, paid = 0, points = 0, hurts = 0, ownPaid = 0, ownPoints = 0;
+            int lures = 0, luresOnSoldier = 0, luresBack = 0, hurtAfterLure = 0;
             float hurt = 0f;
             for (int i = 0; i < log.Animals.Count; i++)
             {
@@ -345,6 +346,11 @@ namespace OrbitalAnte.Playtest
                 creatures++;
                 turns += a.TurnsOnPeople;
                 byHurt += a.TurnsByHurt;
+                byEar += a.TurnsByEar;
+                lures += a.Lures;
+                luresOnSoldier += a.LuresOnSoldier;
+                luresBack += a.LuresBack;
+                hurtAfterLure += a.HurtAfterLure;
                 changes += a.Turns;
                 quick += a.QuickTurns;
                 blows += a.StrikesOnPeople;
@@ -366,7 +372,17 @@ namespace OrbitalAnte.Playtest
             if (creatures == 0 && log.Answers.Count == 0 && log.ShotsAtCreaturesHitYou == 0) return;
             Heading(sb, "CREATURES AND THE CAMPS (pass 10: they notice each other)");
             sb.Append("  Creatures in a fight with soldiers: ").Append(PlaytestLog.N(creatures)).Append(". Turns on a soldier: ").Append(PlaytestLog.N(turns))
-              .Append(" (").Append(PlaytestLog.N(byHurt)).Append(" after one shot it, the rest the nearest).\n");
+              .Append(" (").Append(PlaytestLog.N(byHurt)).Append(" after one shot it, ").Append(PlaytestLog.N(byEar))
+              .Append(" to one it heard fire, the rest the nearest it saw).\n");
+            if (lures > 0 || log.LureLinesShown > 0)
+            {
+                // Pass 13's design review: luring the Blind stalker into a camp, and whether it was fair.
+                sb.Append("  Lures (it left you for a soldier it heard fire): ").Append(PlaytestLog.N(lures)).Append("; ended on a soldier ")
+                  .Append(PlaytestLog.N(luresOnSoldier)).Append(", came back for you ").Append(PlaytestLog.N(luresBack)).Append(", still on ")
+                  .Append(PlaytestLog.N(Math.Max(0, lures - luresOnSoldier - luresBack))).Append(". Hurt by its kind within ")
+                  .Append(PlaytestLog.Seconds(PlaytestLog.LureHurtWithin)).Append(" of a lure: ").Append(Count(hurtAfterLure, "time", "times"))
+                  .Append(". The line naming its rule showed ").Append(Count(log.LureLinesShown, "time", "times")).Append(".\n");
+            }
             sb.Append("  Changes of whom a creature was after (to a soldier or back to you): ").Append(PlaytestLog.N(changes)).Append(", ")
               .Append(PlaytestLog.N(quick)).Append(" of them within ").Append(PlaytestLog.Seconds(PlaytestLog.QuickTurn)).Append(" of the one before.\n");
             CampFightLines(sb, log);
@@ -486,7 +502,9 @@ namespace OrbitalAnte.Playtest
 
             parts.Clear();
             if (a.TurnsOnPeople > 0)
-                parts.Add("went for soldiers " + Count(a.TurnsOnPeople, "time", "times") + " (" + PlaytestLog.N(a.TurnsByHurt) + " after one shot it)");
+                parts.Add("went for soldiers " + Count(a.TurnsOnPeople, "time", "times") + " (" + PlaytestLog.N(a.TurnsByHurt) + " after one shot it"
+                          + (a.TurnsByEar > 0 ? ", " + PlaytestLog.N(a.TurnsByEar) + " heard firing" : "")
+                          + (a.Lures > 0 ? ", lured off you " + Count(a.Lures, "time", "times") : "") + ")");
             if (a.StrikesOnPeople > 0)
                 parts.Add(Count(a.StrikesOnPeople, "blow", "blows") + " landed on soldiers (" + Count(a.PeoplePiecesOff, "piece", "pieces") + " off, "
                           + Count(a.PeopleKilled, "soldier", "soldiers") + " killed)");

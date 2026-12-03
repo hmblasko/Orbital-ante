@@ -378,6 +378,90 @@ namespace OrbitalAnte.Tests
         }
 
         [Test]
+        public void ACreatureThatHuntsByEar_GoingForASoldierItHeardFire_IsCountedAsSuch()
+        {
+            // Ralph loop pass 13: the Blind stalker goes for a soldier it hears fire. The protocol asks whether a player lured
+            // it into a camp, so those turns are counted apart from the turns on one who shot it and on the nearest.
+            PlaytestLog log = NewLog();
+            var stalker = new Thing("stalker");
+            log.Woke(1f, stalker, "Stalker", "Mars", 2, 40f, false);
+            log.CampTurn(2f, stalker, "Stalker", "Mars", 2, true, false, true);
+            log.CampTurn(9f, stalker, "Stalker", "Mars", 2, false, false, true);
+            log.CampTurn(10f, stalker, "Stalker", "Mars", 2, true, true, true);
+
+            AnimalRecord a = log.Animals[0];
+            Assert.AreEqual(2, a.TurnsOnPeople);
+            Assert.AreEqual(1, a.TurnsByEar, "a soldier it heard fire");
+            Assert.AreEqual(1, a.TurnsByHurt, "one who shot it is counted as that, however it hunts");
+            Assert.AreEqual(PlaytestLog.BeganByEar, log.CampFights[0].BeganBy, "the fight began with a gunfight it heard");
+
+            var strider = new Thing("strider");
+            log.Woke(20f, strider, "Strider", "Moon", 2, 60f, false);
+            log.CampTurn(21f, strider, "Strider", "Moon", 2, true, false);
+            Assert.AreEqual(0, log.Animals[1].TurnsByEar, "a creature that sees is never counted as hearing");
+            Assert.AreEqual(PlaytestLog.BeganByNearest, log.CampFights[log.CampFights.Count - 1].BeganBy);
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("Turns on a soldier: 3 (1 after one shot it, 1 to one it heard fire, the rest the nearest it saw).", report);
+            StringAssert.Contains("went for soldiers 2 times (1 after one shot it, 1 heard firing)", report);
+            StringAssert.Contains(PlaytestLog.BeganByEar + " 1", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+        }
+
+        [Test]
+        public void ALure_HowItEnded_AHurtSoonAfter_AndTheLineNamingItsRule_AreCounted()
+        {
+            // Ralph loop pass 13's design review: the protocol asks whether players lure the stalker on purpose, how a lure
+            // ends, and whether a bite soon after one felt like being bitten while it was busy.
+            PlaytestLog log = NewLog();
+            var stalker = new Thing("stalker");
+            log.Woke(1f, stalker, "Stalker", "Earth", 2, 30f, false);
+            // Lured, and its jaws land on a soldier.
+            log.CampTurn(2f, stalker, "Stalker", "Earth", 2, true, false, true, true);
+            log.StruckPerson(6f, stalker, "Stalker", "Earth", 2, 1, false);
+            log.CampTurn(20f, stalker, "Stalker", "Earth", 2, false, false, true);
+            // Lured again, and back for the player before any blow; it bites them 3 s later.
+            log.CampTurn(30f, stalker, "Stalker", "Earth", 2, true, false, true, true);
+            log.CampTurn(33f, stalker, "Stalker", "Earth", 2, false, false, true);
+            log.Hurt(36f, 40f, StrikeWords.Heard);
+            // A turn by ear with nobody in its ears is no lure; a bite long after the last lure counts against none.
+            log.CampTurn(50f, stalker, "Stalker", "Earth", 2, true, false, true);
+            log.CampTurn(60f, stalker, "Stalker", "Earth", 2, false, false, true);
+            log.Hurt(62f, 40f, StrikeWords.Heard);
+            // A third lure, still on as the run ends; the line naming the rule shows.
+            log.CampTurn(70f, stalker, "Stalker", "Earth", 2, true, false, true, true);
+            log.LureLine(70.2f);
+
+            AnimalRecord a = log.Animals[0];
+            Assert.AreEqual(3, a.Lures);
+            Assert.AreEqual(1, a.LuresOnSoldier);
+            Assert.AreEqual(1, a.LuresBack);
+            Assert.IsTrue(a.LureOpen, "the third is still on");
+            Assert.AreEqual(1, a.HurtAfterLure, "only the bite within 10 s of a lure");
+            Assert.AreEqual(4, a.TurnsByEar, "every turn by ear, lure or not");
+            Assert.AreEqual(1, log.LureLinesShown);
+
+            // A creature that sees is never lured, whatever it is told.
+            var strider = new Thing("strider");
+            log.Woke(80f, strider, "Strider", "Moon", 2, 60f, false);
+            log.CampTurn(81f, strider, "Strider", "Moon", 2, true, false, false, true);
+            Assert.AreEqual(0, log.Animals[1].Lures);
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("Lures (it left you for a soldier it heard fire): 3; ended on a soldier 1, came back for you 1, still on 1. "
+                                  + "Hurt by its kind within 10.0 s of a lure: 1 time. The line naming its rule showed 1 time.", report);
+            StringAssert.Contains("lured off you 3 times", report);
+            StringAssert.Contains("one it heard fire, leaving you", report);
+            StringAssert.Contains("the lure line showed", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+
+            // With no lure and no line, no lure line in the report.
+            PlaytestLog quiet = NewLog();
+            quiet.Woke(1f, new Thing("s"), "Stalker", "Earth", 2, 30f, false);
+            StringAssert.DoesNotContain("Lures (", PlaytestReport.Write(quiet));
+        }
+
+        [Test]
         public void ASoldierYouHurtWhileItFoughtACreature_IsCountedByWhetherItAnswered()
         {
             PlaytestLog log = NewLog();

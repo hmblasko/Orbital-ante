@@ -361,13 +361,25 @@ namespace OrbitalAnte.Playtest
 
         // ------------------------------------------------------------------ the creatures and the camps (pass 10)
 
-        /// <summary>A creature of the land turned on a soldier, or left the soldiers for the player again (<c>CampSide.Think</c>).</summary>
-        public static void CampTurn(Component who, bool toPerson, bool byHurt)
+        /// <summary>
+        /// A creature turned on a soldier, or left the soldiers for the player again (<c>CampSide.Think</c>).
+        /// <paramref name="byEar"/>: it hunts by ear (the Blind stalker in its cave, pass 13), so a turn not by a hurt is to a
+        /// soldier it heard fire.
+        /// </summary>
+        public static void CampTurn(Component who, bool toPerson, bool byHurt, bool byEar = false, bool lured = false)
         {
             PlaytestLog log = Log;
             if (log == null || who == null) return;
             var creature = who as ICreature;
-            log.CampTurn(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, toPerson, byHurt);
+            log.CampTurn(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, toPerson, byHurt, byEar, lured);
+        }
+
+        /// <summary>The line naming the Blind stalker's rule showed over the crosshair (<c>UI.HitMarker</c>; Ralph loop pass 13).</summary>
+        public static void LureLine()
+        {
+            PlaytestLog log = Log;
+            if (log == null) return;
+            log.LureLine(At);
         }
 
         /// <summary>A creature's blow landed on a soldier: <paramref name="off"/> pieces came off, and whether it killed them (<c>CampFight</c>).</summary>

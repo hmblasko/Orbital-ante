@@ -186,6 +186,30 @@ namespace OrbitalAnte.Creatures
         /// <summary>From how far it hears someone this loud.</summary>
         public static double HearRange(StalkerRules rules, StalkerBody body, double noise) => rules.hearRange * body.HearShare * Math.Max(0.0, noise);
 
+        /// <summary>
+        /// Whether it hears or feels whoever these senses are about, exactly as <see cref="Think"/> works it out (its snout
+        /// inside <see cref="StalkerRules.senseRange"/>, its ears by <see cref="HearRange"/>; out on a world in the round).
+        /// Ralph loop pass 13: whom it goes for, the player or a soldier it hears firing, asks this of the player's own senses,
+        /// whomever it is after now (after a soldier, its brain's senses are the soldier's).
+        /// </summary>
+        public bool Hears(StalkerBody body, in StalkerSenses senses)
+        {
+            if (body == null || !body.Alive || !senses.Hostile) return false;
+            double distance = Heard(senses).Magnitude;
+            return distance < _rules.senseRange || distance < HearRange(_rules, body, senses.Noise);
+        }
+
+        /// <summary>
+        /// Whether it feels whoever its senses are about against its body (within <see cref="StalkerRules.senseRange"/>,
+        /// as its think feels): the player touching it, which beats every hold and grudge of the camps' fight (Ralph loop
+        /// pass 13's design review).
+        /// </summary>
+        public bool Feels(StalkerBody body, in StalkerSenses senses)
+            => body != null && body.Alive && senses.Hostile && Heard(senses).Magnitude < _rules.senseRange;
+
+        /// <summary>Where the one its senses are about is, for its ears: out on a world in the round, on the flat along the ground.</summary>
+        Vec3d Heard(in StalkerSenses senses) => Ground != null ? senses.Player : new Vec3d(senses.Player.X, 0, senses.Player.Z);
+
         static Vec3d East(Vec3d north) => new Vec3d(north.Z, 0, -north.X);
 
         /// <summary>The bearing of a point to head for (creature space), 0 straight ahead.</summary>
@@ -290,9 +314,8 @@ namespace OrbitalAnte.Creatures
 
             // ---- what its ears and its snout tell it
             bool routed = Ground != null;
-            var flat = new Vec3d(senses.Player.X, 0, senses.Player.Z);
             // Out on a world it hears and feels in the round: someone on the level above is further off than they are along the ground.
-            Vec3d heard = routed ? senses.Player : flat;
+            Vec3d heard = Heard(senses);
             double distance = heard.Magnitude;
             bool feels = senses.Hostile && distance < _rules.senseRange;
             bool hears = senses.Hostile && distance < HearRange(_rules, body, senses.Noise);

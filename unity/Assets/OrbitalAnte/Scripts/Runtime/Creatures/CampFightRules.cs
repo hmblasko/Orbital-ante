@@ -21,6 +21,8 @@ namespace OrbitalAnte.Creatures
     ///   player has just hurt answers the player first (<see cref="SquadFoes.AnswersPlayer"/>).
     /// - A warning at a soldier is one at the player too as soon as its strike could reach them (<see cref="WarningAim"/>).
     /// - Out on a world all of it happens only near the player, where the ground is solid (<see cref="InPlay"/>).
+    /// - A creature that hunts by ear (Ralph loop pass 13: the Blind stalker in its cave) notices a soldier by their shots,
+    ///   not by sight, and goes after one only while it hears them (<see cref="CampEar"/>).
     /// </summary>
     [Serializable]
     public sealed class CampFightRules
@@ -221,11 +223,25 @@ namespace OrbitalAnte.Creatures
         public bool CurrentValid;
         /// <summary>It may go for a person nobody set it on (out on a world; never in the practice range).</summary>
         public bool Notices;
+        /// <summary>
+        /// How far it may notice someone (metres): 0 is <see cref="CampFightRules.noticeRange"/>, its sight. A creature that
+        /// hunts by ear gives the furthest it hears a soldier (<see cref="CampEar.Reach"/>; Ralph loop pass 13), having already
+        /// passed over anyone it does not hear.
+        /// </summary>
+        public double NoticeRange;
+        /// <summary>
+        /// The player is touching it: within the distance it feels exactly (the Blind stalker's <c>senseRange</c>; only a
+        /// creature that feels says so). Touch beats every hold and grudge (pass 13's design review).
+        /// </summary>
+        public bool PlayerFelt;
     }
 
     /// <summary>
     /// Whom one creature is after: the player, or a person. Plain C#; each creature that fights the camps keeps one.
     ///
+    /// 0. A player it feels against its body (<see cref="QuarryView.PlayerFelt"/>), whatever any hold or grudge says (Ralph
+    ///    loop pass 13's design review): brushing past the Blind stalker on its way to a gunfight is never a coin flip on
+    ///    a timer the player cannot see. "Keep out of its way to the guns" is the rule.
     /// 1. Whoever hurt it last, for <see cref="CampFightRules.grudgeSeconds"/> after each hurt, while it can still go
     ///    after them. The player's hurt and a soldier's count the same, so the player can always draw it back. A soldier
     ///    it went for because they hurt it is kept while it can still go after them, however many of their squad shoot it
@@ -236,7 +252,9 @@ namespace OrbitalAnte.Creatures
     ///    not turn it back and forth.
     /// 3. Otherwise, where it may, the nearest person it can see within <see cref="CampFightRules.noticeRange"/> when
     ///    they are at least <see cref="CampFightRules.nearerBy"/> nearer than the player (one it is after already is kept
-    ///    while no further than the player); else the player, as before.
+    ///    while no further than the player); else the player, as before. A creature that hunts by ear "sees" the nearest
+    ///    soldier it hears firing, as far as it hears a shot, and "sees" the player when it hears them (Ralph loop pass 13,
+    ///    <see cref="CampEar"/>): the nearest sound wins.
     ///
     /// Nothing changes while a strike is under way. With nobody about, it is always after the player: the old rule.
     /// </summary>
@@ -269,6 +287,8 @@ namespace OrbitalAnte.Creatures
         public bool Step(in QuarryView v, CampFightRules r)
         {
             if (v.Striking) return false;
+            // Touch beats everything but a strike under way.
+            if (v.PlayerFelt) return Set(QuarryKind.Player, 0, Kind == QuarryKind.Player && ByHurt, v.Now);
             bool currentHolds = Kind == QuarryKind.Player || v.CurrentValid;
             bool settled = currentHolds && v.Now - ChosenAt < r.holdSeconds;
             double last = Math.Max(PlayerHurtAt, PersonHurtAt);
@@ -288,7 +308,8 @@ namespace OrbitalAnte.Creatures
             // A new one must be clearly nearer than the player; the one it is after already only no further.
             bool keeping = Kind == QuarryKind.Person && !ByHurt && v.NearestId == PersonId;
             bool nearer = keeping ? v.NearestDistance <= v.PlayerDistance : v.NearestDistance + Math.Max(0f, r.nearerBy) <= v.PlayerDistance;
-            if (v.Notices && v.NearestId != 0 && v.NearestDistance <= r.noticeRange && (!v.SeesPlayer || nearer))
+            double notice = v.NoticeRange > 0.0 ? v.NoticeRange : r.noticeRange;
+            if (v.Notices && v.NearestId != 0 && v.NearestDistance <= notice && (!v.SeesPlayer || nearer))
                 return Set(QuarryKind.Person, v.NearestId, false, v.Now);
             return Set(QuarryKind.Player, 0, false, v.Now);
         }
@@ -302,6 +323,88 @@ namespace OrbitalAnte.Creatures
             ByHurt = byHurt;
             return changed;
         }
+    }
+
+    /// <summary>
+    /// What a creature that hunts by ear makes of the camps' soldiers (Ralph loop pass 13, gap 12: the Blind stalker, so a
+    /// player can plan to lure it into a camp). Plain C#; one per creature, its <see cref="Hearing"/> set each frame.
+    ///
+    /// - A soldier's shot is as loud to it as the player's own and heard as long (the suit's <c>StanceRules.shotHeard</c>
+    ///   and <c>shotLoudFor</c>, given by whatever woke it): a gunfight in its cave is a sound it goes to, from as far as it
+    ///   would hear the player fire. Between shots a soldier is as loud as <see cref="SoldierNoise"/> (they move and fight;
+    ///   they do not sneak).
+    /// - It hears only soldiers in the air it hears in (its cave's), in the round and through the rock between rooms, as it
+    ///   hears the player.
+    /// - It may pick out (<see cref="Quarry"/>'s rule 3) the nearest soldier it hears who fired within
+    ///   <see cref="LoudFor"/>. It goes on after a soldier (one it picked or one who hurt it) while it hears them, and for
+    ///   <see cref="Memory"/> after it last did, to where it last heard them, as it goes on to where it last heard the
+    ///   player: a squad's pause between bursts or a marksman's between shots never loses it the gunfight.
+    /// - Between a soldier and the player, rule 3 decides with "sees" read as "hears": the nearest sound, a new soldier only
+    ///   when at least <see cref="CampFightRules.nearerBy"/> nearer than a player it hears, and always one it hears over a
+    ///   player it does not. So a player who starts a gunfight and goes quiet leaves it the guns.
+    /// </summary>
+    public sealed class CampEar
+    {
+        /// <summary>Metres it hears a noise of 1 from: its hearing now (a gill shot off hears less).</summary>
+        public double Hearing;
+        /// <summary>How loud a soldier is between shots (<see cref="CaveFieldRules.soldierNoise"/>).</summary>
+        public double SoldierNoise = 1.5;
+        /// <summary>How loud a shot is, the player's own figure (the suit's <c>StanceRules.shotHeard</c>).</summary>
+        public double ShotNoise = 2.0;
+        /// <summary>Seconds a shot stays heard, the player's own figure (the suit's <c>StanceRules.shotLoudFor</c>).</summary>
+        public double LoudFor = 1.5;
+        /// <summary>Seconds it goes on after a soldier it has stopped hearing (<see cref="CaveFieldRules.soldierMemory"/>).</summary>
+        public double Memory = 6.0;
+
+        /// <summary>They fired within <see cref="LoudFor"/> (<paramref name="sinceShot"/> seconds ago; negative is never).</summary>
+        public bool FiredLately(double sinceShot) => sinceShot >= 0.0 && sinceShot <= LoudFor;
+
+        /// <summary>How loud a soldier is to it now: a shot's loudness while it is heard, else a soldier's.</summary>
+        public double Loudness(double sinceShot) => FiredLately(sinceShot) ? Math.Max(SoldierNoise, ShotNoise) : SoldierNoise;
+
+        /// <summary>The furthest it hears any soldier: how far it may notice one (<see cref="QuarryView.NoticeRange"/>).</summary>
+        public double Reach => Math.Max(0.0, Hearing) * Math.Max(0.0, Math.Max(SoldierNoise, ShotNoise));
+
+        /// <summary>
+        /// Near enough to hear at how loud they are now, by its brain's own sum (strictly within, as
+        /// <c>StalkerBrain.HearRange</c> is asked). Whether they are in the air it hears in is asked apart: it is the costly part.
+        /// </summary>
+        public bool InEarshot(double distance, double sinceShot) => distance < Math.Max(0.0, Hearing) * Loudness(sinceShot);
+
+        /// <summary>
+        /// It still goes after the soldier it is after: it hears them now, or last heard them <paramref name="sinceHeard"/>
+        /// seconds ago, within <see cref="Memory"/>. Only the one it is after is remembered; anyone else must be heard firing.
+        /// </summary>
+        public bool StillAfter(bool heardNow, double sinceHeard) => heardNow || sinceHeard >= 0.0 && sinceHeard <= Memory;
+
+        /// <summary>Seconds since it last had the player in its ears for a turn to a soldier by ear to be a lure (<see cref="Lured"/>).</summary>
+        public const double LureWindow = 5.0;
+
+        /// <summary>
+        /// A turn to a soldier is a lure (pass 13's design review: what the playtest counts, and what names the rule once): by
+        /// ear, not because they hurt it, and within <see cref="LureWindow"/> of having the player in its ears. A turn made
+        /// lying still with nobody about is not one.
+        /// </summary>
+        public static bool Lured(bool byEar, bool toPerson, bool byHurt, double sincePlayerHeard)
+            => byEar && toPerson && !byHurt && sincePlayerHeard >= 0.0 && sincePlayerHeard <= LureWindow;
+    }
+
+    /// <summary>
+    /// The one line that names the Blind stalker's rule after the player has seen it go (Ralph loop pass 13's design
+    /// review): it is hard to see a blind animal choose a sound in the dark. Shown over the crosshair in the aim lines'
+    /// place, with their limits (<see cref="AimLines"/>: twice ever, 40 s apart from any line, only with the new-player
+    /// tips on, remembered), when a stalker is lured off the player (<see cref="CampEar.Lured"/>) while they are within
+    /// <see cref="Within"/>. The player finds the rule first; the words confirm it.
+    /// </summary>
+    public static class LureLine
+    {
+        /// <summary>Its entry among the aim lines' memory (never a creature's kind).</summary>
+        public const string Key = "lure";
+        public const string Words = "IT GOES FOR THE NEAREST SOUND · THEIRS TOO";
+        /// <summary>Metres: near enough to have heard or seen it go.</summary>
+        public const double Within = 40.0;
+
+        public static bool Shows(bool tipsOn, double playerDistance) => tipsOn && playerDistance <= Within;
     }
 
     /// <summary>The soldiers' side: when a soldier turns its gun from the player to a creature.</summary>

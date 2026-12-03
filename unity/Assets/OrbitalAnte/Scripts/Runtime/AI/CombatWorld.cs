@@ -58,6 +58,13 @@ namespace OrbitalAnte.AI
             CreatureWarnedAt = Time.time;
             CreatureWindup?.Invoke(source);
         }
+        /// <summary>
+        /// A creature that hunts by ear (the Blind stalker) has just been lured off the player by a gunfight it heard (Ralph
+        /// loop pass 13, <see cref="Creatures.CampEar.Lured"/>): how far off the player is. The hit marker names the rule
+        /// once (<see cref="Creatures.LureLine"/>). Not cleared by <see cref="Reset"/>, as above.
+        /// </summary>
+        public static event Action<float> CreatureLured;
+        public static void RaiseCreatureLured(float playerDistance) => CreatureLured?.Invoke(playerDistance);
         /// <summary>Time.time when a creature last began a warning (for "in a fight": <see cref="Tasks.ReadoutFocus.InFight(float, float, float)"/>).</summary>
         public static float CreatureWarnedAt = -1000f;
         /// <summary>
