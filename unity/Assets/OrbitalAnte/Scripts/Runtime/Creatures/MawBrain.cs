@@ -258,7 +258,8 @@ namespace OrbitalAnte.Creatures
                     Steer(toPlayer, _rules.approachPace, 1.0, body, ref orders);
                     double yaw = Math.Abs(Math.Atan2(fromMouth.X, fromMouth.Z));
                     if (!noticed && (!there || far > notice * 1.4 || homeFar > _rules.roamRadius)) Go(MawMode.Drift);
-                    else if (fromMouth.Magnitude < _rules.pullReach * 0.75 && yaw < 0.35) Go(MawMode.Gape);
+                    // It must be level with them too: its pull goes straight ahead, and a warning for a pull that cannot reach would be a lie.
+                    else if (fromMouth.Magnitude < _rules.pullReach * 0.75 && yaw < 0.35 && Math.Abs(fromMouth.Y) < 0.3 * Math.Max(1.0, Math.Sqrt(fromMouth.X * fromMouth.X + fromMouth.Z * fromMouth.Z))) Go(MawMode.Gape);
                     break;
                 }
                 case MawMode.Gape:

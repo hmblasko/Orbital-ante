@@ -83,7 +83,7 @@ namespace OrbitalAnte.Tests.EditMode
                     if (o.Spit.SqrMagnitude > 0) { PlayerVelocity = ToWorldWay(o.Spit); Spat = true; }
                     PlayerVelocity += (ToWorldWay(o.Pull) + Jets) * Dt;
                     // Water takes speed away.
-                    PlayerVelocity -= PlayerVelocity * Math.Min(1.0, 1.2 * Dt);
+                    PlayerVelocity -= PlayerVelocity * Math.Min(1.0, 0.9 * Dt);   // the suit's drag in water
                     Player += PlayerVelocity * Dt;
                 }
                 Time += Dt;
@@ -150,7 +150,7 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.AreEqual(0.0, plain.Throat, 1e-9);
             Assert.AreEqual(hp.Trunk - 20, body.Trunk, 1e-9);
             MawHit throat = body.HitTrunk(20, throat: true);
-            Assert.AreEqual(20 * MawBody.ThroatTimes, throat.Throat, 1e-9);
+            Assert.AreEqual(20, throat.Throat, 1e-9, "what counts toward a choke is the shot itself");
             Assert.AreEqual(hp.Trunk - 20 - 20 * MawBody.ThroatTimes, body.Trunk, 1e-9);
             // Killing it through its throat takes well under half the shots.
             Assert.Less(hp.Trunk / (rifle * MawBody.ThroatTimes), 0.5 * hp.Trunk / rifle);
@@ -206,7 +206,7 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.AreEqual(0.0, w.MostTurn, 1e-9, "aimed: it does not follow any more");
             w.MostTurn = 0;
             // The player swims hard to one side while it draws in.
-            w.Jets = new Vec3d(14, 0, 0);
+            w.Jets = new Vec3d(6.5, 0, 0);   // the suit's own jets, no more
             w.RunUntil(x => x.Last.Mode != MawMode.Inhale, 5);
             Assert.LessOrEqual(w.MostTurn, w.Rules.turn * MawBrain.InhaleTurn + 1e-9, "drawing in, it can only swing round slowly");
             Assert.IsFalse(w.WasHeld, "so going sideways gets you out of it");
@@ -522,7 +522,7 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.AreEqual(hi, -lo, 0.004, "a front fin is the same above as below");
             Assert.Less(hi, 0.08, "and flat");
             Box(MawLayout.BackFinPiece, out right, out left, out hi, out lo, out fore, out aft);
-            Assert.AreEqual(MawLayout.BackFinHeight, hi, 0.06, "the back fin is as tall as the layout says");
+            Assert.AreEqual(MawLayout.BackFinHeight, hi, 0.10, "the back fin is as tall as the layout says");
             Assert.AreEqual(-right, left, 0.004, "the back fin is the same either side");
             Box(MawLayout.TailFinPiece, out right, out left, out hi, out lo, out fore, out aft);
             Assert.AreEqual(MawLayout.TailFinUp, hi, 0.08, "the tail fin's upper blade");

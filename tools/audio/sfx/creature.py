@@ -198,3 +198,62 @@ def stalker_lunge(rng, v):
     clap = dsp.bandpass(dsp.white(clap_n, rng), 600, 4200) * dsp.env_exp(clap_n, 0.018) + dsp.sine(170.0 * np.exp(-np.arange(clap_n) / SR / 0.04) + 70.0, clap_n) * dsp.env_exp(clap_n, 0.04)
     dsp.place(x, clap, secs(0.155), 1.6)
     return finish(x, -3, 0.04, hp=70)
+
+
+# ------------------------------------------------------------------ the Drifting maw (the megamouth shark)
+
+# Heard through water and from something the size of a van: everything is low, slow and close.
+MAW = dict(bus="CombatImpacts", spatial=1.0, minDist=6, maxDist=120, priority=58, vacuum="air", maxVoices=2)
+
+
+@sfx("creature.maw.gape", "creature", variants=1, pitchVar=0.08, volumeDb=-4, cooldownMs=400, **MAW)
+def maw_gape(rng, v):
+    """The warning, 1.4 s: a long low groan as its mouth comes open, rising, and at 0.84 s (where it takes aim) the
+    deep thud of its jaw falling wide. After the thud it no longer follows: go sideways."""
+    length = 1.4
+    n = secs(length)
+    t = np.arange(n) / SR
+    ramp = np.clip(t / length, 0, 1)
+    groan = dsp.sine(46.0 + 30.0 * ramp ** 1.5 + 2.5 * np.sin(2 * np.pi * 5.0 * t), n) * (0.3 + 0.7 * ramp)
+    growl = dsp.svf(dsp.brown(n, rng), 120.0 + 260.0 * ramp, 2.5, "bp") * (0.5 + 0.5 * np.sin(2 * np.pi * 11.0 * t)) * ramp
+    creak = dsp.svf(dsp.pink(n, rng), 300.0 + 500.0 * ramp, 6.0, "bp") * (1.0 + 0.6 * dsp.smooth_noise(n, 14.0, rng)) * ramp ** 2 * 0.25
+    x = groan * 0.8 + growl * 1.2 + creak
+    thud_n = secs(0.4)
+    thud = dsp.sine(95.0 * np.exp(-np.arange(thud_n) / SR / 0.05) + 38.0, thud_n) * dsp.env_exp(thud_n, 0.09) + dsp.lowpass(dsp.white(thud_n, rng), 500) * dsp.env_exp(thud_n, 0.03) * 0.5
+    dsp.place(x, thud, secs(0.835), 2.0)
+    x *= np.minimum((length - t) / 0.03, 1.0)
+    return finish(x, -4, 0.03, hp=30)
+
+
+@sfx("creature.maw.inhale", "creature", variants=1, pitchVar=0.06, volumeDb=-3, cooldownMs=600, **MAW)
+def maw_inhale(rng, v):
+    """It draws the sea in, 2.6 s: a great rush of water that swells and climbs for as long as the pull lasts, with
+    the gulp of its throat under it, and stops dead when the pull does."""
+    length = 2.6
+    n = secs(length)
+    t = np.arange(n) / SR
+    ramp = np.clip(t / length, 0, 1)
+    swell = np.minimum(t / 0.25, 1.0) * (0.55 + 0.45 * ramp)
+    rush = dsp.svf(dsp.pink(n, rng), 220.0 + 900.0 * ramp ** 1.4, 1.4, "bp") * swell * (1.0 + 0.3 * dsp.smooth_noise(n, 9.0, rng))
+    deep = dsp.lowpass(dsp.brown(n, rng), 140) * swell * (0.6 + 0.4 * np.sin(2 * np.pi * 3.3 * t))
+    gulp = dsp.sine(60.0 + 18.0 * np.sin(2 * np.pi * 3.3 * t), n) * swell * 0.35
+    x = rush * 0.7 + deep * 1.4 + gulp
+    x *= np.minimum((length - t) / 0.05, 1.0)
+    return finish(x, -3, 0.05, hp=28)
+
+
+@sfx("creature.maw.choke", "creature", variants=2, pitchVar=0.12, volumeDb=-3, cooldownMs=500, **MAW)
+def maw_choke(rng, v):
+    """Shot down the throat until it chokes, 0.9 s: the rush cut off, a gagging heave, and the slap of it thrashing."""
+    length = 0.9
+    n = secs(length)
+    t = np.arange(n) / SR
+    heave = dsp.sine(70.0 * np.exp(-t / 0.5) + 34.0 + 9.0 * np.sin(2 * np.pi * (13.0 + 2.0 * v) * t), n) * np.exp(-t / 0.35)
+    gag = dsp.svf(dsp.brown(n, rng), 260.0 - 120.0 * np.clip(t / length, 0, 1), 3.0, "bp") * (0.5 + 0.5 * np.sin(2 * np.pi * 13.0 * t)) * np.exp(-t / 0.4)
+    x = heave * 0.9 + gag * 1.6
+    for k in range(3):
+        slap_n = secs(0.12)
+        slap = dsp.bandpass(dsp.white(slap_n, rng), 200, 1500) * dsp.env_exp(slap_n, 0.03)
+        dsp.place(x, slap, secs(0.12 + 0.22 * k + rng.uniform(-0.02, 0.02)), rng.uniform(0.5, 0.9))
+    x *= np.minimum((length - t) / 0.03, 1.0)
+    return finish(x, -3, 0.03, hp=30)

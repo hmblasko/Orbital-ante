@@ -79,6 +79,19 @@ namespace OrbitalAnte.Ship
         /// <summary>What knocks do to the view and to the person. Rules in <c>Navigation/CrashRules.cs</c>.</summary>
         public OrbitalAnte.Navigation.CrashModel Crash { get; private set; }
         public bool Dead { get; private set; }
+
+        Vector3 _drawn;
+        float _drawnAt = -10f;
+        /// <summary>
+        /// Something is drawing the player along at this speed (Unity's space, metres a second). On their feet a force
+        /// would be walked off at once, so it is added to where their legs take them; floating, the caller pushes
+        /// the suit itself. It must be said again every frame.
+        /// </summary>
+        public void Draw(Vector3 velocity)
+        {
+            _drawn = velocity;
+            _drawnAt = Time.time;
+        }
         public string DeathCause { get; private set; } = string.Empty;
         /// <summary>True for a moment after being thrown about the cabin: you cannot act.</summary>
         public bool Dazed => _dazed > 0f;
@@ -1386,6 +1399,8 @@ namespace OrbitalAnte.Ship
                 // On your feet: walking, and the push off for a jump. No jets, no fuel.
                 float pace = StanceState.SpeedOf(Stances.Current, Sneaking, SuitDials.stances) * (Melee != null ? Melee.WalkSlow : 1f) * Mathf.Clamp(CarryPace, 0.2f, 1f);
                 Vector3 wish = (frame * Vector3.right * move.x + frame * Vector3.forward * move.y) * (_config.outsideWalkSpeed * pace * Combat.RunEffects.Mods.Move);
+                // Something is drawing them along the ground (the Drifting maw's pull): they can walk against it.
+                if (Time.time - _drawnAt < 0.15f) wish += Vector3.ProjectOnPlane(_drawn, _up);
                 Vector3 onGround = Suit.linearVelocity - groundVelocity;
                 Vector3 vertical = Vector3.Project(onGround, _up);
                 Vector3 level = Vector3.MoveTowards(onGround - vertical, wish, 40f * dt);

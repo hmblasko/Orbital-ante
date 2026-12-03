@@ -50,6 +50,13 @@ namespace OrbitalAnte.Player
             _carried = new Vector3(velocity.x, 0f, velocity.z);
         }
 
+        Vector3 _pushed;
+        /// <summary>
+        /// Something is pushing the player along at this speed (metres a second, level) on top of their own walking,
+        /// which they keep: they can walk against it. It must be said again every frame.
+        /// </summary>
+        public void Push(Vector3 velocity) => _pushed = new Vector3(velocity.x, 0f, velocity.z);
+
         /// <summary>Something has hold of the player this frame.</summary>
         public bool Held => _held || _wasHeld;
 
@@ -210,7 +217,9 @@ namespace OrbitalAnte.Player
             _verticalVelocity -= Config.gravity * dt;
 
             if (held) _horizontalVelocity = carried;
-            Vector3 velocity = _horizontalVelocity + Vector3.up * _verticalVelocity;
+            // A push from outside rides on top of their own walking and is gone the frame it is not said again.
+            Vector3 velocity = _horizontalVelocity + (held ? Vector3.zero : _pushed) + Vector3.up * _verticalVelocity;
+            _pushed = Vector3.zero;
             CollisionFlags flags = _controller.Move(velocity * dt);
             if ((flags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f;
         }

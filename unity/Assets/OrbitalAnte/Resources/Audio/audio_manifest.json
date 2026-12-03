@@ -244,6 +244,67 @@
    "note": "The strike: its length thrown out through the air in under a fifth of a second, and the jaws snapping shut."
   },
   {
+   "id": "creature.maw.choke",
+   "bus": "CombatImpacts",
+   "clips": [
+    "Audio/Sfx/creature/creature_maw_choke_01",
+    "Audio/Sfx/creature/creature_maw_choke_02"
+   ],
+   "volumeDb": -3,
+   "volVarDb": 0.0,
+   "pitchVar": 0.12,
+   "spatial": 1.0,
+   "minDist": 6,
+   "maxDist": 120,
+   "priority": 58,
+   "cooldownMs": 500,
+   "maxVoices": 2,
+   "loop": false,
+   "vacuum": "air",
+   "pitchSteps": [],
+   "note": "Shot down the throat until it chokes, 0.9 s: the rush cut off, a gagging heave, and the slap of it thrashing."
+  },
+  {
+   "id": "creature.maw.gape",
+   "bus": "CombatImpacts",
+   "clips": [
+    "Audio/Sfx/creature/creature_maw_gape"
+   ],
+   "volumeDb": -4,
+   "volVarDb": 0.0,
+   "pitchVar": 0.08,
+   "spatial": 1.0,
+   "minDist": 6,
+   "maxDist": 120,
+   "priority": 58,
+   "cooldownMs": 400,
+   "maxVoices": 2,
+   "loop": false,
+   "vacuum": "air",
+   "pitchSteps": [],
+   "note": "The warning, 1.4 s: a long low groan as its mouth comes open, rising, and at 0.84 s (where it takes aim) the deep thud of its jaw falling wide. After the thud it no longer follows: go sideways."
+  },
+  {
+   "id": "creature.maw.inhale",
+   "bus": "CombatImpacts",
+   "clips": [
+    "Audio/Sfx/creature/creature_maw_inhale"
+   ],
+   "volumeDb": -3,
+   "volVarDb": 0.0,
+   "pitchVar": 0.06,
+   "spatial": 1.0,
+   "minDist": 6,
+   "maxDist": 120,
+   "priority": 58,
+   "cooldownMs": 600,
+   "maxVoices": 2,
+   "loop": false,
+   "vacuum": "air",
+   "pitchSteps": [],
+   "note": "It draws the sea in, 2.6 s: a great rush of water that swells and climbs for as long as the pull lasts, with the gulp of its throat under it, and stops dead when the pull does."
+  },
+  {
    "id": "creature.screamer.scream",
    "bus": "CombatImpacts",
    "clips": [
