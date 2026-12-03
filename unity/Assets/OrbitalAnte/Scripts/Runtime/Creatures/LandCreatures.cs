@@ -82,6 +82,28 @@ namespace OrbitalAnte.Creatures
             }
         }
 
+        /// <summary>
+        /// One of its creatures is fighting the camps within <see cref="CampFightRules.nearFight"/> of the player (Ralph
+        /// loop pass 10): a fight beside them if not with them, so the readout and the tips wait it out as for any fight,
+        /// and the music keeps its tension (pass 10's design review).
+        /// </summary>
+        public bool FightNear
+        {
+            get
+            {
+                Transform eye = CombatWorld.PlayerPresent ? CombatWorld.PlayerEye : null;
+                if (eye == null) return false;
+                float near = CampFight.Rules.nearFight;
+                for (int i = 0; i < _live.Count; i++)
+                {
+                    Component who = _live[i].Who;
+                    if (who == null || !(who is ICampFoe foe) || !foe.Alive || foe.Camp.Person == null) continue;
+                    if ((foe.AimPoint - eye.position).sqrMagnitude <= near * near) return true;
+                }
+                return false;
+            }
+        }
+
         public static LandCreatures Build(SolarSystemWorld world, CreatureConfig config)
         {
             var go = new GameObject("Land creatures");
@@ -215,7 +237,7 @@ namespace OrbitalAnte.Creatures
             if (_world == null || _config == null) return;
             // A land creature after the player is a fight for the rest of the game too (the readout, the tips, the
             // restless camps), as a sighting is: said every frame one is.
-            if (_live.Count > 0 && AnyAware) CombatWorld.CreatureAwareAt = Time.time;
+            if (_live.Count > 0 && (AnyAware || FightNear)) CombatWorld.CreatureAwareAt = Time.time;
             if (Time.time < _nextThink) return;
             _nextThink = Time.time + 0.5f;
             Think();

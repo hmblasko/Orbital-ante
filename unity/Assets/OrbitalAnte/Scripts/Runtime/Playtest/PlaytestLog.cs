@@ -34,6 +34,8 @@ namespace OrbitalAnte.Playtest
         PutAway = 3,
         /// <summary>A pack: every fish of it is dead.</summary>
         AllDead = 4,
+        /// <summary>A soldier's bullet killed it (the camps and the creatures fight, pass 10).</summary>
+        KilledBySoldier = 5,
     }
 
     /// <summary>How one warning ended, as counted for the playtests of pass 2 ("move on the mark").</summary>
@@ -129,12 +131,62 @@ namespace OrbitalAnte.Playtest
         public string PayRefused;
         /// <summary>For a pack: its fish the player killed.</summary>
         public int Kills;
+        /// <summary>The last time the player hit it, in game seconds; and the last hit that did more than glance off its armour (what an assist needs).</summary>
+        public float LastHitGame = -1f, LastShareGame = -1f;
+        /// <summary>Times it turned from the player to a soldier (pass 10), and of those, the turns to one who had hurt it.</summary>
+        public int TurnsOnPeople, TurnsByHurt;
+        /// <summary>Every change of whom it is after (to a soldier, between soldiers, back to the player), and those within <see cref="PlaytestLog.QuickTurn"/> of the one before.</summary>
+        public int Turns, QuickTurns;
+        public float LastTurnGame = -1f;
+        /// <summary>Its fight with the camps under way, or null.</summary>
+        public CampFightRecord CampFightNow;
+        /// <summary>It is after a soldier now (its last turn).</summary>
+        public bool AfterPerson;
+        /// <summary>Its blows that landed on soldiers, the pieces they took off, and the soldiers they killed.</summary>
+        public int StrikesOnPeople, PeoplePiecesOff, PeopleKilled;
+        /// <summary>Soldiers' bullets that hit it.</summary>
+        public int ShotBySoldiers;
+        /// <summary>For a soldier's kill: the player had hit it (more than a glance) within <see cref="Tasks.TaskRules.AssistSeconds"/>: their assist.</summary>
+        public bool Assisted;
+        /// <summary>Hurts it gave the player with a strike while it was after a soldier and no warning of it was on their visor, and how much.</summary>
+        public int HurtsAtOthers;
+        public float DamageAtOthers;
 
         public bool Killed => End == AnimalEnd.KilledByYou;
+        public bool KilledBySoldier => End == AnimalEnd.KilledBySoldier;
         public bool NoCredit => Killed && Claim == null;
         public bool Paid => PaidPoints > 0;
         public int TotalHits => Hits[0] + Hits[1] + Hits[2] + Hits[3];
         public string Name => Kind + " #" + Number.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// One creature's fight with the camps (pass 10): from the first sign of it (a turn on a soldier, a blow on one, a
+    /// soldier's bullet in it) to the last, with no gap longer than <see cref="PlaytestLog.CampFightGap"/>.
+    /// </summary>
+    public sealed class CampFightRecord
+    {
+        public AnimalRecord Animal;
+        /// <summary>Real seconds from the run's start, to find it in the lines; and game seconds for its length.</summary>
+        public float BeganAt, BeganGame, LastGame, EndedGame = -1f;
+        /// <summary>How it began (<see cref="PlaytestLog.BeganByShot"/> and the rest) and how it ended (<see cref="PlaytestLog.EndedApart"/> and the rest).</summary>
+        public string BeganBy = "", EndedBy = "";
+        /// <summary>The creature's blows that landed on soldiers, the soldiers it killed, and soldiers' bullets in it.</summary>
+        public int Blows, Kills, Bullets;
+        /// <summary>The nearest the player came to it while it was after a soldier (metres; -1 unknown).</summary>
+        public float Nearest = -1f;
+        public bool Over => EndedGame >= 0f;
+        public float Length => Math.Max(0f, (Over ? EndedGame : LastGame) - BeganGame);
+    }
+
+    /// <summary>A soldier the player hurt while it fought a creature (pass 10): whether, and how soon, it left the creature for them.</summary>
+    public sealed class AnswerRecord
+    {
+        public float HitAt, HitGame, AnsweredGame = -1f;
+        /// <summary>The creature it fought was after that very soldier and close as it was hit: by the rule it keeps on the creature.</summary>
+        public bool Upon;
+        public bool Answered => AnsweredGame >= 0f;
+        public float After => Answered ? AnsweredGame - HitGame : -1f;
     }
 
     /// <summary>One creature's warning, from its first stage to its last.</summary>
@@ -262,6 +314,20 @@ namespace OrbitalAnte.Playtest
         /// <summary>Distinct point labels, notes and hurt causes kept by name; the rest are counted as "other".</summary>
         public const int MostNames = 60;
         public const int MostAimLines = 40;
+        /// <summary>At most this many fights of creatures with the camps, and soldiers hurt while fighting one, are kept (pass 10).</summary>
+        public const int MostCampFights = 400, MostAnswers = 400;
+        /// <summary>A creature's fight with the camps is over once nothing of it has happened for this long (game seconds).</summary>
+        public const float CampFightGap = 10f;
+        /// <summary>A change of whom a creature is after within this long of the one before is a quick one (game seconds; pass 10's design review).</summary>
+        public const float QuickTurn = 4f;
+        /// <summary>A soldier the player hurt leaves the creature it fights within this long, or it has not answered (game seconds).</summary>
+        public const float AnswerWithin = 4f;
+        /// <summary>How a fight with the camps began.</summary>
+        public const string BeganByShot = "a soldier shot it", BeganByNearest = "it went for the nearest soldier",
+                            BeganByBlow = "its strike landed on a soldier", BeganByTurn = "it went for a soldier";
+        /// <summary>How a fight with the camps ended.</summary>
+        public const string EndedByYou = "killed by you", EndedBySoldier = "killed by a soldier", EndedApart = "apart (nothing for 10 s)",
+                            EndedPutAway = "put away", EndedStillOn = "still on as the run ended";
         /// <summary>Game seconds after a warning is over that a hurt of its kind is still its strike's (a bite landing as the stage ends).</summary>
         public const float HurtGrace = 1f;
         /// <summary>Game seconds after its last warning ended that a hold's bites still count against it (the Ambusher, the maw: <see cref="HoldsOn"/>).</summary>
@@ -381,10 +447,26 @@ namespace OrbitalAnte.Playtest
         readonly List<AimLineRecord> _aimLines = new List<AimLineRecord>();
         public IReadOnlyList<AimLineRecord> AimLineRecords => _aimLines;
 
+        readonly List<CampFightRecord> _campFights = new List<CampFightRecord>();
+        /// <summary>Every creature's fights with the camps (pass 10), in the order they began.</summary>
+        public IReadOnlyList<CampFightRecord> CampFights => _campFights;
+        public int CampFightsDropped { get; private set; }
+        readonly List<AnswerRecord> _answers = new List<AnswerRecord>();
+        readonly Dictionary<object, AnswerRecord> _answerOpen = new Dictionary<object, AnswerRecord>();
+        /// <summary>Soldiers the player hurt while they fought a creature, and whether each left it for them (pass 10).</summary>
+        public IReadOnlyList<AnswerRecord> Answers => _answers;
+        /// <summary>Rounds a soldier fired at a creature that hit the player instead, and of those from a heavy gun (always shown by its aim line).</summary>
+        public int ShotsAtCreaturesHitYou { get; private set; }
+        /// <summary>Game seconds at the last write (or the end): a soldier hurt within <see cref="AnswerWithin"/> of it is too soon to tell.</summary>
+        public float GameAtWrite { get; private set; }
+        public int HeavyShotsAtCreaturesHitYou { get; private set; }
+
         readonly Dictionary<string, Tally> _hurt = new Dictionary<string, Tally>();
         public IReadOnlyDictionary<string, Tally> HurtBy => _hurt;
         /// <summary>Hurts in a creature's words with no marked warning of that kind under way or just over: a strike that warned nobody.</summary>
         public int UnwarnedHurts { get; private set; }
+        /// <summary>Hurts by a creature's strike while it was after a soldier with no marked warning on the visor (pass 10): counted in <see cref="UnwarnedHurts"/> too.</summary>
+        public int HurtsAtOthers { get; private set; }
         readonly List<string> _deaths = new List<string>();
         public IReadOnlyList<string> Deaths => _deaths;
         AnimalRecord _lastHurtBy;
@@ -443,7 +525,9 @@ namespace OrbitalAnte.Playtest
             EndWords = words ?? "";
             AnteReached = anteReached;
             Score = score;
+            GameAtWrite = t.Game;
             CloseBand(t.Real);
+            for (int i = 0; i < _animals.Count; i++) EndCampFight(_animals[i], t, EndedStillOn);
             Line(t.Real, "run ends: " + EndPhrase(end) + (string.IsNullOrEmpty(EndWords) ? "" : " (" + EndWords + ")"));
         }
 
@@ -455,6 +539,7 @@ namespace OrbitalAnte.Playtest
         {
             if (Finished) return;
             Length = t.Real;
+            GameAtWrite = t.Game;
             CloseBand(t.Real);
         }
 
@@ -812,6 +897,8 @@ namespace OrbitalAnte.Playtest
                 a.FirstHitAt = t.Real;
                 a.FirstHitGame = t.Game;
             }
+            a.LastHitGame = t.Game;
+            if (zone != HitZone.Armour) a.LastShareGame = t.Game;
             Active(a, t);
             a.Hits[z]++;
             if (pieceOff) a.PiecesOff++;
@@ -835,6 +922,7 @@ namespace OrbitalAnte.Playtest
                                                + (string.IsNullOrEmpty(gun) ? "gun" : gun) + (pieceOff && !killed ? ", it came off" : "")));
             if (!killed || a.End == AnimalEnd.KilledByYou) return;
             g.Kills++;
+            EndCampFight(a, t, EndedByYou);
             a.End = AnimalEnd.KilledByYou;
             a.EndAt = t.Real;
             a.EndGame = t.Game;
@@ -1000,6 +1088,18 @@ namespace OrbitalAnte.Playtest
             if (a == null)
             {
                 UnwarnedHurts++;
+                // A strike at a soldier lands on whoever stands in it (pass 10); once it could reach the player its warning is
+                // one at them too, so one that hurt them with no marked warning on their visor is counted here as well.
+                AnimalRecord atOthers = AfterAPerson(kind);
+                if (atOthers != null)
+                {
+                    HurtsAtOthers++;
+                    atOthers.HurtsAtOthers++;
+                    atOthers.DamageAtOthers += amount;
+                    if (atOthers.Group != null) atOthers.Group.DamageAtOthers += amount;
+                    if (!NoRoom()) _lines.Add(new LogLine(t.Real, "hurt " + Amount(amount) + " by " + atOthers.Name + "'s strike at a soldier, with no warning on your visor (\"" + cause + "\")"));
+                    return;
+                }
                 if (!NoRoom()) _lines.Add(new LogLine(t.Real, "hurt " + Amount(amount) + " by a " + kind + " with no warning under way (\"" + cause + "\")"));
                 return;
             }
@@ -1024,6 +1124,17 @@ namespace OrbitalAnte.Playtest
                 if (t.Game - w.BeganGame > 120f) break;
                 if (w.Animal.Kind != kind || !w.Marked) continue;
                 if (w.OverAt < 0f || t.Game - w.OverGame <= HurtGrace) return w;
+            }
+            return null;
+        }
+
+        /// <summary>The newest creature of <paramref name="kind"/> still about that is after a soldier, or null.</summary>
+        AnimalRecord AfterAPerson(string kind)
+        {
+            for (int i = _animals.Count - 1; i >= 0; i--)
+            {
+                AnimalRecord a = _animals[i];
+                if (a.AfterPerson && a.End == AnimalEnd.StillThere && a.Kind == kind) return a;
             }
             return null;
         }
@@ -1088,6 +1199,7 @@ namespace OrbitalAnte.Playtest
             if (_open.TryGetValue(a, out WarningRecord w)) Close(w, t);
             LetGo(who, a, t);
             if (a.End != AnimalEnd.StillThere) return;
+            EndCampFight(a, t, EndedPutAway);
             a.End = AnimalEnd.PutAway;
             a.EndAt = t.Real;
             a.EndGame = t.Game;
@@ -1120,6 +1232,185 @@ namespace OrbitalAnte.Playtest
                 _byWho.Remove(_letGo[i]);
             }
             _letGo.Clear();
+        }
+
+        // ------------------------------------------------------------------ the creatures and the camps (pass 10)
+
+        /// <summary>
+        /// A creature of the land turned on a soldier (<paramref name="toPerson"/>: one who had hurt it when
+        /// <paramref name="byHurt"/>, else the nearest), or left the soldiers for the player again.
+        /// </summary>
+        public void CampTurn(Moment t, object who, string kind, string world, int ante, bool toPerson, bool byHurt)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, null);
+            if (a == null || a.End != AnimalEnd.StillThere) return;
+            // Every change of whom it is after, and how soon after the one before (design review, pass 10: under one in ten quick).
+            a.Turns++;
+            if (a.LastTurnGame >= 0f && t.Game - a.LastTurnGame <= QuickTurn) a.QuickTurns++;
+            a.LastTurnGame = t.Game;
+            if (!toPerson)
+            {
+                if (!a.AfterPerson) return;
+                a.AfterPerson = false;
+                Line(t.Real, a.Name + " stops going for soldiers");
+                return;
+            }
+            a.AfterPerson = true;
+            a.TurnsOnPeople++;
+            if (byHurt) a.TurnsByHurt++;
+            Touch(a, t, byHurt ? BeganByShot : BeganByNearest);
+            Line(t.Real, a.Name + " goes for a soldier (" + (byHurt ? "one who shot it" : "the nearest") + ")");
+        }
+
+        /// <summary>A creature's blow landed on a soldier: <paramref name="off"/> pieces came off, and it <paramref name="killed"/> them or not.</summary>
+        public void StruckPerson(Moment t, object who, string kind, string world, int ante, int off, bool killed)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, null);
+            if (a == null) return;
+            a.StrikesOnPeople++;
+            a.PeoplePiecesOff += Math.Max(0, off);
+            if (killed) a.PeopleKilled++;
+            CampFightRecord f = Touch(a, t, BeganByBlow);
+            if (f != null)
+            {
+                f.Blows++;
+                if (killed) f.Kills++;
+            }
+            // A scream's beats come five a second: only a blow that did something, or the first, gets a line.
+            if (!killed && off <= 0 && a.StrikesOnPeople > 1) return;
+            Line(t.Real, a.Name + (killed ? " kills a soldier" : off > 0 ? " takes " + (off == 1 ? "a piece" : N(off) + " pieces") + " off a soldier" : " strikes a soldier"));
+        }
+
+        /// <summary>A soldier's bullet hit a creature.</summary>
+        public void SoldierShotCreature(Moment t, object who, string kind, string world, int ante, object group)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, group);
+            if (a == null) return;
+            a.ShotBySoldiers++;
+            if (a.Group != null) a.Group.ShotBySoldiers++;
+            CampFightRecord f = Touch(a, t, BeganByShot);
+            if (f != null) f.Bullets++;
+            if (a.ShotBySoldiers == 1) Line(t.Real, "a soldier's bullet hits " + a.Name);
+        }
+
+        /// <summary>
+        /// A soldier's bullet killed a creature. <paramref name="claim"/> is what it pays on (null where nothing pays) and
+        /// <paramref name="inReach"/> whether it could answer the player then: the ante's answer, if the kill was the
+        /// player's, comes on that claim before or after.
+        /// </summary>
+        public void KilledBySoldier(Moment t, object who, string kind, string world, int ante, object group, string claim, bool inReach)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, group);
+            if (a == null || a.End != AnimalEnd.StillThere) return;
+            Touch(a, t, BeganByShot);
+            EndCampFight(a, t, EndedBySoldier);
+            a.End = AnimalEnd.KilledBySoldier;
+            a.EndAt = t.Real;
+            a.EndGame = t.Game;
+            a.AfterPerson = false;
+            if (_open.TryGetValue(a, out WarningRecord during)) Close(during, t);
+            // The game's own rule (Tasks.TaskDirector): a hit of the player's that did more than glance, recently enough.
+            a.Assisted = a.LastShareGame >= 0f && Tasks.TaskRules.KillIsYours(t.Game - a.LastShareGame);
+            if (a.Assisted && claim != null)
+            {
+                a.Claim = claim;
+                a.OutOfReach = !inReach;
+                _byClaim[claim] = a;
+                if (_claimPaid.TryGetValue(claim, out int points))
+                {
+                    a.PaidPoints = points;
+                    _claimPaid.Remove(claim);
+                }
+                else if (_claimRefused.TryGetValue(claim, out string refused))
+                {
+                    a.PaidPoints = 0;
+                    a.PayRefused = refused;
+                    _claimRefused.Remove(claim);
+                }
+            }
+            Line(t.Real, a.Name + " is killed by a soldier's bullet"
+                         + (a.Assisted ? ", " + Seconds(t.Game - a.LastShareGame) + " after your last hit on it (your assist)"
+                            : a.LastHitGame >= 0f ? " (no hit of yours in the last " + Seconds(Tasks.TaskRules.AssistSeconds) + " that did more than glance off it)" : ""));
+        }
+
+        /// <summary>
+        /// Four times a second, while a creature is after a soldier: its fight goes on, and how near the player is to it
+        /// (<paramref name="range"/> metres, negative if unknown).
+        /// </summary>
+        public void CampFightGoesOn(Moment t, object who, float range)
+        {
+            AnimalRecord a = Find(who);
+            if (a == null || a.End != AnimalEnd.StillThere) return;
+            CampFightRecord f = Touch(a, t, BeganByTurn);
+            if (f != null && range >= 0f && (f.Nearest < 0f || range < f.Nearest)) f.Nearest = range;
+        }
+
+        /// <summary>
+        /// The player hurt a soldier while it fought a creature: whether it leaves the creature for them within
+        /// <see cref="AnswerWithin"/> (<see cref="SoldierLeftCreature"/>). A soldier hurt again before it answers keeps its first hit.
+        /// </summary>
+        public void PlayerHitSoldierAtCreature(Moment t, object soldier, bool upon)
+        {
+            // Kept open until it answers (at most MostAnswers soldiers, so a long run holds few).
+            if (soldier == null || _answerOpen.ContainsKey(soldier) || _answers.Count >= MostAnswers) return;
+            var r = new AnswerRecord { HitAt = t.Real, HitGame = t.Game, Upon = upon };
+            _answers.Add(r);
+            _answerOpen[soldier] = r;
+        }
+
+        /// <summary>A soldier left the creature it fought (it was dealt with, or the player hurt it): an answer, if the player had.</summary>
+        public void SoldierLeftCreature(Moment t, object soldier)
+        {
+            if (soldier == null || !_answerOpen.TryGetValue(soldier, out AnswerRecord r)) return;
+            _answerOpen.Remove(soldier);
+            r.AnsweredGame = t.Game;
+        }
+
+        /// <summary>A soldier's round meant for a creature hit the player (<paramref name="heavy"/>: from a gun whose heavy shot shows its aim line first).</summary>
+        public void PlayerHitByShotAtCreature(Moment t, bool heavy)
+        {
+            ShotsAtCreaturesHitYou++;
+            if (heavy) HeavyShotsAtCreaturesHitYou++;
+            Line(t.Real, "hit by a soldier's " + (heavy ? "heavy shot (its aim line showed)" : "round") + " meant for a creature");
+        }
+
+        /// <summary>
+        /// A sign of a creature's fight with the camps: the one under way goes on, or (none, or the last sign over
+        /// <see cref="CampFightGap"/> ago) a new one begins, <paramref name="beganBy"/>. Null past <see cref="MostCampFights"/>.
+        /// </summary>
+        CampFightRecord Touch(AnimalRecord a, Moment t, string beganBy)
+        {
+            CampFightRecord f = a.CampFightNow;
+            if (f != null && t.Game - f.LastGame > CampFightGap)
+            {
+                f.EndedGame = f.LastGame;
+                f.EndedBy = EndedApart;
+                a.CampFightNow = f = null;
+            }
+            if (f == null)
+            {
+                if (_campFights.Count >= MostCampFights)
+                {
+                    CampFightsDropped++;
+                    return null;
+                }
+                f = new CampFightRecord { Animal = a, BeganAt = t.Real, BeganGame = t.Game, BeganBy = beganBy };
+                _campFights.Add(f);
+                a.CampFightNow = f;
+            }
+            f.LastGame = t.Game;
+            return f;
+        }
+
+        /// <summary>The animal's fight with the camps, if one is under way, ends now (<paramref name="why"/>), or as it went quiet.</summary>
+        void EndCampFight(AnimalRecord a, Moment t, string why)
+        {
+            CampFightRecord f = a.CampFightNow;
+            if (f == null) return;
+            a.CampFightNow = null;
+            bool quiet = t.Game - f.LastGame > CampFightGap;
+            f.EndedGame = quiet ? f.LastGame : t.Game;
+            f.EndedBy = quiet ? EndedApart : why;
         }
 
         /// <summary>

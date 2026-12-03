@@ -126,7 +126,17 @@ namespace OrbitalAnte.Creatures
         public bool Alerted => _alert > 0.0;
         public bool Fleeing { get; private set; }
 
-        public void Alert(double seconds = 8.0) => _alert = Math.Max(_alert, seconds);
+        /// <summary>How long a hit keeps it knowing where whoever hurt it is.</summary>
+        public const double AlertSeconds = 8.0;
+
+        public void Alert(double seconds = AlertSeconds) => _alert = Math.Max(_alert, seconds);
+
+        /// <summary>
+        /// Keeps only the alert the player's own hit gave it, <paramref name="sincePlayersHurt"/> seconds ago (Ralph loop
+        /// pass 10): when it leaves a fight with the soldiers, what their bullets told it is where they were, never where
+        /// the player is. Never raises the alert.
+        /// </summary>
+        public void Calm(double sincePlayersHurt) => _alert = Math.Min(_alert, Math.Max(0.0, AlertSeconds - sincePlayersHurt));
 
         /// <summary>Does a ball whose middle is at the creature's origin hit someone whose feet are here (creature space)?</summary>
         public bool RollHits(Vec3d playerFeet) =>
@@ -146,6 +156,21 @@ namespace OrbitalAnte.Creatures
             double reach = _rules.hitRadius, side = reach + InTheWayMargin;
             return playerFeet.Z > -reach && playerFeet.Z < _planned - _rolled + reach && Math.Abs(playerFeet.X) < side
                    && playerFeet.Y < 1.3 + InTheWayMargin && playerFeet.Y > -2.0 - InTheWayMargin;
+        }
+
+        /// <summary>
+        /// Is someone whose feet are here (creature space) in the way of the roll it is curling up for, or of the one under
+        /// way (<see cref="RollReaches"/>)? While it curls it will roll along its nose as far as it plans to, by the same
+        /// margins. For the visor while its roll is aimed at one of the camps' soldiers (Ralph loop pass 10): from the
+        /// moment the player stands in that line, the warning is one at them too.
+        /// </summary>
+        public bool LineReaches(Vec3d feet)
+        {
+            if (Mode == RollerMode.Roll) return RollReaches(feet);
+            if (Mode != RollerMode.Wind) return false;
+            double reach = _rules.hitRadius, side = reach + InTheWayMargin;
+            return feet.Z > -reach && feet.Z < _planned + reach && Math.Abs(feet.X) < side
+                   && feet.Y < 1.3 + InTheWayMargin && feet.Y > -2.0 - InTheWayMargin;
         }
 
         void Enter(RollerMode mode)

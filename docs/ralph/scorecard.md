@@ -113,6 +113,17 @@ None of them is a playtest result. Bar: 8 on every line.
 | 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
 | 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
 
+## Pass 10 (3 Dec 2026): after creatures and the camps
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The new fights add no rule to learn: a creature's strike lands on whoever stands in it, by the warning and reach the player already knows, and a soldier's bullet stops at whatever it meets first; a warning at a soldier is heard, and goes on the visor the moment its strike could reach the player (`WarningAim`), so no strike that can hurt them comes without its arc; a heavy shot at a creature still shows its aim line; a creature a soldier finishes pays only as the player's ASSIST, for a hit that did more than glance in the last 10 s, the same rule as a soldier a creature finishes; the playtest log counts the new fights for the design review's protocol | A Deck playtest, counted from the log; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The four land creatures and the camps notice each other (`CampFightRules`, `CampFight`, `MannequinCombat.Beasts`, held by `CampFightRulesTests` and `CampFightWiringTests`): a claw, bite, roll or scream that lands on a soldier takes pieces off by the people's own rules (a claw the arm or leg it lands on, a roll both legs, two claws to the chest leave a head), soldiers' bullets stop at a creature, a creature goes after whoever hurt it last and, out on a world, after a soldier clearly nearer than the player, and a squad turns its guns on a creature that is after it, yet always answers the player's own shots; leading an animal into a camp, or a squad onto an animal, is a choice the player can make, and hiding on a tower over the fight pays nothing | The Ambusher, the Cave hunter and the Blind stalker are not on the worlds yet (gap 13); nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -131,8 +142,10 @@ None of them is a playtest result. Bar: 8 on every line.
 11. **Gameplay: shots and the sea's surface.** Bullets pass through the sea both ways; stopping them at the surface
    would make "get in the water with them" a rule you can see, but lets a swimmer dive out of gunfire (pass 3's design
    review). A design question to settle before the seas get more creatures.
-12. **Gameplay: creatures and the camps notice each other.** In a run most fights with a creature will bring a camp's
-   squad to the sound (pass 8's design review: 83 to 100% of haunts, by world, have a camp within a shot's hearing),
-   but the two sides ignore each other and enemy fire passes through creatures (`EnemyShootMask`). Start cheap: a claw,
-   roll, scream or bite that lands on an enemy hurts and gibs it, and enemy fire stops at a creature. Milestone 12's
-   "moment worth laughing about".
+12. ~~**Gameplay: creatures and the camps notice each other.**~~ Done in pass 10 for the four land creatures
+   (`docs/reports/creatures-and-camps.md`). Soldiers taking cover from a creature, a creature hearing a soldier and a
+   squad's voices on meeting one wait for a playtest to ask for them.
+13. **Gameplay: the cave and burrow creatures on the worlds.** The Blind stalker and the Cave hunter fight only in the
+   practice range; the brief's place for them is the cave networks (walking `CaveFooting`'s passages; the Cave hunter
+   dropping from a roof), and the Ambusher's is soft ground. Each needs its haunts, its footing, its waking and its
+   credit (`CreatureCredit`), then pass 10's camp rules.

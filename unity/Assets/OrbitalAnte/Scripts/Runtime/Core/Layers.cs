@@ -30,13 +30,19 @@ namespace OrbitalAnte.Core
         /// <see cref="Hitbox"/>, nothing collides with them; only enemy bullets see them.
         /// </summary>
         public const int Seat = 14;
+        /// <summary>
+        /// The creatures' hitboxes (Ralph loop pass 10). Like <see cref="Hitbox"/>, nothing collides with them and only
+        /// bullets see them; unlike people's, enemies' bullets see them too, so a creature in a soldier's line of fire takes
+        /// the shot (<c>Weapons.Ballistics.FireFromEnemy</c>). People's hitboxes stay out of it: soldiers never shoot each other.
+        /// </summary>
+        public const int Creature = 15;
 
         public const int WorldMask = 1 << Default;
-        public const int ShootMask = (1 << Default) | (1 << Hitbox) | (1 << Gib) | (1 << Item);
-        /// <summary>What an enemy's bullet can hit: the world and the player.</summary>
-        public const int EnemyShootMask = (1 << Default) | (1 << Player) | (1 << Seat);
+        public const int ShootMask = (1 << Default) | (1 << Hitbox) | (1 << Gib) | (1 << Item) | (1 << Creature);
+        /// <summary>What an enemy's bullet can hit: the world, the player, and a creature in the way.</summary>
+        public const int EnemyShootMask = (1 << Default) | (1 << Player) | (1 << Seat) | (1 << Creature);
 
-        public static readonly string[] Names = { "Hitbox", "Gib", "Player", "CharacterBody", "Item", "Vehicle", "Seat" };
+        public static readonly string[] Names = { "Hitbox", "Gib", "Player", "CharacterBody", "Item", "Vehicle", "Seat", "Creature" };
         public const int FirstNamedLayer = 8;
 
         public static void Configure()
@@ -45,6 +51,7 @@ namespace OrbitalAnte.Core
             {
                 Physics.IgnoreLayerCollision(Hitbox, i, true);
                 Physics.IgnoreLayerCollision(Seat, i, true);
+                Physics.IgnoreLayerCollision(Creature, i, true);
             }
             // Gibs should never trip the player up or shove characters around.
             Physics.IgnoreLayerCollision(Gib, Player, true);

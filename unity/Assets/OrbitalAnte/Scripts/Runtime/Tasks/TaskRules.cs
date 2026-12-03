@@ -28,6 +28,20 @@ namespace OrbitalAnte.Tasks
         /// half way, so a kill in the tail of the ease out after letting go does not count (a goal unlock, never a feat).
         /// </summary>
         public const float FocusKillAt = 0.5f;
+        /// <summary>
+        /// A kill someone else makes is the player's assist if they hurt it within this many seconds (Ralph loop pass 10):
+        /// a soldier finished by a creature's blow, or a creature finished by a soldier's bullet after a hit of the
+        /// player's that did more than glance off its armour. It pays the kill's tier, the streak and a bounty, labelled
+        /// <see cref="AssistLabel"/>, never a feat. (A kill of the player's own is always theirs.) Ten seconds, from pass
+        /// 10's design review: twenty let one round and a long wait take a squad's kill.
+        /// </summary>
+        public const float AssistSeconds = 10f;
+
+        /// <summary>What an assist says on the readout.</summary>
+        public const string AssistLabel = "ASSIST";
+
+        /// <summary>Whether a kill made by someone else is still the player's, this long after their last hit on it.</summary>
+        public static bool KillIsYours(float sincePlayerHit) => sincePlayerHit >= 0f && sincePlayerHit <= AssistSeconds;
 
         // ---------------------------------------------------------------- signal masts
         /// <summary>Share of bases that have a signal mast standing near them.</summary>

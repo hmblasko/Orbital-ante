@@ -129,6 +129,11 @@ namespace OrbitalAnte.Tasks
             public int Hits;
             /// <summary>Legs it still stood on after the last hit (two before the first), for the leg-off goal unlock.</summary>
             public int Legs;
+            /// <summary>
+            /// The player's own hit put it down (it died, or only its head is left). When it goes down later, someone else
+            /// finished it (a creature's blow, Ralph loop pass 10): an assist.
+            /// </summary>
+            public bool Beat;
         }
 
         struct WokeRecord
@@ -138,6 +143,12 @@ namespace OrbitalAnte.Tasks
         }
 
         readonly Dictionary<Mannequin, HitRecord> _hits = new Dictionary<Mannequin, HitRecord>();
+        /// <summary>
+        /// The player's last hit on each creature that pays (Ralph loop pass 10): a creature a soldier finishes is still the
+        /// player's kill within <see cref="TaskRules.AssistSeconds"/> of it, as a soldier a creature finishes is.
+        /// </summary>
+        readonly Dictionary<Creatures.CreatureCredit, HitRecord> _creatureHits = new Dictionary<Creatures.CreatureCredit, HitRecord>();
+        readonly List<Creatures.CreatureCredit> _staleHits = new List<Creatures.CreatureCredit>(4);
         readonly Dictionary<Mannequin, WokeRecord> _woke = new Dictionary<Mannequin, WokeRecord>();
         readonly Dictionary<Mannequin, GameObject> _marked = new Dictionary<Mannequin, GameObject>();
         readonly List<Mannequin> _scratch = new List<Mannequin>();
@@ -255,6 +266,7 @@ namespace OrbitalAnte.Tasks
             CombatEvents.PlayerHitSomething += OnPlayerHit;
             EnemySpawner.Down += OnEnemyDown;
             EnemySpawner.Woke += OnEnemyWoke;
+            Creatures.CampFight.KilledByOthers += OnCreatureKilledByOthers;
             WorldOffers.Add(this);
         }
 
@@ -264,6 +276,7 @@ namespace OrbitalAnte.Tasks
             CombatEvents.PlayerHitSomething -= OnPlayerHit;
             EnemySpawner.Down -= OnEnemyDown;
             EnemySpawner.Woke -= OnEnemyWoke;
+            Creatures.CampFight.KilledByOthers -= OnCreatureKilledByOthers;
             WorldOffers.Remove(this);
             if (_loop != null) _loop.AnteBegan -= OnAnteBegan;
             Astronaut.CarryPace = 1f;
@@ -337,7 +350,11 @@ namespace OrbitalAnte.Tasks
                 // with it: the goal teaches the leg shot (Unity review, Ralph loop pass 5).
                 if (stood == 2 && legs < 2 && who.Model != null && who.Model.OnBody(BodyPartId.Torso)) AnteLoop.UnlockLegOff();
             }
-            _hits[who] = new HitRecord { At = Now, Facts = facts, Hits = (known ? before.Hits : 0) + 1, Legs = legs };
+            _hits[who] = new HitRecord
+            {
+                At = Now, Facts = facts, Hits = (known ? before.Hits : 0) + 1, Legs = legs,
+                Beat = outcome.Killed || !who.Alive || who.State == MovementState.HeadOnly,
+            };
         }
 
         /// <summary>Legs a living enemy still stands on: 0, 1 or 2 (0 once it is dead).</summary>
@@ -358,7 +375,18 @@ namespace OrbitalAnte.Tasks
             Creatures.CreatureCredit credit = creature.Credit;
             if (credit == null) return;
             credit.Hits++;
-            if (!outcome.Killed) return;
+            if (!outcome.Killed)
+            {
+                // Kept for a kill someone else makes (OnCreatureKilledByOthers): only a hit that did more than glance off
+                // its armour (pass 10's design review: one round off a lid is not a share in the kill).
+                if (outcome.Zone != HitZone.Armour)
+                {
+                    PruneCreatureHits();
+                    _creatureHits[credit] = new HitRecord { At = Now, Facts = FactsOf(outcome, Player), Hits = credit.Hits };
+                }
+                return;
+            }
+            _creatureHits.Remove(credit);
             // A sea creature cannot leave the water, and a land creature cannot climb every ledge: killed by someone it
             // could not reach (from the shore, hovering over the sea, from a ledge it was kept from) it pays nothing
             // toward the ante, its bonus missions or the unlocks, and the note says why, so it is never a hidden rule
@@ -383,6 +411,35 @@ namespace OrbitalAnte.Tasks
             f.seaCreature = CreatureTiers.Swims(credit.Kind);
             int feats = StyleKill.Feats(f, out string style);
             PayKill(CreatureTiers.KindFor(credit.Kind), credit.Claim, credit.Body, f, feats, string.IsNullOrEmpty(style) ? "KILL" : style);
+        }
+
+        /// <summary>
+        /// A creature that pays went down to a soldier's bullet (Ralph loop pass 10). It is the player's assist if their own
+        /// hit on it, one that did more than glance off its armour, was within <see cref="TaskRules.AssistSeconds"/>, as a
+        /// soldier a creature finishes is: its tier, the streak and a bounty, labelled ASSIST, with no feats (theirs was not
+        /// the blow that killed it). Out of its reach it pays nothing, with the same note as a kill of their own.
+        /// </summary>
+        void OnCreatureKilledByOthers(Creatures.ICreature creature)
+        {
+            Creatures.CreatureCredit credit = creature != null ? creature.Credit : null;
+            if (credit == null || !_creatureHits.TryGetValue(credit, out HitRecord hit)) return;
+            _creatureHits.Remove(credit);
+            if (!TaskRules.KillIsYours(Now - hit.At)) return;
+            if (!creature.InReach)
+            {
+                AnteLoop.Note(CreatureTiers.NoPayNote(credit.Kind));
+                return;
+            }
+            PayKill(CreatureTiers.KindFor(credit.Kind), credit.Claim, credit.Body, new KillFacts(), 0, TaskRules.AssistLabel);
+        }
+
+        /// <summary>Forgets the player's hits on creatures too long ago to make an assist (ones put away or gone unseen).</summary>
+        void PruneCreatureHits()
+        {
+            foreach (KeyValuePair<Creatures.CreatureCredit, HitRecord> e in _creatureHits)
+                if (!TaskRules.KillIsYours(Now - e.Value.At)) _staleHits.Add(e.Key);
+            for (int i = 0; i < _staleHits.Count; i++) _creatureHits.Remove(_staleHits[i]);
+            _staleHits.Clear();
         }
 
         /// <summary>What is true of a hit on an enemy whoever it was: what made it and how the player stood.</summary>
@@ -473,14 +530,22 @@ namespace OrbitalAnte.Tasks
                 if (glow != null) Destroy(glow);
                 _marked.Remove(who);
             }
-            if (who != null && _hits.TryGetValue(who, out HitRecord hit) && Now - hit.At <= 20f)
+            if (who != null && _hits.TryGetValue(who, out HitRecord hit) && TaskRules.KillIsYours(Now - hit.At))
             {
                 _hits.Remove(who);
                 KillFacts f = hit.Facts;
                 int feats;
                 string label;
                 ScoreEventKind kind;
-                if (marked)
+                if (!hit.Beat)
+                {
+                    // Someone else finished it (a creature's blow, pass 10): the player's assist, with no feats.
+                    f = new KillFacts();
+                    feats = 0;
+                    kind = marked ? ScoreEventKind.EnemyElite : EnemyTiers.KindFor(e.TypeId, e.Scale);
+                    label = marked ? Join("MARKED TARGET", TaskRules.AssistLabel) : TaskRules.AssistLabel;
+                }
+                else if (marked)
                 {
                     kind = ScoreEventKind.EnemyElite;
                     feats = (f.takenApart ? 1 : 0) + (f.melee ? 1 : 0);

@@ -101,6 +101,8 @@ namespace OrbitalAnte.Core
             OrbitalAnte.Creatures.Biter.ResetStatics();
             OrbitalAnte.Creatures.ScreamRings.ResetStatics();
             OrbitalAnte.Creatures.WalkerChunk.ResetStatics();
+            OrbitalAnte.Creatures.CampFight.ResetStatics();
+            AI.MannequinCombat.ResetStatics();
             OrbitalAnte.Ship.Astronaut.ResetStatics();
             OrbitalAnte.Items.EnvelopeDirector.ResetStatics();
             OrbitalAnte.Enemies.EnemySpawner.ResetStatics();

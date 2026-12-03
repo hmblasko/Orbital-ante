@@ -347,6 +347,65 @@ namespace OrbitalAnte.Playtest
             if (Recorder != null) Recorder.AimLineShown(marker, target);
         }
 
+        // ------------------------------------------------------------------ the creatures and the camps (pass 10)
+
+        /// <summary>A creature of the land turned on a soldier, or left the soldiers for the player again (<c>CampSide.Think</c>).</summary>
+        public static void CampTurn(Component who, bool toPerson, bool byHurt)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            log.CampTurn(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, toPerson, byHurt);
+        }
+
+        /// <summary>A creature's blow landed on a soldier: <paramref name="off"/> pieces came off, and whether it killed them (<c>CampFight</c>).</summary>
+        public static void StruckPerson(Component by, int off, bool killed)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.StruckPerson(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, off, killed);
+        }
+
+        /// <summary>A soldier's bullet hit a creature (<c>Ballistics.FireFromEnemy</c>).</summary>
+        public static void SoldierShotCreature(Component who)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            log.SoldierShotCreature(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, GroupOf(who));
+        }
+
+        /// <summary>A soldier's bullet killed a creature (<c>CampFight.Died</c>), after whoever pays for creatures has heard it.</summary>
+        public static void CreatureKilledByPerson(Component who)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            CreatureCredit credit = creature != null ? creature.Credit : null;
+            log.KilledBySoldier(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, GroupOf(who),
+                credit != null ? credit.Claim : null, creature == null || creature.InReach);
+        }
+
+        /// <summary>
+        /// A soldier's round meant for a creature hit the player (<c>MannequinCombat</c>, after <c>Ballistics.FireFromEnemy</c>);
+        /// <paramref name="heavy"/> when the soldier's gun announces its heavy shot with an aim line first.
+        /// </summary>
+        public static void PlayerHitByShotAtCreature(Component shooter, bool heavy)
+        {
+            PlaytestLog log = Log;
+            if (log == null || shooter == null) return;
+            log.PlayerHitByShotAtCreature(At, heavy);
+        }
+
+        /// <summary>A soldier left the creature it fought, for the player (<c>MannequinCombat.LetBeastGo</c>).</summary>
+        public static void SoldierLeftCreature(Component soldier)
+        {
+            PlaytestLog log = Log;
+            if (log == null || soldier == null) return;
+            log.SoldierLeftCreature(At, soldier);
+        }
+
         // ------------------------------------------------------------------ helpers
 
         internal static int AnteNow
@@ -760,6 +819,21 @@ namespace OrbitalAnte.Playtest
                 return;
             }
             if (o.Enemy || o.Disarmed) log.PersonHit(t, gun, o.Label, o.Head, o.Severed, o.Disarmed, o.Killed, o.HeadshotKill, range);
+            // A soldier busy with a creature that the player hurt (pass 10): does it answer them?
+            if (!o.Killed && target is Mannequin m && m.GetComponent<MannequinCombat>() is MannequinCombat c && c != null && c.Beast != null && CampFight.Fighter(c))
+                log.PlayerHitSoldierAtCreature(t, c, BeastUpon(c));
+        }
+
+        /// <summary>
+        /// The creature a soldier fights is after that very soldier and close: by the game's rule the soldier keeps on it
+        /// rather than answer the player (<see cref="SquadFoes.AnswersPlayer"/>).
+        /// </summary>
+        static bool BeastUpon(MannequinCombat c)
+        {
+            ICampFoe foe = c.Beast;
+            if (!(foe is UnityEngine.Object o) || o == null || !foe.Alive) return false;
+            float along = Vector3.ProjectOnPlane(foe.AimPoint - c.transform.position, c.transform.up).magnitude;
+            return !SquadFoes.AnswersPlayer(0.0, foe.Camp.Person == c, along, CampFight.Rules);
         }
 
         void OnSpotted(Vector3 from, float beat, bool hidden)
@@ -901,6 +975,8 @@ namespace OrbitalAnte.Playtest
                     continue;
                 }
                 if (AwareOfPlayer(who)) log.Noticed(t, who);
+                // After a soldier: its fight with the camps goes on, and how near the player is.
+                if (who is ICampFoe foe && !ReferenceEquals(foe.Camp.Person, null)) log.CampFightGoesOn(t, who, PlaytestHooks.RangeTo(who));
                 if (a.SeenAt >= 0f || view == null) continue;
                 Vector3 at = PlaytestHooks.PositionOf(who);
                 if (!PlaytestHooks.InFrame(view, at, out float from) || from > MostInView) continue;

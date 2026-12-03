@@ -1,0 +1,393 @@
+using System;
+using OrbitalAnte.Dismemberment;
+
+namespace OrbitalAnte.Creatures
+{
+    /// <summary>
+    /// When the creatures and the camps meet (Ralph loop pass 10, gap 12): the dials, on the CreatureConfig asset
+    /// (<c>camps</c>). Plain C#. Most creature fights on a world bring a camp's squad to the sound (pass 8's design
+    /// review), so the two sides now notice each other, by rules a player can learn:
+    ///
+    /// - A creature's strike lands on whoever stands in it: soldiers as well as the player, by the same reach, never
+    ///   through a wall. What it does to a person is <see cref="PersonBlows"/>.
+    /// - A soldier's bullet stops at a creature and hurts it (<see cref="soldierShotShare"/> of the gun's torso damage).
+    /// - A creature goes after whoever hurt it last, for <see cref="grudgeSeconds"/> after each hurt; when nobody has
+    ///   lately, after the nearest it can see: the player, or out on a world a soldier within <see cref="noticeRange"/>
+    ///   (<see cref="Quarry"/>). A soldier it went for because they shot it is kept while it can go after them, whoever
+    ///   else of their squad shoots it; it turns at most once every <see cref="holdSeconds"/>, and never in the middle of
+    ///   a strike.
+    /// - Soldiers turn their guns on a creature that is after them or their squad, or that struck one of them within
+    ///   <see cref="struckSeconds"/> (<see cref="SquadFoes.TurnsOn"/>), and go back to the player once it is not; one the
+    ///   player has just hurt answers the player first (<see cref="SquadFoes.AnswersPlayer"/>).
+    /// - A warning at a soldier is one at the player too as soon as its strike could reach them (<see cref="WarningAim"/>).
+    /// - Out on a world all of it happens only near the player, where the ground is solid (<see cref="InPlay"/>).
+    /// </summary>
+    [Serializable]
+    public sealed class CampFightRules
+    {
+        /// <summary>Seconds a creature stays after whoever hurt it, counted from each hurt (a soldier's shot or the player's).</summary>
+        public float grudgeSeconds = 8f;
+        /// <summary>
+        /// Out on a world, a creature that nobody has hurt lately goes for a soldier it can see this near, when the soldier
+        /// is nearer than the player (metres). The practice range keeps the old rule: only a hurt turns it.
+        /// </summary>
+        public float noticeRange = 14f;
+        /// <summary>
+        /// The least seconds between two turns of a creature while the one it is after can still be gone after: one it chose
+        /// by nearness is kept this long before someone nearer takes its place, and the player and a squad trading shots on
+        /// it turn it no more often, so it always has time to close and strike. Longer than the slowest half turn (a Strider
+        /// turns half way round in 2.4 s and strikes only within 0.45 rad of its mark): at 2 s, the player and a squad
+        /// shooting from either side would turn it back and forth for ever, striking neither (pass 10's design review).
+        /// </summary>
+        public float holdSeconds = 4f;
+        /// <summary>
+        /// A soldier is chosen for being nearest only when they are at least this much nearer than the player (metres); one
+        /// it is after already is kept while they are no further than the player. So two at much the same distance never
+        /// turn it to and fro.
+        /// </summary>
+        public float nearerBy = 3f;
+        /// <summary>Seconds a squad keeps fighting a creature after its strike landed on one of them.</summary>
+        public float struckSeconds = 8f;
+        /// <summary>
+        /// Share of a gun's torso damage that a soldier's bullet does to a creature. Low, because a squad fires far more
+        /// than the player and never at the weak place: a Strider should last long enough under a squad's fire to land a
+        /// few claws (a first guess for the Deck). At 0.3 four Troopers took a Strider's belly or lid in 4 to 8 s, zero to
+        /// two claws; at 0.2, 6 to 12 s and two or three (pass 10's design review, worked out from the dials).
+        /// </summary>
+        public float soldierShotShare = 0.2f;
+        /// <summary>
+        /// Seconds a soldier the player has just hurt turns from any creature to answer the player (Part B: once spotted the
+        /// player is hunted; a soldier shot while it fights an animal must not stand there and take it).
+        /// </summary>
+        public float answerSeconds = 4f;
+        /// <summary>...unless a creature after that very soldier is this near (metres along the ground): then it is the nearer danger.</summary>
+        public float answerUnlessWithin = 8f;
+        /// <summary>
+        /// A creature fighting the camps this near the player (metres; about a Strider's sight) is a fight for the whole
+        /// game: tips, banners and the restless camps wait, and the music holds its tension (<c>LandCreatures.FightNear</c>).
+        /// </summary>
+        public float nearFight = 46f;
+        /// <summary>How fast a knocked-down soldier's slide slows (metres a second each second), as for a melee knock.</summary>
+        public float shoveFriction = 6f;
+
+        /// <summary>
+        /// The Strider's claw: cuts off the arm or leg piece it lands on; 120 to a torso or head; 20% (24) to every other
+        /// piece within 0.8 m. Under a hand's 30 and a forearm's 45, so a claw to the chest leaves the arms that hold the gun
+        /// in a rifle's pose (0.2 to 0.5 m from the chest) on: an arm comes off only where the claw lands (at 40% every claw
+        /// to the chest took both forearms, pass 10's design review).
+        /// </summary>
+        public PersonBlow claw = new PersonBlow { damage = 120f, splash = 0.2f, radius = 0.8f, sever = true, shove = 4f, downSeconds = 1.2f };
+        /// <summary>The Sprinter's lunge: cuts off the arm or leg piece it lands on (it bites low, so mostly a leg); 80 to a torso or head; 35% to the pieces within 0.6 m.</summary>
+        public PersonBlow bite = new PersonBlow { damage = 80f, splash = 0.35f, radius = 0.6f, sever = true, shove = 2.5f, downSeconds = 0.8f };
+        /// <summary>The Roller's roll: every piece lower than <see cref="PersonBlow.radius"/> above the feet (the legs) takes the damage: it takes their legs.</summary>
+        public PersonBlow roll = new PersonBlow { damage = 70f, splash = 0f, radius = 0.62f, sever = false, shove = 7f, downSeconds = 1.5f };
+        /// <summary>The Roller's butt: a shove and a knock to the piece nearest its head.</summary>
+        public PersonBlow butt = new PersonBlow { damage = 30f, splash = 0.3f, radius = 0.7f, sever = false, shove = 5f, downSeconds = 1.0f };
+        /// <summary>
+        /// The Screamer's scream: each beat, the head takes <see cref="PersonBlow.damage"/> times what the beat does to the
+        /// player's armour there; the first beat of each scream that reaches a soldier floors them for
+        /// <see cref="PersonBlow.downSeconds"/>, and then they may shoot back or get out of its way, as the player can (a knock
+        /// on every beat pinned a squad down for the whole scream, pass 10's design review). Close in, a whole scream
+        /// bursts a head.
+        /// </summary>
+        public PersonBlow scream = new PersonBlow { damage = 3f, splash = 0f, radius = 0f, sever = false, shove = 0f, downSeconds = 0.8f };
+
+        /// <summary>
+        /// Out on a world, the camps' fight with a creature happens only this near the player (metres): past it the ground is
+        /// not solid, so shots and sight lines would pass through hills and the pieces would sink (the same limit as a
+        /// soldier's reach for the player, <c>EnemySpawner</c>: the solid ground's range less 10 m).
+        /// </summary>
+        public static bool InPlay(bool onWorld, double playerDistance, double solidRange)
+            => !onWorld || playerDistance <= Math.Max(0.0, solidRange - 10.0);
+    }
+
+    /// <summary>What one strike does to a person (one of the camps' soldiers). Plain numbers; <see cref="PersonBlows"/> spreads it over the body.</summary>
+    [Serializable]
+    public struct PersonBlow
+    {
+        /// <summary>Damage to the piece it lands on (for a roll, every piece under the ball; for a scream beat, a factor, see <see cref="CampFightRules.scream"/>).</summary>
+        public float damage;
+        /// <summary>Share of <see cref="damage"/> to every other piece within <see cref="radius"/> of where it lands.</summary>
+        public float splash;
+        /// <summary>Metres from where it lands (for a roll, how high above the feet the ball reaches).</summary>
+        public float radius;
+        /// <summary>An arm or leg piece it lands on comes off whatever hit points it has left (<see cref="BodyModel.ApplySever"/>).</summary>
+        public bool sever;
+        /// <summary>Metres a second the person is shoved along the blow.</summary>
+        public float shove;
+        /// <summary>Seconds knocked off their feet (no shooting, no walking).</summary>
+        public float downSeconds;
+    }
+
+    /// <summary>
+    /// How a creature's strike spreads over a person's fourteen pieces (<see cref="BodyLayout"/> order). The game's own
+    /// rules for people do the rest: a piece at no hit points comes off with everything beyond it, a lost torso bursts the
+    /// body, and only the head going kills.
+    /// </summary>
+    public static class PersonBlows
+    {
+        /// <summary>Whether a piece is an arm or a leg piece, which a cut takes off.</summary>
+        public static bool IsLimb(BodyPartId id) => id != BodyPartId.Head && id != BodyPartId.Torso;
+
+        /// <summary>
+        /// A claw, a bite or a butt that reaches a person (the caller has judged the reach and that no wall is between):
+        /// the piece nearest where it lands takes <see cref="PersonBlow.damage"/>, cut off if the blow cuts and it is an
+        /// arm or leg piece, and every other piece still on the body within <see cref="PersonBlow.radius"/> of where it
+        /// lands takes <see cref="PersonBlow.splash"/> of it. Answers the piece it lands on, or -1 when none is on the body.
+        /// </summary>
+        /// <param name="distance">Metres from where it lands to each piece.</param>
+        /// <param name="onBody">Whether each piece is still on the body.</param>
+        /// <param name="damage">Filled with the damage each piece takes (0 where it misses).</param>
+        public static int Spread(in PersonBlow blow, double[] distance, bool[] onBody, float[] damage, out bool sever)
+        {
+            sever = false;
+            int nearest = -1;
+            for (int i = 0; i < damage.Length; i++)
+            {
+                damage[i] = 0f;
+                if (i >= distance.Length || i >= onBody.Length || !onBody[i] || double.IsNaN(distance[i])) continue;
+                if (nearest < 0 || distance[i] < distance[nearest]) nearest = i;
+            }
+            if (nearest < 0) return -1;
+            damage[nearest] = Math.Max(0f, blow.damage);
+            sever = blow.sever && IsLimb((BodyPartId)nearest);
+            float share = Math.Max(0f, blow.damage * blow.splash);
+            if (share <= 0f) return nearest;
+            for (int i = 0; i < damage.Length && i < distance.Length && i < onBody.Length; i++)
+                if (i != nearest && onBody[i] && distance[i] <= blow.radius) damage[i] = share;
+            return nearest;
+        }
+
+        /// <summary>
+        /// The ball of a roll going over a person: every piece still on the body whose lowest point is less than
+        /// <see cref="PersonBlow.radius"/> above their feet takes the blow (their legs). Answers how many pieces it struck.
+        /// </summary>
+        /// <param name="lowest">Metres from the feet up to each piece's lowest point.</param>
+        public static int Rolled(in PersonBlow blow, double[] lowest, bool[] onBody, float[] damage)
+        {
+            int struck = 0;
+            for (int i = 0; i < damage.Length; i++)
+            {
+                damage[i] = 0f;
+                if (i >= lowest.Length || i >= onBody.Length || !onBody[i] || double.IsNaN(lowest[i])) continue;
+                if (lowest[i] >= blow.radius) continue;
+                damage[i] = Math.Max(0f, blow.damage);
+                struck++;
+            }
+            return struck;
+        }
+
+        /// <summary>
+        /// The order a blow's damage is handed to the pieces: the piece it lands on first, then the rest from the trunk
+        /// outward (<see cref="BodyPartId"/> order: an upper arm before its forearm, a thigh before its shin). The caller
+        /// skips a piece that is no longer on the body by its turn, so a leg taken at the thigh comes off whole, as one
+        /// chain, and its shin and foot are not struck again as loose pieces. Answers how many pieces are in the order.
+        /// </summary>
+        /// <param name="landed">The piece it lands on (<see cref="Spread"/>'s answer), or -1 for none (a roll).</param>
+        public static int Order(float[] damage, int landed, int[] order)
+        {
+            int n = 0;
+            if (landed >= 0 && landed < damage.Length && damage[landed] > 0f && n < order.Length) order[n++] = landed;
+            for (int i = 0; i < damage.Length && n < order.Length; i++)
+                if (i != landed && damage[i] > 0f) order[n++] = i;
+            return n;
+        }
+
+        /// <summary>One beat of a scream on a person in its cone: what their head takes.</summary>
+        /// <param name="ratePerSecond">What the scream does each second to the player's armour at that place (<see cref="ScreamerBrain.DamageRate"/>).</param>
+        public static float ScreamBeat(in PersonBlow blow, double ratePerSecond, double pulseSeconds)
+            => (float)Math.Max(0.0, ratePerSecond * pulseSeconds * blow.damage);
+    }
+
+    /// <summary>Whom a creature is after.</summary>
+    public enum QuarryKind : byte { Player, Person }
+
+    /// <summary>What a creature knows this frame, for <see cref="Quarry.Step"/>. People are numbered by the Unity side (never 0).</summary>
+    public struct QuarryView
+    {
+        public double Now;
+        /// <summary>A strike is under way (its wind-up, its aim or the blow): it never changes whom it is after then.</summary>
+        public bool Striking;
+        /// <summary>The last person who hurt it (0 for nobody), and whether it can still go after them (alive, still able to fight, within its sight range).</summary>
+        public int HurterId;
+        public bool HurterValid;
+        /// <summary>The nearest person it can see (0 for nobody) and how far (metres).</summary>
+        public int NearestId;
+        public double NearestDistance;
+        /// <summary>Whether it sees the player now, and how far off they are (metres).</summary>
+        public bool SeesPlayer;
+        public double PlayerDistance;
+        /// <summary>The person it is after now can still be gone after (false when it is after the player).</summary>
+        public bool CurrentValid;
+        /// <summary>It may go for a person nobody set it on (out on a world; never in the practice range).</summary>
+        public bool Notices;
+    }
+
+    /// <summary>
+    /// Whom one creature is after: the player, or a person. Plain C#; each creature that fights the camps keeps one.
+    ///
+    /// 1. Whoever hurt it last, for <see cref="CampFightRules.grudgeSeconds"/> after each hurt, while it can still go
+    ///    after them. The player's hurt and a soldier's count the same, so the player can always draw it back. A soldier
+    ///    it went for because they hurt it is kept while it can still go after them, however many of their squad shoot it
+    ///    meanwhile (every bullet of a squad would otherwise turn it from one to the next, and it would never close on any).
+    /// 2. It never turns more often than once every <see cref="CampFightRules.holdSeconds"/> while the one it is after can
+    ///    still be gone after: the player and a squad trading shots on it turn it at most that often, so it always has
+    ///    time to close and strike; and one it chose by nearness is kept that long, so two at much the same distance do
+    ///    not turn it back and forth.
+    /// 3. Otherwise, where it may, the nearest person it can see within <see cref="CampFightRules.noticeRange"/> when
+    ///    they are at least <see cref="CampFightRules.nearerBy"/> nearer than the player (one it is after already is kept
+    ///    while no further than the player); else the player, as before.
+    ///
+    /// Nothing changes while a strike is under way. With nobody about, it is always after the player: the old rule.
+    /// </summary>
+    public sealed class Quarry
+    {
+        public QuarryKind Kind { get; private set; } = QuarryKind.Player;
+        /// <summary>The person it is after (0 when it is after the player).</summary>
+        public int PersonId { get; private set; }
+        /// <summary>It chose this one because they hurt it.</summary>
+        public bool ByHurt { get; private set; }
+        public double ChosenAt { get; private set; } = double.NegativeInfinity;
+        public double PlayerHurtAt { get; private set; } = double.NegativeInfinity;
+        public double PersonHurtAt { get; private set; } = double.NegativeInfinity;
+
+        public void HurtByPlayer(double now) => PlayerHurtAt = now;
+        public void HurtByPerson(double now) => PersonHurtAt = now;
+
+        /// <summary>Back to after the player, as it was made (a creature put away and woken again).</summary>
+        public void Reset()
+        {
+            Kind = QuarryKind.Player;
+            PersonId = 0;
+            ByHurt = false;
+            ChosenAt = double.NegativeInfinity;
+            PlayerHurtAt = double.NegativeInfinity;
+            PersonHurtAt = double.NegativeInfinity;
+        }
+
+        /// <summary>Works out whom it is after now. True when that changed this frame.</summary>
+        public bool Step(in QuarryView v, CampFightRules r)
+        {
+            if (v.Striking) return false;
+            bool currentHolds = Kind == QuarryKind.Player || v.CurrentValid;
+            bool settled = currentHolds && v.Now - ChosenAt < r.holdSeconds;
+            double last = Math.Max(PlayerHurtAt, PersonHurtAt);
+            if (v.Now - last <= r.grudgeSeconds)
+            {
+                if (PlayerHurtAt >= PersonHurtAt)
+                {
+                    // Already after the player: this only marks it as a grudge.
+                    if (Kind == QuarryKind.Player || !settled) return Set(QuarryKind.Player, 0, true, v.Now);
+                    return false;
+                }
+                if (Kind == QuarryKind.Person && ByHurt && v.CurrentValid) return false;
+                if (settled) return false;
+                if (v.HurterValid && v.HurterId != 0) return Set(QuarryKind.Person, v.HurterId, true, v.Now);
+            }
+            if (!ByHurt && settled) return false;
+            // A new one must be clearly nearer than the player; the one it is after already only no further.
+            bool keeping = Kind == QuarryKind.Person && !ByHurt && v.NearestId == PersonId;
+            bool nearer = keeping ? v.NearestDistance <= v.PlayerDistance : v.NearestDistance + Math.Max(0f, r.nearerBy) <= v.PlayerDistance;
+            if (v.Notices && v.NearestId != 0 && v.NearestDistance <= r.noticeRange && (!v.SeesPlayer || nearer))
+                return Set(QuarryKind.Person, v.NearestId, false, v.Now);
+            return Set(QuarryKind.Player, 0, false, v.Now);
+        }
+
+        bool Set(QuarryKind kind, int person, bool byHurt, double now)
+        {
+            bool changed = kind != Kind || person != PersonId;
+            if (changed) ChosenAt = now;
+            Kind = kind;
+            PersonId = person;
+            ByHurt = byHurt;
+            return changed;
+        }
+    }
+
+    /// <summary>The soldiers' side: when a soldier turns its gun from the player to a creature.</summary>
+    public static class SquadFoes
+    {
+        /// <summary>
+        /// A soldier turns its gun on a creature that is after it or its squad, or whose strike landed on one of them
+        /// within <see cref="CampFightRules.struckSeconds"/>, when it can see it within its own engage range.
+        /// </summary>
+        public static bool TurnsOn(bool afterUs, double sinceStruckUs, bool seen, double distance, double engageRange, CampFightRules r)
+            => (afterUs || (sinceStruckUs >= 0.0 && sinceStruckUs <= r.struckSeconds)) && seen && distance <= engageRange;
+
+        /// <summary>
+        /// A soldier the player hurt <paramref name="sincePlayerHurtMe"/> seconds ago leaves this creature alone and answers
+        /// the player, for <see cref="CampFightRules.answerSeconds"/>: unless the creature is after this very soldier and
+        /// within <see cref="CampFightRules.answerUnlessWithin"/> of them along the ground, the nearer danger. So the player
+        /// can never shoot a squad busy with an animal without an answer (pass 10's design review).
+        /// </summary>
+        public static bool AnswersPlayer(double sincePlayerHurtMe, bool afterMe, double distance, CampFightRules r)
+            => sincePlayerHurtMe >= 0.0 && sincePlayerHurtMe <= r.answerSeconds && !(afterMe && distance <= r.answerUnlessWithin);
+    }
+
+    /// <summary>
+    /// Whether a creature's warning is one at the player (pass 10's design review): it is while the creature is after the
+    /// player; and a warning at one of the camps' soldiers becomes one the moment its strike could reach the player too
+    /// (<see cref="ClawReaches"/>, <see cref="BiteReaches"/>, the Roller's line, the Screamer's cone), and stays one until it
+    /// is over. From then on the visor shows it and the fight, the music and the playtest log take it as a warning at the
+    /// player, so no strike that can hurt the player comes without its arc. One creature's, kept from frame to frame. Plain C#.
+    /// </summary>
+    public sealed class WarningAim
+    {
+        /// <summary>Metres past a strike's own reach that still count as in its way, for the warning only (the hurt keeps the exact reach).</summary>
+        public const double Margin = 1.0;
+
+        WindupStage _was = WindupStage.None;
+
+        /// <summary>The warning under way (or the last one, between warnings) is one at the player.</summary>
+        public bool AtPlayer { get; private set; } = true;
+
+        /// <summary>True on the one frame a warning at a soldier became one at the player: the visor is told now, as if it had just begun.</summary>
+        public bool TurnedOnPlayer { get; private set; }
+
+        /// <param name="stage">The warning's stage this frame (after this frame's step).</param>
+        /// <param name="afterPlayer">The creature is after the player.</param>
+        /// <param name="reachesPlayer">Its strike could reach the player where they stand now (only asked while it is after someone else).</param>
+        public void Step(WindupStage stage, bool afterPlayer, bool reachesPlayer)
+        {
+            TurnedOnPlayer = false;
+            bool began = _was == WindupStage.None && stage != WindupStage.None;
+            _was = stage;
+            // Between warnings nothing is shown; the frame one ends is still told where it was told, so whoever was told
+            // of its start hears of its end.
+            if (stage == WindupStage.None) return;
+            // A warning that begins is judged afresh: whom it is after may have changed the very frame it began.
+            if (began)
+            {
+                AtPlayer = afterPlayer || reachesPlayer;
+                return;
+            }
+            if (AtPlayer || !(afterPlayer || reachesPlayer)) return;
+            AtPlayer = true;
+            TurnedOnPlayer = true;
+        }
+
+        /// <summary>A claw landing <paramref name="distance"/> from the player's chest: within its reach and the margin.</summary>
+        public static bool ClawReaches(double distance, double reach) => distance <= reach + Margin;
+
+        /// <summary>
+        /// A low bite landing <paramref name="along"/> metres from the player's feet along the ground, with them
+        /// <paramref name="high"/> above where it lands (negative: below): within its reach and the margin, and no further
+        /// above or below than it bites (<paramref name="above"/>, <paramref name="below"/>) and the margin.
+        /// </summary>
+        public static bool BiteReaches(double along, double high, double reach, double above, double below)
+            => along <= reach + Margin && high <= above + Margin && high >= -below - Margin;
+
+        /// <summary>
+        /// A scream's round cone (<paramref name="range"/>, <paramref name="halfAngle"/> radians either side of ahead)
+        /// reaching someone whose chest is at (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>) from its
+        /// mouth in its own axes (z ahead): within its range and the margin, and inside the cone widened by the margin to
+        /// each side. Anything solid in between is not asked: the arc dims on a beat that misses (<c>Threatens</c>).
+        /// </summary>
+        public static bool ConeReaches(double x, double y, double z, double range, double halfAngle)
+        {
+            if (range <= 0.0 || x * x + y * y + z * z > (range + Margin) * (range + Margin)) return false;
+            double aside = Math.Max(0.0, Math.Sqrt(x * x + y * y) - Margin);
+            return Math.Atan2(aside, z) <= halfAngle;
+        }
+    }
+}

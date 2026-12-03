@@ -336,6 +336,28 @@ namespace OrbitalAnte.Tests.EditMode
         }
 
         [Test]
+        public void AfterASoldier_WhatItWasJudgedIsKept_AndAPlayerHighAboveTheFightIsOutOfItsReach()
+        {
+            // Pass 10's design review: a fight with the camps once reset the judgement, so a kill from a tower over it paid.
+            var reach = new LandReach();
+            for (int i = 0; i < 12; i++) reach.Step(true, true, 20, 0, 0, 4.0, 3.0, 0.25);
+            Assert.AreEqual(3.0, reach.KeptFor, 1e-9, "kept from the player three seconds");
+            for (int i = 0; i < 600; i++) reach.Busy(20, 0, 3.0, 0.7);
+            Assert.AreEqual(3.0, reach.KeptFor, 1e-9, "a fight with a soldier neither clears nor adds to it");
+            Assert.IsTrue(reach.InReach, "level with it, it could still answer");
+            reach.Busy(5, 20, 3.0, 0.7);
+            Assert.IsFalse(reach.InReach, "on a tower over the fight, higher than it could climb in the ground between: no pay");
+            reach.Busy(40, 20, 3.0, 0.7);
+            Assert.IsTrue(reach.InReach, "the same height far off is a slope it can walk up");
+            reach.Busy(5, 20, 6.0, double.PositiveInfinity);
+            Assert.IsTrue(reach.InReach, "one that flies reaches anyone");
+            reach.Busy(5, 20, 3.0, 0.7);
+            reach.Step(true, false, 2, 0, 0, 4.0, 3.0, 0.25);
+            Assert.IsTrue(reach.InReach, "back after the player and close to them: judged by the ordinary rule again");
+            Assert.AreEqual(0.0, reach.KeptFor);
+        }
+
+        [Test]
         public void ItsOwnOpening_NeverTakesItsPayAway()
         {
             // On its back after a roll, out of breath after a scream, dragging itself without legs: no step refused and

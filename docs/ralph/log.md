@@ -615,3 +615,52 @@ counts are trusted (the report's protocol), and 2 m/s is a guess at what a dodge
 trees, buildings, night or water; the Cave hunter's notice is not read. Not logged: the seat (flight, landings and
 crashes), the suit's air and jet fuel over time, the restless camps' quiet clock, the envelope's reveal. Next pass:
 gap 12, creatures and the camps noticing each other (line 4).
+
+## Pass 10 (3 Dec 2026): creatures and the camps notice each other
+
+**Gap closed:** gap 12. Since pass 8 the Strider, the Sprinter, the Roller and the Screamer live on the worlds' ground,
+mostly within a shot's hearing of a camp, but the two sides ignored each other: claws passed through soldiers and
+soldiers' bullets through creatures.
+
+**Built** (report `docs/reports/creatures-and-camps.md`):
+
+- The rules (`Creatures/CampFightRules.cs`, plain C#): a creature's strike lands on whoever stands in it, soldiers too,
+  by the same reach and never through a wall, spread over a person's fourteen pieces (`PersonBlows`) and handed to the
+  people's own rules (a claw takes the arm or leg it lands on, a roll both legs, two claws to the chest leave a head, a
+  scream close in bursts one); whom a creature is after (`Quarry`: whoever hurt it last, at most one turn every 4 s,
+  out on a world a soldier clearly nearer than the player, else the player); when a squad turns on a creature and when
+  it answers the player first (`SquadFoes`); when a warning at a soldier becomes one at the player (`WarningAim`); and
+  the solid-ground limit (`InPlay`).
+- The Unity side: `CampFight` and `CampSide`, `MannequinCombat.Beasts`, the four creatures' strikes on soldiers and
+  their warnings, soldiers' bullets stopping at them (`Layers.Creature`, `Ballistics.FireFromEnemy`), assists paid as
+  ASSIST (`TaskDirector`), a camp fight beside the player counting as a fight (`LandCreatures.FightNear`).
+- The playtest log counts the design review's protocol: fights with the camps, changes of whom a creature is after,
+  soldiers who answered the player, stray rounds, assist points against the player's own.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: the last full run 3,303 tests, 3,301 passed, 1 skipped (the cabin bake check), 1
+  failed (a test reading the land spawner's fight stamp, which this pass changed on purpose); corrected and its class
+  re-run; the one test added after it ran with this pass's classes, 98 passed. New: `CampFightRulesTests` (24),
+  `CampFightWiringTests` (6), four in `PlaytestLogTests`, one in `LandRulesTests`.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (on this pass's first build; the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: soldiers' bullets hurt all eight kinds and five took them as the player's, a soldier's hit told a
+  creature where the player was, heavy shots at creatures skipped the aim line, hitboxes a frame old, and small ones:
+  applied. A camp fight stopping while the player is aboard is kept and documented.
+- game-designer: squads busy with a creature never answered the player, strikes at soldiers could hurt the player with
+  no arc, pay from a tower over a fight, assists for a glance, a hold too short to strike in, every claw disarming, a
+  squad too quick to kill, a camp fight beside the player not counting as one, a scream pinning a squad: all applied,
+  with its protocol.
+- deck-performance: garbage per walker hit, fights past the solid ground, a Roller checking a walled soldier every frame,
+  every practice range creature looking on one frame: applied. A blow on three bunched soldiers (guessed 1.5 to 5 ms)
+  has its fix in the budget if it measures over 3 ms.
+
+**Scores after:** see `scorecard.md`, pass 10. All stay: line 4 still has gap 13 to close in the cloud.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: soldiers
+taking cover from a creature, a creature hearing a soldier, the other five creatures fighting soldiers, a squad's
+voices on meeting one. Next pass: gap 13, the cave and burrow creatures on the worlds (line 4).
+

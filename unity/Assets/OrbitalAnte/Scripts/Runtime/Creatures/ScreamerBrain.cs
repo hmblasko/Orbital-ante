@@ -139,7 +139,17 @@ namespace OrbitalAnte.Creatures
         public double Height { get; private set; }
         public bool Alerted => _alert > 0.0;
 
-        public void Alert(double seconds = 10.0) => _alert = Math.Max(_alert, seconds);
+        /// <summary>How long a hit keeps it knowing where whoever hurt it is.</summary>
+        public const double AlertSeconds = 10.0;
+
+        public void Alert(double seconds = AlertSeconds) => _alert = Math.Max(_alert, seconds);
+
+        /// <summary>
+        /// Keeps only the alert the player's own hit gave it, <paramref name="sincePlayersHurt"/> seconds ago (Ralph loop
+        /// pass 10): when it leaves a fight with the soldiers, what their bullets told it is where they were, never where
+        /// the player is. Never raises the alert.
+        /// </summary>
+        public void Calm(double sincePlayersHurt) => _alert = Math.Min(_alert, Math.Max(0.0, AlertSeconds - sincePlayersHurt));
 
         /// <summary>How far its scream hurts: all of its range with both drums, about four fifths with one.</summary>
         public static double Range(ScreamerRules rules, ScreamerBody body) => rules.screamRange * (0.55 + 0.45 * body.Voice);

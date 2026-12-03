@@ -680,3 +680,22 @@ To read off in Unity (a development build, the Profiler's CPU Usage): (1) fire f
 on hit frames under 1 KB a hit (only the first hit makes a line); (2) after a long run, pause: that frame's time in
 `OA.Playtest.Write`; (3) with two land creatures awake, `PlaytestRecorder.Update` under 0.1 ms with 0 B; (4) a wake's
 three frame times in the file against the Profiler's frames at that wake.
+
+## Creatures and camps (Ralph loop pass 10, 3 Dec 2026): estimates from reading the code, not measured in Unity
+
+The Deck cost review's numbers, worked out from the code with its findings applied; every time is a guess. Out on a
+world nothing of it runs past the solid ground round the player (80 m), and none of it while the player is aboard.
+
+| | Cost | Cap |
+|---|---|---|
+| Whom a creature is after (`CampSide`, `Quarry`) | Every frame per awake land creature: liveness checks and `Quarry.Step`, 0 B. Four looks a second, staggered between creatures: a bounds read per soldier and at most 4 line checks | 2 land creatures a world (about 9 in the practice range) |
+| Soldiers fighting a creature (`MannequinCombat.Beasts`) | Per soldier think (0.12 to 0.22 s): one sight line per creature after its squad within range, in place of its ray to the player once it fights one; typically 0 to 2 extra line checks a frame | 12 soldiers including the fallen |
+| A soldier's shot at a creature | All fire, with no squad turns: up to 12 shooters, guessed 30 to 60 shots a second, each a 250 m ray, a tracer and a sound (tracer and flash rings recycle early), guessed 0.03 to 0.08 ms a frame. A hit on a walker reuses one `WalkerHit` and builds no label: 0 B (it was about 125 B) | 16 tracers, 6 flashes |
+| A blow landing on soldiers (`CampFight.StrikeAt`, `RollOver`, `StrikePerson`, `ScreamBeat`) | One `Physics.SyncTransforms`, then 14 closest-point checks and a line check per soldier within reach and 1.3 m, then the people's own hits (detachments, gibs, a dropped gun, blood). Three bunched soldiers: guessed 1.5 to 5 ms and 2 to 4 KB that frame. A scream beat (0.2 s): a line check and a head hit per soldier in its cone. A rolling Roller: about 5 engine calls per soldier a frame, each soldier struck once a roll | Soldiers per blow are limited only by the strike's reach |
+| The fight counting as a fight (`LandCreatures.FightNear`) | A distance per awake creature after a soldier, every frame | 2 creatures |
+
+If a blow measures over 3 ms on the Deck: judge it as now and deliver one soldier a frame from a small queue.
+
+To read off in Unity (a development build, the Profiler's CPU Usage): (1) in the practice range, lure a Strider into
+three mannequins: that frame's time and GC Alloc; (2) a squad shooting a Strider: `MannequinCombat.Update` GC Alloc
+(should be 0 B) and the rays a frame; (3) a Roller rolling through a squad: `Roller.Update` time.

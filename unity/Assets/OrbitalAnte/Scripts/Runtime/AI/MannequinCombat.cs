@@ -126,9 +126,10 @@ namespace OrbitalAnte.AI
         /// <summary>
         /// Knocked off its feet by a melee hit: it slides along the ground at <paramref name="shove"/> (m/s),
         /// cannot shoot for <paramref name="seconds"/>, then gets up and carries on. Keeps its gun if it still has
-        /// a hand for it (a launched enemy that keeps its gun gets up and shoots: the bat's weakness).
+        /// a hand for it (a launched enemy that keeps its gun gets up and shoots: the bat's weakness). A knock by the
+        /// player tells it where they are; a creature's (<see cref="KnockedByCreature"/>) does not.
         /// </summary>
-        public void KnockDown(Vector3 shove, float seconds, float friction)
+        public void KnockDown(Vector3 shove, float seconds, float friction, bool byPlayer = true)
         {
             if (_owner == null || !_owner.Alive) return;
             DropCover();
@@ -141,7 +142,7 @@ namespace OrbitalAnte.AI
             _triggerHeld = false;
             _telling = false;
             ShowTell(false);
-            Noticed();
+            if (byPlayer) Noticed();
             if (_loco != null)
             {
                 _loco.Shove(shove, friction);
@@ -164,6 +165,7 @@ namespace OrbitalAnte.AI
             _aimDirection = transform.forward;
             _owner.PartDetached += OnPartDetached;
             _owner.Died += OnDied;
+            _owner.Struck += OnStruck;
             SubscribeFaction();
         }
 
@@ -180,6 +182,7 @@ namespace OrbitalAnte.AI
             {
                 _owner.PartDetached -= OnPartDetached;
                 _owner.Died -= OnDied;
+                _owner.Struck -= OnStruck;
             }
         }
 
@@ -300,6 +303,7 @@ namespace OrbitalAnte.AI
 
         void OnDied(Mannequin mannequin)
         {
+            _beast = null;
             EndAbilities();
             DropCover();
             LeaveSquad();
@@ -408,6 +412,8 @@ namespace OrbitalAnte.AI
             _loco.Hold = false;
             _grabbing = null;
             _seesPlayer = false;
+            _beast = null;
+            _seesBeast = false;
             _heardAt = null; _sentUntil = -1000f;
             _heardHolding = false;
         }
@@ -438,10 +444,13 @@ namespace OrbitalAnte.AI
                 return;
             }
 
+            float now = Time.time;
+            // A creature after this squad comes first (MannequinCombat.Beasts.cs); a Scout's flare already going up is let finish.
+            if (!_flare.Raising && ThinkBeast(state, now)) return;
+
             Vector3 target = PlayerAimPoint;
             Vector3 head = HeadPosition;
             float distance = Vector3.Distance(head, target);
-            float now = Time.time;
             bool sees = distance <= SightRange(now) && ClearSight(head, target);
             if (sees)
             {
@@ -815,14 +824,20 @@ namespace OrbitalAnte.AI
         void UpdateShooting()
         {
             int hands = Hands;
-            bool wantsToShoot = hands > 0 && !KnockedDown && _seesPlayer && _aimedAtTarget && _loco.FacePoint.HasValue
+            // At a creature (MannequinCombat.Beasts.cs) or at the player. One killed or put away since the last think is let
+            // go now, not at the next think: no shot goes after a creature that is gone.
+            if (_beast != null && !BeastThere) LetBeastGo();
+            bool beast = _beast != null;
+            bool wantsToShoot = hands > 0 && !KnockedDown && (beast ? _seesBeast : _seesPlayer) && _aimedAtTarget && _loco.FacePoint.HasValue
                                 && Time.time >= _reactAt && CombatWorld.PlayerPresent && !CombatWorld.EnemiesHoldFire;
 
             float now = Time.time;
             if (_flare.Raising) wantsToShoot = false;
             _triggerPressed = false;
             bool spinReady = SpinGate(wantsToShoot, now);
-            bool covering = wantsToShoot && Covering(now);
+            // The squad's turns and covering fire are for the fight with the player, never at a creature. A heavy single
+            // shot is announced whatever it is aimed at: its round stops at whatever it meets first, the player too.
+            bool covering = wantsToShoot && !beast && Covering(now);
             if (Ability == OrbitalAnte.Enemies.FactionAbility.SpinUp && wantsToShoot)
             {
                 // The Heavy: nothing while it spins up, then the trigger held down through the whole burst.
@@ -843,7 +858,7 @@ namespace OrbitalAnte.AI
                     _nextTriggerAt = now + (covering ? Dials.suppress.pauseSeconds : Rand(_cfg.burstPause));
                 }
             }
-            else if (now >= _nextTriggerAt && !_telling && Squad != null
+            else if (now >= _nextTriggerAt && !_telling && Squad != null && !beast
                      && !TakeSquadTurn(now, covering ? Dials.suppress.burstSeconds + 0.2f : _cfg.aimTell > 0f ? _cfg.aimTell + 0.4f : (Weapon.Data.automatic ? _cfg.burstSeconds.y : 0.5f)))
             {
                 // Somebody else's turn to shoot: ask again in a moment.
@@ -869,11 +884,13 @@ namespace OrbitalAnte.AI
             if (!shot.Fired) return;
 
             Vector3 muzzle = Weapon.Muzzle.position;
-            Vector3 toTarget = PlayerAimPoint - muzzle;
+            Vector3 toTarget = AimPoint - muzzle;
             if (toTarget.sqrMagnitude < 0.01f) toTarget = Weapon.Muzzle.forward;
             Vector3 direction = Ballistics.SpreadDirection(toTarget, (shot.SpreadDegrees + AimError) * (covering ? Dials.suppress.spreadScale : 1f), _rng);
 
-            ShotResult result = Ballistics.FireFromEnemy(Weapon.Data, muzzle, direction);
+            ShotResult result = Ballistics.FireFromEnemy(Weapon.Data, muzzle, direction, this);
+            // A round meant for a creature that the player stood in the way of (the playtest log: development builds only).
+            if (beast && result.HitPlayer && Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.PlayerHitByShotAtCreature(this, _cfg.aimTell > 0f);
             WeaponFx.GetOrCreate().Shot(Weapon.Data, muzzle, result.End);
             _kick = Mathf.Min(2.5f, shot.RecoilScale);
             if (_loco != null) _loco.Kick(_kick, _gunSide);
@@ -904,7 +921,8 @@ namespace OrbitalAnte.AI
             }
             _tellLine.enabled = true;
             _tellLine.SetPosition(0, Weapon.Muzzle.position);
-            _tellLine.SetPosition(1, PlayerAimPoint);
+            // To where the shot will go: the player, or a creature it fights (MannequinCombat.Beasts.cs).
+            _tellLine.SetPosition(1, AimPoint);
         }
 
         Weapon _lensOf;
@@ -957,12 +975,12 @@ namespace OrbitalAnte.AI
             int hands = Hands;
             Vector3 shoulder = _rig.UpperArm[side].position;
 
-            // Aim at the player only when asked to face them and they are roughly in front.
+            // Aim at the player (or the creature it fights) only when asked to face them and they are roughly in front.
             Vector3 want = LowReadyDirection();
             bool aiming = false;
             if (_loco != null && _loco.FacePoint.HasValue && CombatWorld.PlayerEye != null)
             {
-                Vector3 toTarget = PlayerAimPoint - shoulder;
+                Vector3 toTarget = AimPoint - shoulder;
                 Vector3 flat = Vector3.ProjectOnPlane(toTarget, transform.up);
                 if (flat.sqrMagnitude > 0.01f && Vector3.Angle(flat, transform.forward) <= AimConeDegrees)
                 {

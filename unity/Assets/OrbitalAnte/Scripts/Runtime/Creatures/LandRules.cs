@@ -314,7 +314,10 @@ namespace OrbitalAnte.Creatures
     /// swimmer killed from the shore, and the note says why. Kiting is answering: a creature that follows the player
     /// gains ground on them however fast they back away. A second in which no step was refused and no ground gained
     /// (on its back, out of breath, warning, dragging itself without legs) neither counts nor clears, so a creature's
-    /// own opening never takes its pay away. Plain C#.
+    /// own opening never takes its pay away. While it is after one of the camps' soldiers (Ralph loop pass 10) its steps
+    /// say nothing about the player, so its judgement is kept as it was (<see cref="Busy"/>), and the straight line to the
+    /// player decides as well: a player standing higher above it than that line could be walked, beyond what its strike
+    /// reaches up, is out of its reach (a tower over a fight below never pays; pass 10's design review). Plain C#.
     /// </summary>
     public sealed class LandReach
     {
@@ -326,9 +329,9 @@ namespace OrbitalAnte.Creatures
         public const double Margin = 3.0;
 
         double _kept, _window, _gained;
-        bool _refused;
+        bool _refused, _busy, _lineOut;
 
-        public bool InReach => _kept < KeptSeconds;
+        public bool InReach => _kept < KeptSeconds && !(_busy && _lineOut);
 
         /// <summary>Seconds it has been kept from the player so far.</summary>
         public double KeptFor => _kept;
@@ -342,6 +345,7 @@ namespace OrbitalAnte.Creatures
         /// <param name="climb">How far above or below it its strike reaches (metres).</param>
         public void Step(bool after, bool refused, double across, double rise, double gained, double reach, double climb, double dt)
         {
+            _busy = false;
             if (!after || (across <= reach + Margin && Math.Abs(rise) <= climb))
             {
                 Reset();
@@ -358,12 +362,26 @@ namespace OrbitalAnte.Creatures
             _refused = false;
         }
 
+        /// <summary>
+        /// A frame in which it is after someone else (one of the camps' soldiers): what it was judged before is kept, and
+        /// the player is out of its reach while they stand higher above it than <paramref name="steepest"/> (rise over run,
+        /// the steepest ground it walks; infinity for one that flies) could climb along the ground between them, plus
+        /// <paramref name="climb"/>, how far up its strike reaches.
+        /// </summary>
+        public void Busy(double across, double rise, double climb, double steepest)
+        {
+            _busy = true;
+            _lineOut = !double.IsInfinity(steepest) && rise - Math.Max(0.0, climb) > Math.Max(0.0, steepest) * Math.Max(0.0, across);
+        }
+
         public void Reset()
         {
             _kept = 0;
             _window = 0;
             _gained = 0;
             _refused = false;
+            _busy = false;
+            _lineOut = false;
         }
     }
 }

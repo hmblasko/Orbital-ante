@@ -126,7 +126,17 @@ namespace OrbitalAnte.Creatures
         /// <summary>It has been hurt: for a while it knows where the player is whatever it can see.</summary>
         public bool Alerted => _alert > 0.0;
 
-        public void Alert(double seconds = 8.0) => _alert = Math.Max(_alert, seconds);
+        /// <summary>How long a hit keeps it knowing where whoever hurt it is.</summary>
+        public const double AlertSeconds = 8.0;
+
+        public void Alert(double seconds = AlertSeconds) => _alert = Math.Max(_alert, seconds);
+
+        /// <summary>
+        /// Keeps only the alert the player's own hit gave it, <paramref name="sincePlayersHurt"/> seconds ago (Ralph loop
+        /// pass 10): when it leaves a fight with the soldiers, what their bullets told it is where they were, never where
+        /// the player is. Never raises the alert.
+        /// </summary>
+        public void Calm(double sincePlayersHurt) => _alert = Math.Min(_alert, Math.Max(0.0, AlertSeconds - sincePlayersHurt));
 
         /// <summary>
         /// The strike is thrown in walker space, so a turn of the body would carry it; the body stands still while a

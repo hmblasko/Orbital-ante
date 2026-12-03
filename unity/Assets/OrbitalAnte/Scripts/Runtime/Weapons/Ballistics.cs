@@ -101,8 +101,16 @@ namespace OrbitalAnte.Weapons
             return result;
         }
 
-        /// <summary>A shot fired by an enemy. It can hit the world or the player.</summary>
-        public static ShotResult FireFromEnemy(WeaponData data, Vector3 origin, Vector3 direction)
+        /// <summary>
+        /// A shot fired by an enemy. It can hit the world, the player, or a creature of the land in its way (Ralph loop
+        /// pass 10): the four that fight the camps (<see cref="Creatures.ICampFoe"/>) have their hitboxes on
+        /// <see cref="Layers.Creature"/>, which enemy fire sees, and such a creature takes
+        /// <c>CampFightRules.soldierShotShare</c> of the gun's torso damage and learns who fired
+        /// (<see cref="HitInfo.By"/> = <paramref name="shooter"/>, never null, so it is never taken for the player's shot).
+        /// Nothing of a creature's hit is the player's: no marker, no ding, no pay. Anything else on that layer that is not
+        /// one of the four (none today) is a plain impact: the other creatures read every hit as the player's.
+        /// </summary>
+        public static ShotResult FireFromEnemy(WeaponData data, Vector3 origin, Vector3 direction, Component shooter)
         {
             var result = new ShotResult { End = origin + direction * data.range };
             if (!Physics.Raycast(origin, direction, out RaycastHit hit, data.range, Layers.EnemyShootMask, QueryTriggerInteraction.Ignore))
@@ -125,6 +133,22 @@ namespace OrbitalAnte.Weapons
             {
                 result.HitPlayer = true;
                 health.TakeDamage(Combat.RunEffects.Taken(health, data.playerDamage, hit.distance), direction);
+            }
+            else if (shooter != null && hit.collider.gameObject.layer == Layers.Creature
+                && hit.collider.GetComponentInParent<Creatures.ICampFoe>() != null
+                && hit.collider.GetComponentInParent<IHittable>() is IHittable creature)
+            {
+                // A creature in the line of fire takes the bullet; its own hit shows it (blood, or a knock on armour).
+                HitOutcome outcome = creature.Hit(new HitInfo
+                {
+                    Damage = data.torsoDamage * Creatures.CampFight.Rules.soldierShotShare,
+                    Point = hit.point,
+                    Direction = direction,
+                    Normal = hit.normal,
+                    By = shooter,
+                });
+                // The hit names the animal (its piece was hit), as for the player's hits.
+                if (outcome.Target != null && Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.SoldierShotCreature(outcome.Target);
             }
             else
             {
