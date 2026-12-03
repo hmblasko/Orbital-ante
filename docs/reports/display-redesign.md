@@ -50,3 +50,14 @@ Not done:
 
 - The strip has no nested canvas of its own yet. Rolling numbers and flashing lamps still rebuild the FlightHUD canvas while they change. Check `Canvas.BuildBatch` in the Profiler.
 - If `CockpitConfig.placement` is set to the on-screen dash rather than the default OnDesk, that dash covers the strip. With OnDesk, the strip may sit over the 3D desk panel when you glance down. Both need a look in Unity.
+
+## Brought up to date with the playtest branch (3 Dec 2026)
+
+Matthew picked B on 28 Nov 2026. The branch was merged with the playtest branch as it now stands:
+
+- **Ship damage** keeps its dark plate, but it now sits where the playtest branch put the damage list: under the task plate on the top right, a little lower outside the ship, and hidden when you are far from the ship. The ante readout is top left now, so the two no longer meet.
+- **The ship notice** uses the playtest branch's stencil lettering, and stays at -88 under the world's name.
+- **Tips** (`RunGuideFx`) move up above the strip, its lamps and its advice lines while the seat display is showing (`FlightHud.Showing`, `TopOfDisplay`). Before this, a tip such as "lock and fly" would have covered the lamps.
+- **The debug readout** stays as PR 80 left it: hidden, and only openable in the editor and development builds. The arena's key line hides with it again.
+
+Tested: the runtime scripts compile (the only errors are the two known `excludeLayers` ones), and all 3,026 rule tests pass (1 skipped, the baked-light file). Still not run in Unity.

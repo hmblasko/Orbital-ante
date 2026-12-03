@@ -229,8 +229,17 @@ namespace OrbitalAnte.UI
             }
         }
 
+        /// <summary>Whether the seat display is on screen, so other low readouts can keep above it.</summary>
+        public static bool Showing { get; private set; }
+
+        /// <summary>Screen height (in the 800-tall reference) the seat display reaches up to, its target line included.</summary>
+        public const float TopOfDisplay = StripBottom + StripHeight + 104f;
+
+        void OnDestroy() => Showing = false;
+
         public void SetVisible(bool visible)
         {
+            Showing = visible;
             bool was = _canvas != null && _canvas.gameObject.activeSelf;
             if (_canvas != null) _canvas.gameObject.SetActive(visible);
             if (_markerCanvas != null) _markerCanvas.gameObject.SetActive(visible);

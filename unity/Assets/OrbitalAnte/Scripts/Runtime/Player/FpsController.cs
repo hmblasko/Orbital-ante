@@ -26,12 +26,32 @@ namespace OrbitalAnte.Player
         float _recoilReturnYaw;
         float _recoilRecovery = 14f;
 
+        /// <summary>The gun in hand, for controller aim assist (Player/AimAssist). Null means no help.</summary>
+        public PlayerWeapons Guns { get; set; }
+        readonly AimAssist _aimAssist = new AimAssist();
+
         /// <summary>Walking and sprinting speed times this (a heavy melee item); null is 1.</summary>
         public System.Func<float> SpeedScale;
         /// <summary>When true the player cannot move or look (used for the moment after being shot down).</summary>
         public bool Frozen { get; set; }
         /// <summary>Current movement in metres per second. Things the player drops inherit it.</summary>
         public Vector3 Velocity => _horizontalVelocity + Vector3.up * _verticalVelocity;
+
+        Vector3 _carried;
+        bool _held;
+        bool _wasHeld;
+        /// <summary>
+        /// Something has hold of the player and is dragging them this fast (metres a second, level): they can look
+        /// and shoot but not walk or jump. It must be said again every frame; the frame it is not, they are free.
+        /// </summary>
+        public void Carry(Vector3 velocity)
+        {
+            _held = true;
+            _carried = new Vector3(velocity.x, 0f, velocity.z);
+        }
+
+        /// <summary>Something has hold of the player this frame.</summary>
+        public bool Held => _held || _wasHeld;
 
         public void Initialize(PlayerConfig config, Camera eye)
         {
@@ -50,6 +70,8 @@ namespace OrbitalAnte.Player
             if (Frozen)
             {
                 _horizontalVelocity = Vector3.zero;
+                _held = _wasHeld = false;
+                _carried = Vector3.zero;
                 return;
             }
 
@@ -104,6 +126,8 @@ namespace OrbitalAnte.Player
             _controller.enabled = false;
             transform.position = position;
             _controller.enabled = true;
+            _held = _wasHeld = false;
+            _carried = Vector3.zero;
             _yaw = yawDegrees;
             _pitch = 0f;
             _recoilReturnPitch = 0f;
@@ -116,7 +140,8 @@ namespace OrbitalAnte.Player
         void Look(float dt)
         {
             Vector2 look = GameInput.Look.ReadValue<Vector2>();
-            if (look.sqrMagnitude <= 0f) return;
+            // A stick let go starts its next push with no slowdown left over.
+            if (look.sqrMagnitude <= 0f) { _aimAssist.Clear(); return; }
 
             InputControl control = GameInput.Look.activeControl;
             bool fromPointer = control != null && control.device is Pointer;
@@ -133,8 +158,13 @@ namespace OrbitalAnte.Player
                 Vector2 shaped = magnitude > 0.0001f ? look / magnitude * curved : Vector2.zero;
                 // Your own head does not slow when the world does (hitstop, Deep Breath).
                 float own = TimeFlow.PlayerDelta(dt);
-                _yaw += shaped.x * Config.stickYawSpeed * own;
-                _pitch -= shaped.y * Config.stickPitchSpeed * own;
+                // Over an enemy the sticks turn a little slower, so a thumb can stop on it (never a pull).
+                AimAssistRules rules = Config.aimAssist.Safe();
+                bool on = rules.enabled && FeelSettings.AimAssist && Guns != null && Guns.enabled && Guns.Current != null;
+                float closeness = on ? AimAssistProbe.BestCloseness(Eye.transform, Guns.Current.Data.range, rules) : 0f;
+                float assist = _aimAssist.Step(own, closeness, rules);
+                _yaw += shaped.x * Config.stickYawSpeed * own * assist;
+                _pitch -= shaped.y * Config.stickPitchSpeed * own * assist;
             }
 
             _pitch = Mathf.Clamp(_pitch, -88f, 88f);
@@ -151,6 +181,13 @@ namespace OrbitalAnte.Player
         void Move(float dt)
         {
             Vector2 input = Vector2.ClampMagnitude(GameInput.Move.ReadValue<Vector2>(), 1f);
+            // Held by something: their own legs do nothing, and they go where they are dragged.
+            bool held = _held;
+            _wasHeld = held;
+            Vector3 carried = _carried;
+            _held = false;
+            _carried = Vector3.zero;
+            if (held) input = Vector2.zero;
             bool grounded = _controller.isGrounded;
             if (grounded) _lastGroundedTime = Time.time;
 
@@ -164,7 +201,7 @@ namespace OrbitalAnte.Player
             if (grounded && _verticalVelocity < 0f) _verticalVelocity = -2f;
 
             bool canJump = Time.time - _lastGroundedTime <= Config.coyoteTime;
-            if (canJump && GameInput.Jump.WasPressedThisFrame())
+            if (canJump && !held && GameInput.Jump.WasPressedThisFrame())
             {
                 _verticalVelocity = Mathf.Sqrt(2f * Config.gravity * Config.jumpHeight);
                 _lastGroundedTime = -10f;
@@ -172,6 +209,7 @@ namespace OrbitalAnte.Player
 
             _verticalVelocity -= Config.gravity * dt;
 
+            if (held) _horizontalVelocity = carried;
             Vector3 velocity = _horizontalVelocity + Vector3.up * _verticalVelocity;
             CollisionFlags flags = _controller.Move(velocity * dt);
             if ((flags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f;

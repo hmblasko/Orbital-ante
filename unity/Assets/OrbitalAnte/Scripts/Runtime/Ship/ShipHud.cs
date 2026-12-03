@@ -32,6 +32,15 @@ namespace OrbitalAnte.Ship
         int _shipNoticeRank;
         float _nextList;
         bool _flightShown = true;
+        bool _listOutside, _listShown = true;
+
+        /// <summary>
+        /// Out on foot or driving, the ante readout and its "+points" lines fill the top right corner down to about
+        /// -226 (since 25 Nov 2026 the bonus mission line pushes them to about -260), so the ship's list of hurt parts moves under them (24 Nov 2026 playtest pass: the two overlapped).
+        /// </summary>
+        const float ListTopAboard = -110f, ListTopOutside = -134f;
+        /// <summary>Away from the ship the list is only clutter over a fight; it comes back within this many metres.</summary>
+        const float ListNearShip = 45f;
         readonly StringBuilder _text = new StringBuilder(256);
 
         public void Build(Ship ship, Astronaut astronaut, FlightHud flightHud, SystemMap map)
@@ -44,10 +53,12 @@ namespace OrbitalAnte.Ship
             _canvas.GetComponent<GraphicRaycaster>().enabled = false;
 
             _dot = UiKit.NewRect("AimDot", _canvas.transform);
-            UiKit.Pin(_dot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
-            UiKit.AddImage(_dot, new Color(0.96f, 0.91f, 0.80f, 0.75f), UiKit.Circle);
+            // The aiming mark: corner brackets round a small orange square (the "Hull stencil" screen, 26 Nov 2026).
+            UiKit.Pin(_dot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48f, 48f));
+            UiKit.AddImage(_dot, new Color(1f, 1f, 1f, 0.9f), HullKit.Reticle);
 
-            _prompt = Shadowed(UiKit.Label(_canvas.transform, string.Empty, 26, UiKit.Cream));
+            _prompt = HullKit.AsMono(UiKit.Label(_canvas.transform, string.Empty, 22, HullKit.Paint));
+            UiKit.Halo(_prompt, true);
             UiKit.Pin((RectTransform)_prompt.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -96f), new Vector2(1000f, 34f));
 
             _barBack = UiKit.NewRect("MendBar", _canvas.transform);
@@ -62,13 +73,14 @@ namespace OrbitalAnte.Ship
             UiKit.AddImage(_barFill, UiKit.PanelEdge);
 
             // Under the world's name and height (FlightHud's top middle), so the two never sit on each other.
-            _notice = Shadowed(UiKit.Label(_canvas.transform, string.Empty, 28, UiKit.PanelEdge));
+            _notice = Shadowed(HullKit.AsStencil(UiKit.Label(_canvas.transform, string.Empty, 26, UiKit.PanelEdge)));
             UiKit.Pin((RectTransform)_notice.transform, new Vector2(0.5f, 1f), new Vector2(0f, -88f), new Vector2(1000f, 36f));
 
             // Hurt parts, top right, on a dark plate in the seat display's lettering: one line each, the colour says
             // how bad (Matthew, 20 Nov 2026 display redesign). Every hurt part is still listed.
             _damagePlate = UiKit.NewRect("DamagePlate", _canvas.transform);
-            UiKit.Pin(_damagePlate, new Vector2(1f, 1f), new Vector2(-18f, -18f), new Vector2(PlateWidth, 40f));
+            // It starts under the ante readout (top right), where PlaceList keeps it.
+            UiKit.Pin(_damagePlate, new Vector2(1f, 1f), new Vector2(-18f, ListTopAboard), new Vector2(PlateWidth, 40f));
             UiKit.AddImage(_damagePlate, UiKit.DashPlate);
             _damagePlate.gameObject.SetActive(false);
             Text title = UiKit.DashLabel(_damagePlate, "SHIP", 12, UiKit.DashDim, UiKit.LabelFont, TextAnchor.UpperLeft);
@@ -80,6 +92,21 @@ namespace OrbitalAnte.Ship
 
             ship.PartDamaged += OnPartDamaged;
             ship.PartRepaired += OnPartRepaired;
+        }
+
+        /// <summary>Where the list of hurt parts goes, and whether it shows, for where the player is.</summary>
+        void PlaceList()
+        {
+            AstronautMode mode = _astronaut.Mode;
+            bool outside = mode == AstronautMode.Outside || mode == AstronautMode.Driving;
+            if (outside != _listOutside)
+            {
+                _listOutside = outside;
+                _damagePlate.anchoredPosition = new Vector2(-18f, outside ? ListTopOutside : ListTopAboard);
+            }
+            bool shown = !outside || _astronaut.Eye == null
+                         || (_astronaut.Eye.transform.position - _ship.transform.position).sqrMagnitude <= ListNearShip * ListNearShip;
+            _listShown = shown;
         }
 
         static Text Shadowed(Text text)
@@ -173,6 +200,7 @@ namespace OrbitalAnte.Ship
 
             if (now < _nextList) return;
             _nextList = now + ListInterval;
+            PlaceList();
             _text.Length = 0;
             ShipModel model = _ship.Model;
             int lines = 0;
@@ -198,7 +226,7 @@ namespace OrbitalAnte.Ship
             }
             string list = _text.ToString();
             if (_damage.text != list) _damage.text = list;
-            bool plate = lines > 0;
+            bool plate = lines > 0 && _listShown;
             if (_damagePlate.gameObject.activeSelf != plate) _damagePlate.gameObject.SetActive(plate);
             if (plate) _damagePlate.sizeDelta = new Vector2(PlateWidth, 40f + _damage.preferredHeight);
         }

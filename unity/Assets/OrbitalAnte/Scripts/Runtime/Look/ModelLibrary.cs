@@ -80,6 +80,8 @@ namespace OrbitalAnte.Look
                 go.AddComponent<MeshFilter>().sharedMesh = entry.Meshes[i];
                 var renderer = go.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = ModelFile.Shines(entry.File.Parts[i].Name) ? Shining() : material;
+                // A piece that shines by itself never casts a shadow.
+                if (ModelFile.Shines(entry.File.Parts[i].Name)) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                 renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
                 if (pieces != null) pieces[entry.File.Parts[i].Name] = go;
@@ -104,6 +106,12 @@ namespace OrbitalAnte.Look
         /// its own colours, brighter than white so it blooms. Shared: never change or destroy it.
         /// </summary>
         static Material Shining() => PlanetMaterials.VertexColour(Color.white, 0f, 2f, false);
+
+        /// <summary>
+        /// The material for one piece taken by <see cref="PartMesh"/> and drawn by hand: the shining one for a piece
+        /// whose name ends in Glow, the model's own otherwise. Shared: never change or destroy it.
+        /// </summary>
+        public static Material PieceMaterial(string id, string part) => ModelFile.Shines(part) ? Shining() : MaterialFor(id);
 
         static Material Outdoor() => PlanetMaterials.Model(1f, 0f, PropPaintScale);
 
