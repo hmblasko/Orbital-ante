@@ -566,6 +566,8 @@ namespace OrbitalAnte.Tasks
         public static string Creature(string body, int haunt, int place) => "creature:" + body + ".h" + haunt + ".p" + place;
         /// <summary>A creature of the land (<see cref="Creatures.LandCreatures"/>): its world and its haunt there, a claim apart from the seas'.</summary>
         public static string LandCreature(string body, int haunt) => "creature:" + body + ".land" + haunt;
+        /// <summary>A creature of a cave network (<see cref="Creatures.CaveCreatures"/>): its world and its network there, one animal to a network.</summary>
+        public static string CaveCreature(string body, int network) => "creature:" + body + ".cave" + network;
         public static string Mast(string body, int baseIndex) => "mast:" + body + "." + baseIndex;
         public static string Salvage(string body, int n) => "salvage:" + body + "." + n;
         public static string Drop(int ante, int n) => "drop:a" + ante + "." + n;

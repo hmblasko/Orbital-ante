@@ -41,6 +41,8 @@ namespace OrbitalAnte.Creatures
         public LandFieldRules land = new LandFieldRules();
         [Tooltip("When the creatures of the land and the camps meet: how long a creature stays after whoever hurt it, how near a soldier must be for it to go for them, what each strike does to a soldier, and how hard a soldier's bullet hurts a creature.")]
         public CampFightRules camps = new CampFightRules();
+        [Tooltip("The creatures of the cave networks on the worlds (so far the Blind stalker, one to a network in a dark room of its own): how many are lived in at each ante, when one is woken and put away, how many at once, how steep it walks and how loud a soldier is to it. Untick the first box to leave the caves to the camps.")]
+        public CaveFieldRules caves = new CaveFieldRules();
 
         [Tooltip("How many Striders the combat test arena starts with (0 for none).")]
         [Range(0, 3)] public int arenaStriders = 1;

@@ -11,7 +11,8 @@ namespace OrbitalAnte.Creatures
 {
     /// <summary>
     /// A creature the camps' soldiers can fight (Ralph loop pass 10): the Strider, the Sprinter, the Roller and the
-    /// Screamer, the four that live on the worlds' ground beside the camps.
+    /// Screamer, the four that live on the worlds' ground beside the camps, and the Blind stalker of the cave networks
+    /// (pass 11), which never picks a soldier out itself but goes after one that hurts it.
     /// </summary>
     public interface ICampFoe
     {
@@ -301,9 +302,9 @@ namespace OrbitalAnte.Creatures
     }
 
     /// <summary>
-    /// One land creature's side of the camps' fight (Ralph loop pass 10): the Unity side of its <see cref="Quarry"/>. Four
-    /// times a second it looks for the soldiers about it; it remembers who hurt it last and whom its strike last landed
-    /// on, and says whom to go after: a soldier, or (null) the player, as before.
+    /// One creature's side of the camps' fight (Ralph loop pass 10; the cave's Blind stalker since pass 11): the Unity side
+    /// of its <see cref="Quarry"/>. Four times a second it looks for the soldiers about it; it remembers who hurt it last
+    /// and whom its strike last landed on, and says whom to go after: a soldier, or (null) the player, as before.
     /// </summary>
     public sealed class CampSide
     {
@@ -381,11 +382,20 @@ namespace OrbitalAnte.Creatures
         /// <param name="seesPlayer">Its own look at the player, and how far off they are.</param>
         /// <param name="notices">It may go for a soldier nobody set it on: out on a world, never in the practice range.</param>
         public MannequinCombat Think(Component who, Vector3 eye, float sightRange, bool striking, bool seesPlayer, float playerDistance, bool notices, float now)
+            => Think(who, eye, sightRange, striking, seesPlayer, playerDistance, notices, notices, now);
+
+        /// <summary>
+        /// As above, for a creature that is out on a world but never goes for a soldier nobody set it on (Ralph loop pass
+        /// 11: the Blind stalker cannot see, so it only answers whoever hurt it): <paramref name="onWorld"/> keeps the fight
+        /// to the solid ground round the player, <paramref name="notices"/> says whether it may pick a soldier out itself.
+        /// For a creature that cannot see, <paramref name="sightRange"/> is how far it can tell where a soldier is (its hearing).
+        /// </summary>
+        public MannequinCombat Think(Component who, Vector3 eye, float sightRange, bool striking, bool seesPlayer, float playerDistance, bool onWorld, bool notices, float now)
         {
             _eye = eye;
             _sight = sightRange;
-            OnWorld = notices;
-            InPlay = CampFightRules.InPlay(notices, playerDistance, CampFight.SolidRange);
+            OnWorld = onWorld;
+            InPlay = CampFightRules.InPlay(onWorld, playerDistance, CampFight.SolidRange);
             // A soldier who has fallen, or been put away with their camp, is let go at once, not at the next look.
             if (!ReferenceEquals(_person, null) && !CampFight.Fighter(_person))
             {

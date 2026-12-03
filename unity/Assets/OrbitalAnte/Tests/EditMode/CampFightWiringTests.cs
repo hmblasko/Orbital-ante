@@ -6,9 +6,9 @@ using NUnit.Framework;
 namespace OrbitalAnte.Tests.EditMode
 {
     /// <summary>
-    /// The Unity side of the camps' fight with the creatures (Ralph loop pass 10), held by reading the game's code: it
-    /// needs the engine to run, so its promises are checked where they are written. A soldier's bullet stops at one of the
-    /// four land creatures and says who fired it; nothing a soldier or a creature does to the other is the player's hit; a
+    /// The Unity side of the camps' fight with the creatures (Ralph loop pass 10; the Blind stalker of the caves joined it in
+    /// pass 11), held by reading the game's code: it needs the engine to run, so its promises are checked where they are
+    /// written. A soldier's bullet stops at one of the five and says who fired it; nothing a soldier or a creature does to the other is the player's hit; a
     /// warning at a soldier is heard, and put on the visor only once its strike could reach the player; a squad busy with
     /// a creature still answers the player and still announces a heavy shot; a creature a soldier kills is still heard by
     /// whoever pays for it, as an assist.
@@ -18,10 +18,18 @@ namespace OrbitalAnte.Tests.EditMode
         const StringComparison Ordinal = StringComparison.Ordinal;
         /// <summary>Every creature class: the walkers (the Strider and the Sprinter) and the seven others.</summary>
         static readonly string[] CreatureClasses = { "Walker", "Roller", "Screamer", "Hunter", "Stalker", "Ambusher", "Maw", "Biter" };
-        /// <summary>The creatures of the land that fight the camps.</summary>
-        static readonly string[] CampFoes = { "Walker", "Roller", "Screamer" };
+        /// <summary>The creatures that fight the camps: the four of the land, and the Blind stalker of the caves (pass 11).</summary>
+        static readonly string[] CampFoes = { "Walker", "Roller", "Screamer", "Stalker" };
         /// <summary>The rest, which take no part in it: soldiers' bullets pass through them, as before.</summary>
-        static readonly string[] Others = { "Hunter", "Stalker", "Ambusher", "Maw", "Biter" };
+        static readonly string[] Others = { "Hunter", "Ambusher", "Maw", "Biter" };
+
+        /// <summary>
+        /// How each camp foe's brain is told where the player is, and the guard that keeps it to the player's own hit: the
+        /// land's are alerted; the Blind stalker is told where its hurt came from (it cannot see, so it is the place it goes to).
+        /// </summary>
+        static (string call, string guarded) TellsWhereThePlayerIs(string kind) => kind == "Stalker"
+            ? (@"Brain\.Hurt\(", @"if \(byPlayer && hostile\) Brain\.Hurt\(")
+            : (@"Brain\.Alert\(\);", @"if \((hit\.By == null|byPlayer)\) Brain\.Alert\(\);");
 
         [Test]
         public void SoldiersBullets_StopAtTheCreatures_ButNeverAtEachOther()
@@ -96,9 +104,10 @@ namespace OrbitalAnte.Tests.EditMode
                 StringAssert.IsMatch(@"public bool AwareOfPlayer => Alive && _camp\.AfterPlayer", text, kind + ": the music and the fight are for a creature after the player");
                 StringAssert.Contains("_camp.HurtBy(hit.By, Time.time);", text, kind + ": it goes after whoever hurt it");
                 StringAssert.Contains("if (_camp.LeftPeople) Brain.Calm(Time.time - _camp.PlayerHurtAt);", text, kind + ": a soldier's bullet never tells it where the player is");
-                int alerts = Regex.Matches(text, @"Brain\.Alert\(\);").Count;
+                (string call, string guarded) = TellsWhereThePlayerIs(kind);
+                int alerts = Regex.Matches(text, call).Count;
                 Assert.Greater(alerts, 0, kind);
-                Assert.AreEqual(alerts, Regex.Matches(text, @"if \((hit\.By == null|byPlayer)\) Brain\.Alert\(\);").Count, kind + ": only the player's own hit tells it where the player is");
+                Assert.AreEqual(alerts, Regex.Matches(text, guarded).Count, kind + ": only the player's own hit tells it where the player is");
                 StringAssert.Contains("_reach.Busy(", text, kind + ": a fight with a soldier keeps what it was judged, and a tower over it pays nothing");
                 StringAssert.Contains("CampFight.Join(this)", text, kind);
                 StringAssert.Contains("CampFight.Leave(this)", text, kind);

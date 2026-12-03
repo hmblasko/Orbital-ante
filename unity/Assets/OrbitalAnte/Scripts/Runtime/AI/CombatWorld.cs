@@ -79,6 +79,12 @@ namespace OrbitalAnte.AI
         public static float PlayerHeardFrom = 1f;
         /// <summary>How far below the eye enemies aim: less when the player is low, or they would aim into the ground.</summary>
         public static float PlayerAimBelowEye = 0.3f;
+        /// <summary>
+        /// How high the player's eye is over their boots (metres): the suit's stance on foot (1.62 standing, less crouched
+        /// or prone), else the usual 1.6. Where the player's feet are is the eye less this along their up (Ralph loop
+        /// pass 11: the Blind stalker bites a player lying flat where they lie).
+        /// </summary>
+        public static float PlayerEyeHeight = 1.6f;
 
         /// <summary>True when there is a living player for enemies to react to.</summary>
         public static bool PlayerPresent => PlayerEye != null && (Player == null || Player.Alive);
@@ -96,6 +102,7 @@ namespace OrbitalAnte.AI
             PlayerSeenFrom = 1f;
             PlayerHeardFrom = 1f;
             PlayerAimBelowEye = 0.3f;
+            PlayerEyeHeight = 1.6f;
             PlayerLastSeenAt = -1000f;
             CreatureWarnedAt = -1000f;
             CreatureAwareAt = -1000f;

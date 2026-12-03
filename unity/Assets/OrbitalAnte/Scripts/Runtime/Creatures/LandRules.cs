@@ -204,12 +204,18 @@ namespace OrbitalAnte.Creatures
         }
 
         /// <summary>The share of a world's haunts lived in at an ante (0 before the first).</summary>
-        public static double ShareAt(LandFieldRules rules, int ante)
+        public static double ShareAt(LandFieldRules rules, int ante) => rules == null ? 0 : AnteShare(rules.firstAnteShare, rules.allFromAnte, ante);
+
+        /// <summary>
+        /// The share of haunts lived in at an ante, for the land and the caves alike: <paramref name="firstShare"/> at the
+        /// first ante, every one from <paramref name="allFromAnte"/>, in even steps between; 0 before the first.
+        /// </summary>
+        public static double AnteShare(double firstShare, int allFromAnte, int ante)
         {
-            if (rules == null || ante < 1) return 0;
-            int all = Math.Max(1, rules.allFromAnte);
+            if (ante < 1) return 0;
+            int all = Math.Max(1, allFromAnte);
             if (ante >= all) return 1;
-            double first = Math.Max(0, Math.Min(1, rules.firstAnteShare));
+            double first = Math.Max(0, Math.Min(1, firstShare));
             return first + (1 - first) * (ante - 1) / (all - 1);
         }
 
@@ -329,7 +335,7 @@ namespace OrbitalAnte.Creatures
         public const double Margin = 3.0;
 
         double _kept, _window, _gained;
-        bool _refused, _busy, _lineOut;
+        bool _refused, _busy, _lineOut, _couldFollow;
 
         public bool InReach => _kept < KeptSeconds && !(_busy && _lineOut);
 
@@ -343,10 +349,22 @@ namespace OrbitalAnte.Creatures
         /// <param name="gained">How far it went toward the player since the last step (metres; away is negative).</param>
         /// <param name="reach">How far along the ground its strike reaches (metres).</param>
         /// <param name="climb">How far above or below it its strike reaches (metres).</param>
-        public void Step(bool after, bool refused, double across, double rise, double gained, double reach, double climb, double dt)
+        /// <param name="cannotFollow">
+        /// The player is somewhere it cannot go at all, however near (Ralph loop pass 11: out of a cave creature's cave, or
+        /// held up off its floor): such a frame is never in its reach, whatever it is doing, and a window made only of such
+        /// frames counts as kept. The land creatures never say so.
+        /// </param>
+        /// <param name="nearAnswers">
+        /// Whether being near (within its strike's reach and <see cref="Margin"/>, and its climb) counts as answering. A cave
+        /// creature stopped within the last second says no (Ralph loop pass 11: one at a shaft's mouth, five metres from the
+        /// player across the hole, was near by this measure, and every time it turned back to them the count started again).
+        /// The land creatures always say yes.
+        /// </param>
+        public void Step(bool after, bool refused, double across, double rise, double gained, double reach, double climb, double dt,
+                         bool cannotFollow = false, bool nearAnswers = true)
         {
             _busy = false;
-            if (!after || (across <= reach + Margin && Math.Abs(rise) <= climb))
+            if (!cannotFollow && (!after || (nearAnswers && across <= reach + Margin && Math.Abs(rise) <= climb)))
             {
                 Reset();
                 return;
@@ -354,12 +372,15 @@ namespace OrbitalAnte.Creatures
             _window += Math.Max(0.0, dt);
             _gained += gained;
             _refused |= refused;
+            _couldFollow |= !cannotFollow;
             if (_window < Window) return;
-            if (_gained >= GainLeast) _kept = 0;
+            if (!_couldFollow) _kept += _window;
+            else if (_gained >= GainLeast) _kept = 0;
             else if (_refused) _kept += _window;
             _window = 0;
             _gained = 0;
             _refused = false;
+            _couldFollow = false;
         }
 
         /// <summary>
@@ -382,6 +403,7 @@ namespace OrbitalAnte.Creatures
             _refused = false;
             _busy = false;
             _lineOut = false;
+            _couldFollow = false;
         }
     }
 }

@@ -249,6 +249,95 @@ namespace OrbitalAnte.Tests.EditMode
 
 
         [Test]
+        public void EveryWayIn_LeavesItsRoomAtItsFloor_AndClimbsWithNoLedge()
+        {
+            // Ralph loop pass 11: a way in climbed from its room's middle and met the room's wall two or three metres up,
+            // and the foot of every ramp was a ledge besides (a level stretch's round end reached on under the climb).
+            // The floor under a way in's middle line now rises no more than a step over any half metre.
+            int ways = 0;
+            double steepest = 0;
+            string where = "";
+            foreach (int seed in Seeds)
+                foreach (string id in WithNetworks)
+                    foreach (CaveNetwork net in Networks(World(id, seed)))
+                        foreach (CaveTunnel way in net.Tunnels)
+                        {
+                            if (!way.Entrance || way.Shaft || way.From < 0) continue;
+                            ways++;
+                            var floors = new List<(double along, double height)>();
+                            double along = 0;
+                            for (int k = 0; k + 1 < way.Points.Length; k++)
+                            {
+                                Vec3d a = way.Points[k], b = way.Points[k + 1];
+                                double length = Vec3d.Distance(a, b);
+                                int n = System.Math.Max(1, (int)System.Math.Ceiling(length / 0.15));
+                                for (int i = 0; i < n; i++)
+                                    if (net.FeetAt(a + (b - a) * (i / (double)n), out Vec3d floor, 6.0)) floors.Add((along + length * i / n, floor.Magnitude));
+                                along += length;
+                            }
+                            Assert.Greater(floors.Count, 20, id + " seed " + seed + ": no floor along the way in.");
+                            for (int i = 0; i < floors.Count; i++)
+                                for (int j = i + 1; j < floors.Count && floors[j].along - floors[i].along <= 0.5; j++)
+                                {
+                                    double rise = floors[j].height - floors[i].height;
+                                    if (rise > steepest) { steepest = rise; where = id + " seed " + seed + ": " + rise.ToString("0.00") + " m at " + floors[i].along.ToString("0.0") + " m along"; }
+                                }
+                        }
+            TestContext.Out.WriteLine(ways + " ways in; the steepest half metre, " + where);
+            Assert.Greater(ways, 10);
+            Assert.Less(steepest, 0.45, "A way in climbs by a ledge, " + where);
+        }
+
+        [Test]
+        public void EveryWayIn_KeepsOffTheOtherPassages_AsTheyKeepOffEachOther()
+        {
+            // Ralph loop pass 11: the ways in were never held to the passages' rule (never over or under another with less
+            // than 1.5 m of rock), and a fifth of them ran over or under one, opening the two into each other. Away from the
+            // rooms they leave, no point of a way in now comes over or under another passage's with less rock than that.
+            int ways = 0, near = 0;
+            foreach (int seed in new[] { 4242, 7, 1999, 31, 555, 90210, 12, 2026 })
+                foreach (string id in WithNetworks)
+                    foreach (CaveNetwork net in Networks(World(id, seed)))
+                    {
+                        bool UnderRoof(int room, Vec3d x)
+                        {
+                            if (room < 0) return false;
+                            CaveChamber c = net.Chambers[room];
+                            Vec3d rel = x - c.Centre;
+                            double a = Vec3d.Dot(rel, c.Long) / c.LongRadius, b = Vec3d.Dot(rel, c.Short) / c.ShortRadius;
+                            return a * a + b * b < 1.1 * 1.1;
+                        }
+                        foreach (CaveTunnel way in net.Tunnels)
+                        {
+                            if (!way.Entrance || way.Shaft) continue;
+                            ways++;
+                            foreach (CaveTunnel other in net.Tunnels)
+                            {
+                                if (other == way || other.Entrance) continue;
+                                for (int i = 0; i < way.Points.Length; i++)
+                                    for (int k = 0; k < other.Points.Length; k++)
+                                    {
+                                        Vec3d p = way.Points[i], q = other.Points[k];
+                                        if (UnderRoof(way.From, p) || UnderRoof(way.From, q) || UnderRoof(other.From, p) || UnderRoof(other.To, p)) continue;
+                                        double rp = way.Radii[i], rq = other.Radii[k];
+                                        Vec3d up = ((p + q) * 0.5).Normalized, d = q - p;
+                                        double rise = Vec3d.Dot(d, up), across = (d - up * rise).Magnitude;
+                                        if (across - rp - rq >= 1.5) continue;
+                                        near++;
+                                        if (!other.Shaft && System.Math.Abs(rise) < 2.0) continue;
+                                        // Rock from the lower one's roof (0.894 of its radius over its middle) up to the higher one's floor.
+                                        double floorQ = other.FloorCut > 0 ? other.FloorCut * rq : rq, floorP = way.FloorCut * rp;
+                                        double gap = rise >= 0 ? rise - 0.894 * rp - floorQ : -rise - 0.894 * rq - floorP;
+                                        Assert.GreaterOrEqual(gap, 1.5, id + " seed " + seed + ": a way in runs " + (rise >= 0 ? "under" : "over") + " another passage with " + gap.ToString("0.0") + " m of rock between.");
+                                    }
+                            }
+                        }
+                    }
+            TestContext.Out.WriteLine(ways + " ways in, " + near + " points of theirs beside another passage's");
+            Assert.Greater(ways, 30);
+        }
+
+        [Test]
         public void SomeoneFollowingTheNextStep_WalksFromTheWayInToEveryCamp()
         {
             foreach (string id in WithNetworks)
@@ -279,6 +368,159 @@ namespace OrbitalAnte.Tests.EditMode
                         Assert.IsTrue(arrived, id + " seed " + seed + ": following the passages never reached the camp in room " + room + ", stuck " + (at - goal).Magnitude.ToString("0.0") + " m away at waypoint " + net.NearestWaypoint(at) + " (room " + net.WaypointRoom[net.NearestWaypoint(at)] + "), heading for " + net.NextStep(at, goal) + " from " + at + ": " + why);
                     }
                 }
+        }
+
+        [Test]
+        public void TheNextStep_IsTheOneTheOldSearchThroughEveryWaypointChose()
+        {
+            // Ralph loop pass 11's Deck review made the planner cheaper (the start tried shortest walk first, the look ahead
+            // furthest first, nothing made): it must still answer exactly as the old one did, here kept as OldRoute.
+            int plans = 0, nearest = 0;
+            var rng = new SeededRandom(2024);
+            foreach (string id in WithNetworks)
+                foreach (int seed in Seeds)
+                    foreach (CaveNetwork net in Networks(World(id, seed)))
+                    {
+                        var old = new OldRoute(net);
+                        // Places to walk from and to: on the floors of the rooms and along the passages, a little off the
+                        // waypoints, and some in the air or out of the cave.
+                        var places = new List<Vec3d>();
+                        for (int r = 0; r < net.Chambers.Count; r++)
+                            for (int k = 0; k < 3; k++)
+                                if (net.FeetAt(net.RoomFloorPoint(r, rng.NextDouble() * 6.283, rng.NextDouble()), out Vec3d f, 3.0)) places.Add(f);
+                        for (int k = 0; k < 24 && net.Waypoints.Count > 0; k++)
+                        {
+                            Vec3d w = net.Waypoints[rng.Range(0, net.Waypoints.Count)];
+                            Vec3d off = w + new Vec3d(rng.NextDouble() * 4 - 2, rng.NextDouble() * 2 - 1, rng.NextDouble() * 4 - 2);
+                            places.Add(net.FeetAt(off, out Vec3d f, 3.0) ? f : off);
+                        }
+                        foreach (Vec3d p in places)
+                        {
+                            Assert.AreEqual(old.NearestWaypoint(p), net.NearestWaypoint(p), id + ": the nearest waypoint walked to from " + p);
+                            nearest++;
+                        }
+                        for (int k = 0; k < 60; k++)
+                        {
+                            Vec3d from = places[rng.Range(0, places.Count)], to = places[rng.Range(0, places.Count)];
+                            Vec3d a = old.NextStep(from, to), b = net.NextStep(from, to);
+                            Assert.IsTrue(a.X == b.X && a.Y == b.Y && a.Z == b.Z, id + " seed " + seed + ": from " + from + " to " + to + " the old planner said " + a + ", the new " + b);
+                            plans++;
+                        }
+                    }
+            TestContext.Out.WriteLine($"{plans} plans and {nearest} nearest waypoints, all the same");
+            Assert.Greater(plans, 600);
+        }
+
+        /// <summary>
+        /// The network's planner as it was before Ralph loop pass 11 (a list of every waypoint near the destination sorted
+        /// by distance, every start tried in turn, the look ahead nearest first), word for word, to hold the new one to it.
+        /// </summary>
+        sealed class OldRoute
+        {
+            readonly CaveNetwork _net;
+            readonly Dictionary<int, (double[] cost, int[] next)> _fields = new Dictionary<int, (double[], int[])>();
+
+            public OldRoute(CaveNetwork net) => _net = net;
+
+            public int NearestWaypoint(Vec3d p)
+            {
+                const double Reach = 15 * 15;
+                var near = new List<(double d, int i)>();
+                int closest = -1;
+                double closestD = double.MaxValue;
+                for (int i = 0; i < _net.Waypoints.Count; i++)
+                {
+                    double d = (_net.Waypoints[i] - p).SqrMagnitude;
+                    if (d < closestD) { closestD = d; closest = i; }
+                    if (d > Reach || _net.Links[i].Count == 0) continue;
+                    double rise = System.Math.Abs(_net.Waypoints[i].Magnitude - p.Magnitude);
+                    double level = System.Math.Sqrt(System.Math.Max(0, d - rise * rise));
+                    if (rise > 0.8 + 0.7 * level) continue;
+                    near.Add((d, i));
+                }
+                near.Sort((x, y) => x.d.CompareTo(y.d));
+                foreach ((double d, int i) in near)
+                {
+                    if (d <= 4 || _net.ClearBetween(p, _net.Waypoints[i])) return i;
+                }
+                return closest;
+            }
+
+            public Vec3d NextStep(Vec3d from, Vec3d destination)
+            {
+                if (_net.ClearBetween(from, destination)) return destination;
+                int b = NearestWaypoint(destination);
+                if (b < 0) return destination;
+                (double[] cost, int[] next) field = FieldTo(b);
+                int start = -1;
+                double best = double.MaxValue;
+                for (int i = 0; i < _net.Waypoints.Count; i++)
+                {
+                    if (field.cost[i] == double.MaxValue) continue;
+                    double d2 = (_net.Waypoints[i] - from).SqrMagnitude;
+                    if (d2 > 10 * 10) continue;
+                    double d = System.Math.Sqrt(d2);
+                    if (d + field.cost[i] >= best) continue;
+                    if (!Reachable(from, _net.Waypoints[i], d2)) continue;
+                    best = d + field.cost[i];
+                    start = i;
+                }
+                if (start < 0) start = NearestWaypoint(from);
+                if (start < 0 || field.cost[start] == double.MaxValue) return destination;
+                var path = new List<int>();
+                for (int at = start; at >= 0 && path.Count < 64; at = field.next[at]) path.Add(at);
+                int first = 0;
+                while (first < path.Count - 1 && Underfoot(from, _net.Waypoints[path[first]])) first++;
+                int nextAt = first;
+                for (int i = first + 1; i < path.Count && i < first + 4; i++)
+                {
+                    if (_net.ClearBetween(from, _net.Waypoints[path[i]])) nextAt = i;
+                }
+                if (nextAt == path.Count - 1 && Underfoot(from, _net.Waypoints[path[nextAt]])) return destination;
+                return _net.Waypoints[path[nextAt]];
+            }
+
+            static bool Underfoot(Vec3d from, Vec3d waypoint)
+            {
+                Vec3d d = waypoint - from;
+                Vec3d up = from.Normalized;
+                double rise = Vec3d.Dot(d, up);
+                return System.Math.Abs(rise) < 1.6 && (d - up * rise).SqrMagnitude < 1.5 * 1.5;
+            }
+
+            bool Reachable(Vec3d from, Vec3d waypoint, double d2)
+            {
+                double rise = System.Math.Abs(waypoint.Magnitude - from.Magnitude);
+                double level = System.Math.Sqrt(System.Math.Max(0, d2 - rise * rise));
+                if (rise > 0.8 + 0.7 * level) return false;
+                return d2 <= 1 || _net.ClearBetween(from, waypoint);
+            }
+
+            (double[] cost, int[] next) FieldTo(int goal)
+            {
+                if (_fields.TryGetValue(goal, out var known)) return known;
+                int n = _net.Waypoints.Count;
+                var cost = new double[n];
+                var next = new int[n];
+                var done = new bool[n];
+                for (int i = 0; i < n; i++) { cost[i] = double.MaxValue; next[i] = -1; }
+                cost[goal] = 0;
+                for (int round = 0; round < n; round++)
+                {
+                    int u = -1;
+                    double least = double.MaxValue;
+                    for (int i = 0; i < n; i++) if (!done[i] && cost[i] < least) { least = cost[i]; u = i; }
+                    if (u < 0) break;
+                    done[u] = true;
+                    foreach (int v in _net.Links[u])
+                    {
+                        double c = cost[u] + Vec3d.Distance(_net.Waypoints[u], _net.Waypoints[v]);
+                        if (c < cost[v]) { cost[v] = c; next[v] = u; }
+                    }
+                }
+                _fields[goal] = (cost, next);
+                return (cost, next);
+            }
         }
 
         [Test]

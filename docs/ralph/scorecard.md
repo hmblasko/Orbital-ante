@@ -124,6 +124,17 @@ None of them is a playtest result. Bar: 8 on every line.
 | 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
 | 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
 
+## Pass 11 (3 Dec 2026): after the Blind stalker in the cave networks
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The caves add no rule to learn: the stalker warns, takes aim and strikes as it does in the practice range, its tell (a click and a kick of its gills each time it takes a new place) says when it has heard the player, it is never seen appearing, and a kill from somewhere it could never reach (outside a way in, across a shaft's mouth, up on the jets) pays nothing and says so, as on the land | A Deck playtest, counted from the log; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The cave networks have an animal that hunts by ear (`CaveField`, `CaveStep`, `CaveCreatures`, held by `CaveCreatureTests` on the real networks): one to a network, in its deepest dark room, more lived in each ante; it walks the network's own floor anywhere in it, finds its way along the passages and up and down their banks (130 of 130 chases from a lair to the next room bite, 85 of 85 from a lair to every room, and it goes home), bites someone lying flat, never lunges through rock or over a pit, and fights the camps by pass 10's rules; stealth now decides a fight with an animal, not only with soldiers. The tests also fixed the networks themselves: every way in left its room by a ledge of 1 to 3 m and a fifth ran over or under another passage | The Cave hunter (the brief's roof-dropper) and the Ambusher (soft ground) are still only in the practice range (gap 13); the stalker does not hear soldiers who fire (pass 11's design review); nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -143,9 +154,11 @@ None of them is a playtest result. Bar: 8 on every line.
    would make "get in the water with them" a rule you can see, but lets a swimmer dive out of gunfire (pass 3's design
    review). A design question to settle before the seas get more creatures.
 12. ~~**Gameplay: creatures and the camps notice each other.**~~ Done in pass 10 for the four land creatures
-   (`docs/reports/creatures-and-camps.md`). Soldiers taking cover from a creature, a creature hearing a soldier and a
-   squad's voices on meeting one wait for a playtest to ask for them.
-13. **Gameplay: the cave and burrow creatures on the worlds.** The Blind stalker and the Cave hunter fight only in the
-   practice range; the brief's place for them is the cave networks (walking `CaveFooting`'s passages; the Cave hunter
-   dropping from a roof), and the Ambusher's is soft ground. Each needs its haunts, its footing, its waking and its
-   credit (`CreatureCredit`), then pass 10's camp rules.
+   (`docs/reports/creatures-and-camps.md`), and in pass 11 for the Blind stalker. Soldiers taking cover from a creature,
+   a creature hearing a soldier and a squad's voices on meeting one wait for a playtest to ask for them; pass 11's
+   design review asks for the second for the stalker, which hunts by ear, so a player can plan to lure it into a camp.
+13. **Gameplay: the cave and burrow creatures on the worlds.** The Blind stalker is done in pass 11
+   (`docs/reports/cave-creatures.md`): one to a cave network, with `CaveField`, `CaveStep` and `CaveCreatures` ready for
+   another kind (`CaveKind`). Still to do: the Cave hunter in the networks (the brief's place for it, dropping from a
+   roof) and the Ambusher on soft ground. Each needs its haunts, its footing, its waking and its credit
+   (`CreatureCredit`), then pass 10's camp rules.

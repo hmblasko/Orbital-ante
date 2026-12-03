@@ -1031,6 +1031,7 @@ namespace OrbitalAnte.Ship
             CombatWorld.PlayerSeenFrom = OrbitalAnte.Planets.CaveLight.VisibilityAt(transform.position + Rover.transform.up * 1.5f);
             CombatWorld.PlayerHeardFrom = 1.5f;
             CombatWorld.PlayerAimBelowEye = 0.3f;
+            CombatWorld.PlayerEyeHeight = 1.6f;
 
             bool slow = Rover.Speed < Rover.Rules.leaveBelow;
             if (Rover.Overturned) Prompt = Words(24, null, GameInput.Reload, ": put the rover back on its wheels");
@@ -1138,6 +1139,7 @@ namespace OrbitalAnte.Ship
             // The laser sword's hum carries whatever stance you are in: no sneaking with it.
             if (Melee != null && Melee.isActiveAndEnabled) CombatWorld.PlayerHeardFrom = Mathf.Max(CombatWorld.PlayerHeardFrom, Melee.Noise);
             CombatWorld.PlayerAimBelowEye = Mathf.Min(0.3f, Stances.Eye * 0.5f);
+            CombatWorld.PlayerEyeHeight = Stances.Eye > 0f ? Stances.Eye : ShipLayout.EyeHeight;
         }
 
         /// <summary>The suit's collider as tall as the stance, feet where they were.</summary>

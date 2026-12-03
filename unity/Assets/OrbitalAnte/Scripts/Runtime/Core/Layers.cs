@@ -31,7 +31,8 @@ namespace OrbitalAnte.Core
         /// </summary>
         public const int Seat = 14;
         /// <summary>
-        /// The creatures' hitboxes (Ralph loop pass 10). Like <see cref="Hitbox"/>, nothing collides with them and only
+        /// The hitboxes of the creatures that fight the camps (Ralph loop pass 10: the four land creatures; pass 11: the
+        /// cave's Blind stalker). Like <see cref="Hitbox"/>, nothing collides with them and only
         /// bullets see them; unlike people's, enemies' bullets see them too, so a creature in a soldier's line of fire takes
         /// the shot (<c>Weapons.Ballistics.FireFromEnemy</c>). People's hitboxes stay out of it: soldiers never shoot each other.
         /// </summary>

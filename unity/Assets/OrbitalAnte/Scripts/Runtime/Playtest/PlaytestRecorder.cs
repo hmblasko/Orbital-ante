@@ -501,6 +501,7 @@ namespace OrbitalAnte.Playtest
                 case Walker walker: return walker.Footing;
                 case Roller roller: return roller.Footing;
                 case Screamer screamer: return screamer.Footing;
+                case Stalker stalker: return stalker.Footing;
                 default: return null;
             }
         }
@@ -985,10 +986,16 @@ namespace OrbitalAnte.Playtest
             }
         }
 
-        /// <summary>True when a hill or the curve of a world hides a creature on it from the eye (rocks, trees and buildings are not checked).</summary>
+        /// <summary>
+        /// True when a hill or the curve of a world hides a creature on it from the eye (rocks, trees and buildings are not
+        /// checked), or, for one in a cave network, the network's rock (seen from outside the cave, it is hidden).
+        /// </summary>
         bool GroundBetween(Component who, Vector3 eye, Vector3 at)
         {
-            if (!(PlaytestHooks.FootingOf(who) is LandFooting land) || land.World == null) return false;
+            Footing footing = PlaytestHooks.FootingOf(who);
+            if (footing is Enemies.CaveFooting cave)
+                return CaveField.RockBetween(cave.Network, SpaceConvert.ToVec3d(cave.Hold(eye)), SpaceConvert.ToVec3d(cave.Hold(at)));
+            if (!(footing is LandFooting land) || land.World == null) return false;
             Transform body = land.World;
             _ground.Land = land;
             bool clear = SightLine.ClearOfGround(SpaceConvert.ToVec3d(body.InverseTransformPoint(eye)), SpaceConvert.ToVec3d(body.InverseTransformPoint(at)),
@@ -1008,7 +1015,8 @@ namespace OrbitalAnte.Playtest
                 case Maw maw: return maw.AwareOfPlayer;
                 case BiterShoal pack: return pack.AwareOfPlayer;
                 case Ambusher ambusher: return ambusher.Alive && ambusher.Brain != null && AmbusherAfter(ambusher.Brain.Mode);
-                case Stalker stalker: return stalker.Alive && stalker.Brain != null && StalkerAfter(stalker.Brain.Mode);
+                // After the player (not a soldier) and coming: going to a place it heard, rushing, gaping or lunging.
+                case Stalker stalker: return stalker.AwareOfPlayer && StalkerAfter(stalker.Brain.Mode);
                 default: return false;
             }
         }

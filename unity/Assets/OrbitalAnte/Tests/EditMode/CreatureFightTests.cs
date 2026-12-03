@@ -54,7 +54,7 @@ namespace OrbitalAnte.Tests.EditMode
             string world = File.ReadAllText(Path.Combine(runtime, "AI", "CombatWorld.cs"));
             StringAssert.IsMatch(@"CreatureWarnedAt = Time\.time;\s*CreatureWindup\?\.Invoke", world, "a warning is stamped as it is raised");
             // On the land a fight of a creature with the camps near the player is a fight too (pass 10's design review).
-            foreach ((string spawn, string aware) in new[] { ("LandCreatures.cs", "(AnyAware || FightNear)"), ("SeaCreatures.cs", "AnyAware") })
+            foreach ((string spawn, string aware) in new[] { ("LandCreatures.cs", "(AnyAware || FightNear)"), ("CaveCreatures.cs", "(AnyAware || FightNear)"), ("SeaCreatures.cs", "AnyAware") })
             {
                 string text = File.ReadAllText(Path.Combine(runtime, "Creatures", spawn));
                 StringAssert.Contains("if (_live.Count > 0 && " + aware + ") CombatWorld.CreatureAwareAt = Time.time;", text, spawn + " says so every frame one is after the player");

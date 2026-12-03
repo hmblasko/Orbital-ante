@@ -159,17 +159,20 @@ namespace OrbitalAnte.Tests.EditMode
                     Assert.AreEqual(Regex.Matches(text, @"outcome\.Enemy = true;").Count, Regex.Matches(text, @"outcome\.Enemy = true;\s*outcome\.Target = this;").Count,
                         name + ": every hit that counts as an enemy names it as the target");
                     // A swimmer reaches only someone in the water with it; a creature that lives on the worlds' ground
-                    // until it has been kept from the player a while (LandReach); the rest can always come to them.
+                    // until it has been kept from the player a while (LandReach), and the Blind stalker in a cave network
+                    // the same (pass 11); the rest can always come to them.
                     bool swims = name == "Maw" || name == "Biter";
                     bool onLand = name == "Walker" || name == "Roller" || name == "Screamer";
+                    bool inCave = name == "Stalker";
                     if (swims)
                     {
                         StringAssert.Contains("public bool InReach => _inReach;", text, name);
                         StringAssert.Contains("_inReach = Water == null || senses.PlayerInWater;", text, name + ": in reach exactly when it takes notice of the player");
                     }
-                    else if (onLand)
+                    else if (onLand || inCave)
                     {
-                        StringAssert.IsMatch(@"public bool InReach => !\(_?[Ff]ooting is LandFooting\) \|\| _reach\.InReach;", text, name + ": always in the practice range, on a world until kept away");
+                        string footing = inCave ? "CaveFooting" : "LandFooting";
+                        StringAssert.IsMatch(@"public bool InReach => !\(_?[Ff]ooting is " + footing + @"\) \|\| _reach\.InReach;", text, name + ": always in the practice range, on a world until kept away");
                         StringAssert.Contains("_reach.Step(", text, name + ": its reach is watched");
                     }
                     else StringAssert.Contains("public bool InReach => true;", text, name);

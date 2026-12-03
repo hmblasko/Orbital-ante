@@ -315,8 +315,9 @@ namespace OrbitalAnte.Audio
                 else { _aware = 0; _coming = false; }
                 // A creature that has noticed the player (a swimmer in the water with them, or one of the land's that sees
                 // them or is hurt): tension while it comes, and its fight holds between strikes. One fighting the camps near
-                // the player keeps the same tension (Ralph loop pass 10).
-                _creatureAware = world.Seas != null && world.Seas.AnyAware || world.Land != null && (world.Land.AnyAware || world.Land.FightNear);
+                // the player keeps the same tension (Ralph loop pass 10), and so does a cave creature after them (pass 11).
+                _creatureAware = world.Seas != null && world.Seas.AnyAware || world.Land != null && (world.Land.AnyAware || world.Land.FightNear)
+                    || world.Caves != null && (world.Caves.AnyAware || world.Caves.FightNear);
             }
             // Flying hard is its own excitement: thrust lifts the flight music's layers, still under the fight music.
             // A run's later antes are a little fuller (MusicDanger.Calm); danger goes over the top.

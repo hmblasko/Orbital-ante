@@ -65,10 +65,71 @@ namespace OrbitalAnte.Creatures
         readonly bool[] _inAir = new bool[StalkerLayout.Legs];
         double _px, _pz, _heading;
         bool _laid;
+        // Heights (Ralph loop pass 11): out on a world its floor climbs and falls (a cave's ramps). The head's height is
+        // kept along the way it came (metres travelled, height), each length lies at the height its head went over there,
+        // and each foot at the height of the ground it was put down on. On flat ground every height is 0 and the pose is
+        // what it always was.
+        const int Trail = 96;
+        const double TrailStep = 0.1;
+        readonly double[] _trailS = new double[Trail], _trailY = new double[Trail];
+        int _trailCount, _trailLast;
+        double _py, _travelled;
+        readonly double[] _ny = new double[StalkerLayout.Nodes];
+        readonly double[] _fy = new double[StalkerLayout.Legs], _fromY = new double[StalkerLayout.Legs];
         double _phase, _time, _moving, _height = BellyHeight, _gape, _flare, _lookYaw, _thrash, _whip, _lift;
         Vec3d _flinch, _flinchSpeed;
 
         public void Flinch(Vec3d push) => _flinchSpeed += push;
+
+        /// <summary>How high its head has climbed since it was made (metres; down is negative): 0 on flat ground.</summary>
+        public double Climbed => _py;
+
+        /// <summary>The height of the ground its head went over, <paramref name="back"/> metres back along the way it came.</summary>
+        public double HeightBack(double back)
+        {
+            if (back <= 0.0 || _trailCount == 0) return _py;
+            double s = _travelled - back, laterS = _travelled, laterY = _py;
+            for (int k = 0; k < _trailCount; k++)
+            {
+                int i = (_trailLast - k + Trail) % Trail;
+                double si = _trailS[i], yi = _trailY[i];
+                if (si <= s)
+                {
+                    double span = laterS - si;
+                    return span > 1e-9 ? yi + (laterY - yi) * ((s - si) / span) : yi;
+                }
+                laterS = si;
+                laterY = yi;
+            }
+            // Further back than anything kept: as high as the oldest.
+            return laterY;
+        }
+
+        /// <summary>
+        /// How far along the ground the length that starts <paramref name="back"/> metres behind the head (at height
+        /// <paramref name="height"/>) reaches, for it to be <see cref="StalkerLayout.Spacing"/> long over the rise of the way
+        /// it came: Spacing itself on the level.
+        /// </summary>
+        double RunFrom(double back, double height)
+        {
+            double run = StalkerLayout.Spacing;
+            for (int k = 0; k < 3; k++)
+            {
+                double rise = HeightBack(back + run) - height;
+                if (rise == 0.0) break;
+                run = StalkerLayout.Spacing / Math.Sqrt(1.0 + rise * rise / (run * run));
+            }
+            return run;
+        }
+
+        void Remember()
+        {
+            if (_trailCount > 0 && _travelled - _trailS[_trailLast] < TrailStep) return;
+            _trailLast = (_trailLast + 1) % Trail;
+            _trailS[_trailLast] = _travelled;
+            _trailY[_trailLast] = _py;
+            if (_trailCount < Trail) _trailCount++;
+        }
 
         static double Smooth(double x)
         {
@@ -109,7 +170,11 @@ namespace OrbitalAnte.Creatures
                 _gx[i] = _px - Math.Sin(_heading) * i * StalkerLayout.Spacing;
                 _gz[i] = _pz - Math.Cos(_heading) * i * StalkerLayout.Spacing;
             }
-            for (int leg = 0; leg < StalkerLayout.Legs; leg++) FootHome(leg, out _fx[leg], out _fz[leg]);
+            for (int leg = 0; leg < StalkerLayout.Legs; leg++)
+            {
+                FootHome(leg, out _fx[leg], out _fz[leg]);
+                _fy[leg] = _py;
+            }
             _laid = true;
         }
 
@@ -143,18 +208,28 @@ namespace OrbitalAnte.Creatures
             double vx = cos * input.Velocity.X + sin * input.Velocity.Z, vz = -sin * input.Velocity.X + cos * input.Velocity.Z;
             _px += vx * dt;
             _pz += vz * dt;
+            double speed = Math.Sqrt(vx * vx + vz * vz);
+            // How far it has come along the ground, and how high: the heights of the way it came.
+            _travelled += speed * dt;
+            _py += input.Velocity.Y * dt;
+            Remember();
             _gx[0] = _px;
             _gz[0] = _pz;
+            _ny[0] = _py;
+            double behind = 0.0;
             for (int i = 1; i < StalkerLayout.Nodes; i++)
             {
+                // Every length is Spacing long however steep the way it lies on (Ralph loop pass 11: up a bank out of a
+                // room the skin parted at every joint), so on a slope its links are shorter along the ground.
+                double run = RunFrom(behind, _ny[i - 1]);
+                behind += run;
+                _ny[i] = HeightBack(behind);
                 double dx = _gx[i] - _gx[i - 1], dz = _gz[i] - _gz[i - 1];
                 double d = Math.Sqrt(dx * dx + dz * dz);
                 if (d < 1e-9) { dx = -sin; dz = -cos; d = 1.0; }
-                _gx[i] = _gx[i - 1] + dx / d * StalkerLayout.Spacing;
-                _gz[i] = _gz[i - 1] + dz / d * StalkerLayout.Spacing;
+                _gx[i] = _gx[i - 1] + dx / d * run;
+                _gz[i] = _gz[i - 1] + dz / d * run;
             }
-
-            double speed = Math.Sqrt(vx * vx + vz * vz);
             bool walks = body.Walks;
             _moving += (Math.Min(1.0, speed / 1.2) - _moving) * Math.Min(1.0, dt * 8.0);
             _phase += speed * dt / 0.9 * 2.0 * Math.PI;
@@ -186,7 +261,7 @@ namespace OrbitalAnte.Creatures
             for (int i = 0; i < nodes; i++)
             {
                 double dx = _gx[i] - _px, dz = _gz[i] - _pz;
-                var flat = new Vec3d(cos * dx - sin * dz, _height, sin * dx + cos * dz);
+                var flat = new Vec3d(cos * dx - sin * dz, _height + (_ny[i] - _py), sin * dx + cos * dz);
                 int a = Math.Max(0, i - 1), b = Math.Min(nodes - 1, i + 1);
                 double ax = _gx[a] - _gx[b], az = _gz[a] - _gz[b];
                 double al = Math.Sqrt(ax * ax + az * az);
@@ -281,6 +356,8 @@ namespace OrbitalAnte.Creatures
                     double tx = hx + vx * _swingTime[leg] * 0.5, tz = hz + vz * _swingTime[leg] * 0.5;
                     _fx[leg] = _fromX[leg] + (tx - _fromX[leg]) * u;
                     _fz[leg] = _fromZ[leg] + (tz - _fromZ[leg]) * u;
+                    // Down onto the ground beside its hip, whether that is higher or lower than where it left.
+                    _fy[leg] = _fromY[leg] + (_ny[node] - _fromY[leg]) * u;
                     lift = Lift * Math.Sin(Math.PI * Math.Min(1.0, _swing[leg]));
                     if (_swing[leg] >= 1.0) _inAir[leg] = false;
                 }
@@ -296,6 +373,7 @@ namespace OrbitalAnte.Creatures
                         _swing[leg] = 0.0;
                         _fromX[leg] = _fx[leg];
                         _fromZ[leg] = _fz[leg];
+                        _fromY[leg] = _fy[leg];
                         _swingTime[leg] = Math.Max(0.07, Math.Min(0.30, 0.30 / (1.0 + speed * 0.7)));
                     }
                 }
@@ -307,13 +385,14 @@ namespace OrbitalAnte.Creatures
                 if (walks)
                 {
                     double dx = _fx[leg] - _px, dz = _fz[leg] - _pz;
-                    foot = new Vec3d(cos * dx - sin * dz, lift, sin * dx + cos * dz);
+                    foot = new Vec3d(cos * dx - sin * dz, lift + (_fy[leg] - _py), sin * dx + cos * dz);
                 }
                 else
                 {
                     // On its belly a leg trails, paddling a little.
                     foot = hip + frame.Rotate(new Vec3d(s * 0.30, -0.10, -0.50 + 0.10 * Math.Sin(_phase + leg * 1.7) * _moving));
-                    foot = new Vec3d(foot.X, Math.Max(0.02, foot.Y), foot.Z);
+                    foot = new Vec3d(foot.X, Math.Max(0.02 + (_ny[node] - _py), foot.Y), foot.Z);
+                    _fy[leg] = _ny[node];
                 }
                 Bend(hip, foot, frame.Rotate(new Vec3d(s * 0.75, 0.65, 0.0)), leg, pose);
             }

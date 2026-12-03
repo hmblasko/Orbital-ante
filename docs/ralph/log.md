@@ -664,3 +664,59 @@ soldiers' bullets through creatures.
 taking cover from a creature, a creature hearing a soldier, the other five creatures fighting soldiers, a squad's
 voices on meeting one. Next pass: gap 13, the cave and burrow creatures on the worlds (line 4).
 
+
+## Pass 11 (3 Dec 2026): the Blind stalker in the cave networks
+
+**Gap closed:** gap 13 in part. The worlds' cave networks had camps and darkness but no animal; the Blind stalker,
+built from the olm for the caves, fought only in the practice range.
+
+**Built** (report `docs/reports/cave-creatures.md`):
+
+- The rules (`Creatures/CaveRules.cs`, plain C#): where it lives (`CaveField`: the deepest dark room of each network
+  with no camp, no skylight and no way in; one number a network from the world's own stream; half the lairs lived in at
+  ante 1, all from ante 3); a step on the network's own floor (`CaveStep.Try`: no floor, a wall, too steep, a lip too
+  deep); whether someone is in the cave (`InCave`) or somewhere it cannot follow (`OffFloor`); a lunge's straight line
+  by its own room (`LungeClear`); and when a lone walker keeps its step (`KeepsStep`).
+- The Unity side: `CaveCreatures` wakes the nearest lived-in lair within 70 m once its walls are built, never in the
+  player's view, never while they are aboard, one at a time (one lying still gives way to a lair 20 m nearer), puts it
+  away beyond 110 m and gives it its credit (tier 2, `TaskIds.CaveCreature`). The stalker walks the cave with a footing
+  of its own (`CaveFooting.OneWalker`), its whole network its range, hears only someone in the cave's air, bites someone
+  lying flat (`CombatWorld.PlayerEyeHeight`), never lunges at the floor under someone held up, and joins pass 10's camp
+  fight (`Layers.Creature`, `CampSide`, its bite on soldiers). Its kill pays only while it could answer the player
+  (`LandReach`, with `cannotFollow`, `StalkerBrain.GaveUp` and `nearAnswers` for the caves). The music and the fight
+  hold hear it; the playtest log counts it like the land creatures.
+- Found while testing, in the networks themselves (`Planets/CaveNetwork.cs`): every way in left its room by a ledge of 1
+  to 3 m (the climb began in the room's middle, and every stretch's round end kept a level floor under the next one's
+  climb); a fifth of the ways in ran over or under another passage. Both fixed: a way in stays level under its room's
+  dome, a round end's floor follows the passage's planned floor (`PlannedFloor`), and ways in are clash-checked like
+  every other passage. This changes the caves of old seeds (37 of 173 networks on 40 seeds got a different way in, 6
+  moved).
+- The route planner: the same answers with no garbage and fewer sums (the start and the look-ahead tried in order, the
+  first answer taken), fields let go one at a time, and every plan inside `OA.Cave.Plan`.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,331 tests, 3,330 passed, 1 skipped (the cabin bake check). New: `CaveCreatureTests`
+  (24), three in `CaveNetworkTests`, and additions to `CampFightWiringTests`, `CreatureKillTests` and
+  `CreatureFightTests`.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- game-designer: the 28 m leash (the whole network is its range now), the pay just outside a way in, hovering over it,
+  the view check at every distance and giving way to a nearer lair: applied. A stalker hearing soldiers who fire: deferred
+  (pass 10's open item).
+- unity-reviewer: a player lying prone never bitten, the pay's count never finishing at a shaft or a way in, the skin
+  parting on banks, laid off the real floor, no budget line, a stale comment: applied. The second was found to need more
+  once a test walked it to six shafts' mouths.
+- deck-performance: plan spikes, plans for its own moves, garbage on plan frames, waking for a fly-over: applied. Its
+  pictures read at a run's start: kept (no first-wake stall; the practice range already holds them).
+- The networks' fixes and the shaft's mouth came after the reviews and were measured and tested rather than reviewed
+  again.
+
+**Scores after:** see `scorecard.md`, pass 11. All stay: line 4 still has the Cave hunter and the Ambusher to bring to
+the worlds.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: the Cave hunter
+in the networks and the Ambusher on soft ground (gap 13), the stalker hearing soldiers who fire, a stalker in the old
+single caves. Next pass: the Cave hunter in the cave networks, on pass 11's cave rules (line 4).

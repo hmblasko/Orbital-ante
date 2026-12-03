@@ -155,6 +155,8 @@ namespace OrbitalAnte.Planets
             public double RadiusA, RadiusB;
             public Vec3d Up;
             public double FloorCut;        // a stretch: fraction of the radius below the middle where the floor is; 0 none
+            public int K;                  // a stretch: which of its passage's stretches it is
+            public double[] Walk, Floor;   // a stretch: its passage's walked (level) distance and planned floor height at each point
             public Vec3d Min, Max;         // bounds, body space, with room for lumps and blending
         }
 
@@ -270,15 +272,38 @@ namespace OrbitalAnte.Planets
             Vec3d abLevel = ab - s.Up * Vec3d.Dot(ab, s.Up);
             double len2 = abLevel.SqrMagnitude;
             Vec3d ap = p - s.A;
-            // The round end of a stretch reaches a radius past its end. There the floor is the higher of its end's
-            // level and its slope carried on: either one alone sinks a step into the next stretch where the slope
-            // changes (level going on into the climb, or the climb carried back over the level). Where pieces meet,
-            // the lower floor of the two is the one walked on, so taking the higher here never raises a floor.
+            // The round end of a stretch reaches a radius past its end. There the floor is the highest of its end's
+            // level, its slope carried on and the passage's own planned floor that far along: any one alone sinks a
+            // step into the next stretch where the slope changes (level going on under the climb, or the climb carried
+            // back over the level). Without the last, a level stretch's end under a climb was a ledge of up to 1.6 m at
+            // the foot of every ramp (Ralph loop pass 11). Where pieces meet, the lower floor of the two is the one
+            // walked on, so taking the higher here never raises a floor.
             double t = len2 > 1e-9 ? Vec3d.Dot(ap, abLevel) / len2 : 0;
             double tc = Noise3.Clamp01(t);
             double radius = s.RadiusA + (s.RadiusB - s.RadiusA) * tc;
             double held = Vec3d.Dot(p - (s.A + ab * tc), s.Up), carried = Vec3d.Dot(p - (s.A + ab * t), s.Up);
-            return Math.Min(held, carried) + s.FloorCut * radius;
+            double over = Math.Min(held, carried) + s.FloorCut * radius;
+            // Past either end, never under the passage's own planned floor a little further along it: a round end
+            // reaches a radius (and wide passages two or three stretches) past its end.
+            if (t > 1.0 && s.K + 2 < s.Walk.Length)
+                over = Math.Min(over, s.B.Magnitude + held - PlannedFloor(s.Walk, s.Floor, s.K + 1, s.Walk[s.K + 1] + (t - 1.0) * Math.Sqrt(len2)));
+            else if (t < 0.0 && s.K > 0)
+                over = Math.Min(over, s.A.Magnitude + held - PlannedFloor(s.Walk, s.Floor, s.K, s.Walk[s.K] + t * Math.Sqrt(len2)));
+            return over;
+        }
+
+        /// <summary>A passage's planned floor height (from the planet's middle) at a walked distance along it, from near point <paramref name="from"/>; held at its ends.</summary>
+        static double PlannedFloor(double[] walk, double[] floor, int from, double at)
+        {
+            int last = walk.Length - 1;
+            if (at <= walk[0]) return floor[0];
+            if (at >= walk[last]) return floor[last];
+            int j = Math.Max(0, Math.Min(last - 1, from));
+            while (j > 0 && walk[j] > at) j--;
+            while (j < last - 1 && walk[j + 1] < at) j++;
+            double span = walk[j + 1] - walk[j];
+            double f = span > 1e-9 ? (at - walk[j]) / span : 0.0;
+            return floor[j] + (floor[j + 1] - floor[j]) * Math.Max(0.0, Math.Min(1.0, f));
         }
 
         double AboveFloor(ref Piece s, Vec3d p)
@@ -369,27 +394,40 @@ namespace OrbitalAnte.Planets
         {
             // Nearest first, stopping at the first that can be walked to: the line test is the dear part, so it is
             // only run on the few waypoints nearer than the answer. Only those within reach are looked at.
+            // (Taken one at a time in order of distance, then of number, rather than sorted into a list: nothing is
+            // made, so a walker's plan leaves no garbage, and the answer is the same.)
             const double Reach = 15 * 15;
-            var near = new List<(double d, int i)>();
             int closest = -1;
             double closestD = double.MaxValue;
             for (int i = 0; i < Waypoints.Count; i++)
             {
                 double d = (Waypoints[i] - p).SqrMagnitude;
                 if (d < closestD) { closestD = d; closest = i; }
-                if (d > Reach || Links[i].Count == 0) continue;
-                // Not one overhead or underfoot on another level (where passages cross): it cannot be walked to.
-                double rise = Math.Abs(Waypoints[i].Magnitude - p.Magnitude);
-                double level = Math.Sqrt(Math.Max(0, d - rise * rise));
-                if (rise > 0.8 + 0.7 * level) continue;
-                near.Add((d, i));
             }
-            near.Sort((x, y) => x.d.CompareTo(y.d));
-            foreach ((double d, int i) in near)
+            double lastD = double.NegativeInfinity;
+            int lastI = -1;
+            while (true)
             {
-                if (d <= 4 || ClearBetween(p, Waypoints[i])) return i;
+                int pick = -1;
+                double pickD = double.MaxValue;
+                for (int i = 0; i < Waypoints.Count; i++)
+                {
+                    double d = (Waypoints[i] - p).SqrMagnitude;
+                    if (d > Reach || Links[i].Count == 0) continue;
+                    // (Only those after the last one tried.)
+                    if (d < lastD || d == lastD && i <= lastI || d >= pickD) continue;
+                    // Not one overhead or underfoot on another level (where passages cross): it cannot be walked to.
+                    double rise = Math.Abs(Waypoints[i].Magnitude - p.Magnitude);
+                    double level = Math.Sqrt(Math.Max(0, d - rise * rise));
+                    if (rise > 0.8 + 0.7 * level) continue;
+                    pickD = d;
+                    pick = i;
+                }
+                if (pick < 0) return closest;
+                if (pickD <= 4 || ClearBetween(p, Waypoints[pick])) return pick;
+                lastD = pickD;
+                lastI = pick;
             }
-            return closest;
         }
 
         /// <summary>True if the straight line between two points stays in the cave's air, a metre above a floor all the way.</summary>
@@ -460,33 +498,63 @@ namespace OrbitalAnte.Planets
             // Start from whichever waypoint in reach leaves the shortest walk in all (the walk to it plus its walk
             // on), not merely the nearest: two nearly as near can lead opposite ways round a loop, and a walker
             // between them would go back and forth.
+            // (Ralph loop pass 11's Deck review: they are tried shortest walk first, then by number, and the first that
+            // can be reached is taken, which is the one the old search through all of them chose; the line tests, the
+            // dear part, stop there. Nothing is made.)
             int start = -1;
-            double best = double.MaxValue;
-            for (int i = 0; i < Waypoints.Count; i++)
+            double lastTotal = double.NegativeInfinity;
+            int lastI = -1;
+            while (true)
             {
-                if (field.Cost[i] == double.MaxValue) continue;
-                double d2 = (Waypoints[i] - from).SqrMagnitude;
-                if (d2 > 10 * 10) continue;
-                double d = Math.Sqrt(d2);
-                if (d + field.Cost[i] >= best) continue;
-                if (!Reachable(from, Waypoints[i], d2)) continue;
-                best = d + field.Cost[i];
-                start = i;
+                int pick = -1;
+                double pickTotal = double.MaxValue, pickD2 = 0;
+                for (int i = 0; i < Waypoints.Count; i++)
+                {
+                    if (field.Cost[i] == double.MaxValue) continue;
+                    double d2 = (Waypoints[i] - from).SqrMagnitude;
+                    if (d2 > 10 * 10) continue;
+                    double total = Math.Sqrt(d2) + field.Cost[i];
+                    if (total < lastTotal || total == lastTotal && i <= lastI || total >= pickTotal) continue;
+                    pickTotal = total;
+                    pickD2 = d2;
+                    pick = i;
+                }
+                if (pick < 0) break;
+                if (Reachable(from, Waypoints[pick], pickD2))
+                {
+                    start = pick;
+                    break;
+                }
+                lastTotal = pickTotal;
+                lastI = pick;
             }
             if (start < 0) start = NearestWaypoint(from);
             if (start < 0 || field.Cost[start] == double.MaxValue) return destination;
-            var path = new List<int>();
-            for (int at = start; at >= 0 && path.Count < 64; at = field.Next[at]) path.Add(at);
-            // Waypoints already underfoot are passed; then on to the furthest of the next few in plain view.
-            int first = 0;
-            while (first < path.Count - 1 && Underfoot(from, Waypoints[path[first]])) first++;
-            int next = first;
-            for (int i = first + 1; i < path.Count && i < first + 4; i++)
+            // The walk from there (its first 64 waypoints): those already underfoot are passed; then on to the furthest
+            // of the next few in plain view, the furthest tried first.
+            int count = 0;
+            for (int at = start; at >= 0 && count < 64; at = field.Next[at]) count++;
+            int first = 0, firstAt = start;
+            while (first < count - 1 && Underfoot(from, Waypoints[firstAt]))
             {
-                if (ClearBetween(from, Waypoints[path[i]])) next = i;
+                first++;
+                firstAt = field.Next[firstAt];
             }
-            if (next == path.Count - 1 && Underfoot(from, Waypoints[path[next]])) return destination;
-            return Waypoints[path[next]];
+            int last = Math.Min(count - 1, first + 3);
+            int w1 = last > first ? field.Next[firstAt] : -1;
+            int w2 = last > first + 1 ? field.Next[w1] : -1;
+            int w3 = last > first + 2 ? field.Next[w2] : -1;
+            int next = first, nextAt = firstAt;
+            for (int i = last; i > first; i--)
+            {
+                int w = i == first + 1 ? w1 : i == first + 2 ? w2 : w3;
+                if (!ClearBetween(from, Waypoints[w])) continue;
+                next = i;
+                nextAt = w;
+                break;
+            }
+            if (next == count - 1 && Underfoot(from, Waypoints[nextAt])) return destination;
+            return Waypoints[nextAt];
         }
 
         /// <summary>A waypoint as good as reached: close by on the level, at much the same height.</summary>
@@ -514,7 +582,11 @@ namespace OrbitalAnte.Planets
         }
 
         readonly Dictionary<int, WalkField> _fields = new Dictionary<int, WalkField>();
+        // The order they were worked out in: past FieldsKept the oldest is let go (one at a time, so a fight that heads for
+        // many places does not lose every field at once and work them all out again).
+        readonly Queue<int> _fieldOrder = new Queue<int>();
         readonly object _fieldsLock = new object();
+        const int FieldsKept = 32;
 
         WalkField FieldTo(int goal)
         {
@@ -542,8 +614,11 @@ namespace OrbitalAnte.Planets
             }
             lock (_fieldsLock)
             {
-                if (_fields.Count > 32) _fields.Clear();   // a camp's few rooms are all most walkers ever head for
+                // (Worked out meanwhile on another thread: the same.)
+                if (_fields.TryGetValue(goal, out WalkField known)) return known;
+                while (_fields.Count >= FieldsKept && _fieldOrder.Count > 0) _fields.Remove(_fieldOrder.Dequeue());
                 _fields[goal] = field;
+                _fieldOrder.Enqueue(goal);
             }
             return field;
         }
@@ -1179,7 +1254,16 @@ namespace OrbitalAnte.Planets
                     p += Ortho((end - start).Normalized, Seed + (uint)attempt, t * 2.2) * (Math.Sin(t * Math.PI) * length * 0.08);
                     points.Add(p);
                 }
-                Tunnels.Add(new CaveTunnel { Points = points.ToArray(), Radii = Radii(points.Count, radius, r, 0.1), From = room, To = -1, Entrance = true, FloorCut = 0.55 });
+                // Level while it is still under the room's dome, then the whole climb from there to the ground, so it
+                // leaves the room at the floor, never as a ledge over it (a climb from the room's middle met the room's
+                // wall two or three metres up).
+                Vec3d[] way = points.ToArray();
+                KeepLevelInRooms(way, room, -1);
+                var tunnel = new CaveTunnel { Points = way, Radii = Radii(points.Count, radius, r, 0.1), From = room, To = -1, Entrance = true, FloorCut = 0.55 };
+                // Kept off the other passages and rooms as they are kept off each other: a fifth of the ways in ran over or
+                // under another passage with less than a step of rock between, opening one into the other (pass 11).
+                if (Clashes(tunnel) > 0) continue;
+                Tunnels.Add(tunnel);
                 // The hole is long because the passage meets the ground at a slant: it covers the whole of that.
                 double slant = radius / Slope * 0.5;
                 Vec3d holeMiddle = (mouthDir * R - outward * slant * 0.6).Normalized;
@@ -1409,6 +1493,18 @@ namespace OrbitalAnte.Planets
             for (int t = 0; t < Tunnels.Count; t++)
             {
                 CaveTunnel tunnel = Tunnels[t];
+                // Its walked distance and planned floor at each point, for the floor under the stretches' round ends.
+                int n = tunnel.Points.Length;
+                var walk = new double[n];
+                var floor = new double[n];
+                for (int k = 0; k < n; k++)
+                {
+                    floor[k] = tunnel.Points[k].Magnitude - tunnel.FloorCut * tunnel.Radii[k];
+                    if (k == 0) continue;
+                    Vec3d d = tunnel.Points[k] - tunnel.Points[k - 1];
+                    Vec3d up = tunnel.Points[k].Normalized;
+                    walk[k] = walk[k - 1] + (d - up * Vec3d.Dot(d, up)).Magnitude;
+                }
                 for (int k = 0; k + 1 < tunnel.Points.Length; k++)
                 {
                     Vec3d a = tunnel.Points[k], b = tunnel.Points[k + 1];
@@ -1417,6 +1513,7 @@ namespace OrbitalAnte.Planets
                     {
                         Ball = false, Index = t, A = a, B = b, RadiusA = tunnel.Radii[k], RadiusB = tunnel.Radii[k + 1],
                         Up = ((a + b) * 0.5).Normalized, FloorCut = tunnel.FloorCut,
+                        K = k, Walk = walk, Floor = floor,
                         Min = new Vec3d(Math.Min(a.X, b.X) - reach, Math.Min(a.Y, b.Y) - reach, Math.Min(a.Z, b.Z) - reach),
                         Max = new Vec3d(Math.Max(a.X, b.X) + reach, Math.Max(a.Y, b.Y) + reach, Math.Max(a.Z, b.Z) + reach),
                     });
