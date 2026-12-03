@@ -1,6 +1,6 @@
 # Alien creatures: the Drifting maw, review follow-up (3 Dec 2026)
 
-The Drifting maw and the Pack biter went into the playtest branch on 27 Nov 2026 (`alien-creatures-swimmers.md`). This is the follow-up: the fixes from the three agent reviews of the Maw that were not in that merge, and its sounds. The description below is the Maw as it now stands.
+The Drifting maw and the Pack biter went into the playtest branch on 27 Nov 2026 (`alien-creatures-swimmers.md`). This is the follow-up: the fixes from the three agent reviews of the Maw that were not in that merge. The description below is the Maw as it now stands.
 
 The eighth of Matthew's nine: the **Drifting maw** (placeholder name), from the megamouth shark. It is the first creature that swims, and the first that lives outside the combat arena: it is seeded into the deep seas of the worlds that have one.
 
@@ -46,7 +46,7 @@ Its own, made by code in `tools/audio/sfx/creature.py`: `creature.maw.gape`, `cr
 
 ## Tested
 
-- `dotnet test tools/rules-tests`: 3,018 passed, 1 skipped, 0 failed, including the Maw's rules, the model file against the layout, and the sea haunts.
+- `dotnet test tools/rules-tests`: 3,268 passed, 1 skipped, 0 failed, including the Maw's rules, the model file against the layout, and the sea haunts.
 - The Unity-side code compiles against reference assemblies with no errors.
 - The model, far copy and poses were looked at in Blender stills (swim, open mouth, losing fins). The far copy is seen from inside 0.00% of the time.
 
