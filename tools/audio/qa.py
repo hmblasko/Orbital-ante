@@ -297,6 +297,41 @@ def main() -> int:
                      f"{nearest[0]:.1f} ({nearest[1]}) | {' / '.join(f'{r:.0f}' for r in rings)} |")
     lines.append("")
 
+    # ------------------------------------------------------------ a creature's call when it sees the player
+    # The Cave hunter's chitter as it sees the player afresh (game-designer review, Ralph loop pass 12): heard long
+    # before any warning, it must never be taken for a mark (which says "move now"), nor for the clock's wood. So it
+    # comes up softly, is loudest well after its front, measures far from every mark and stays under its own kind's
+    # mark as played.
+    calls = {"creature.hunter.spot": "hunter"}
+    lines.append("## Creature calls against the marks\n")
+    lines.append("A creature that hunts by sight calls once as it sees the player afresh. *Front* and *Nearest mark* as for the "
+                 "glance (allowed: at most 0.35, at least 3). *Loudest at* is where its loudest 5 ms falls (a mark's is in its "
+                 "first 45 ms; allowed: after 45 ms). *Under its mark* compares the loudest 5 ms above 200 Hz of the call and its "
+                 "own kind's aim, as played (allowed: at least 3 dB). *Rings*: as for the wind-ups, under 10.\n")
+    lines.append("| Sound | Front | Loudest at | Under its mark | Nearest mark | Rings at 979 / 1629 / 640 Hz |")
+    lines.append("|---|---|---|---|---|---|")
+    for cid, kind in calls.items():
+        e = by_id.get(cid)
+        if e is None or kind not in marks:
+            check(False, f"{cid}: no such event, or no aim for its kind")
+            continue
+        for i, clip in enumerate(e["clips"]):
+            x = signal.sosfilt(hp200, mono(clip))
+            (at,), db = loudest(x)
+            fr = front(x)
+            under = marks[kind][1] - (db + e["volumeDb"])
+            nearest = min((float(np.linalg.norm(features(x) - fm)), k) for k, (_, _, fm) in marks.items())
+            rings = [max(ring_over(x, a - 0.002, f0) for a in loudest(x, 3)[0]) for f0 in (979.0, 1629.0, 640.0)]
+            name = f"{cid} {i + 1}"
+            check(fr <= 0.35, f"{name}: {fr:.2f} of its loudest within 1 ms of starting, as hard as a creature's mark")
+            check(at > 0.045, f"{name}: its loudest moment is {at * 1000:.0f} ms in, at its front like a mark")
+            check(under >= 3.0, f"{name}: only {under:.1f} dB under creature.{kind}.aim as played")
+            check(nearest[0] >= 3.0, f"{name}: measures {nearest[0]:.1f} from creature.{nearest[1]}.aim")
+            check(max(rings) < 10, f"{name}: rings like the clock's wood ({' / '.join(f'{r:.0f}' for r in rings)} dB)")
+            lines.append(f"| {name} | {fr:.2f} | {at * 1000:.0f} ms | {under:.1f} dB | {nearest[0]:.1f} ({nearest[1]}) | "
+                         f"{' / '.join(f'{r:.0f}' for r in rings)} |")
+    lines.append("")
+
     # ------------------------------------------------------------ music
     lines.append("## Music\n")
     lines.append("| Piece | Tempo | Bars | Length | Stems | Full mix | True peak | Under 250 Hz | Above 2 kHz | Loop exactness |")

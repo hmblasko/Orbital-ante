@@ -85,6 +85,15 @@ namespace OrbitalAnte.AI
         /// pass 11: the Blind stalker bites a player lying flat where they lie).
         /// </summary>
         public static float PlayerEyeHeight = 1.6f;
+        /// <summary>
+        /// When the suit's jets last pushed the player up off the ground (game time; Ralph loop pass 12): someone held up on
+        /// their jets, unlike someone in a jump's arc, who comes down where they jumped. For the cave creatures' pay.
+        /// </summary>
+        public static float PlayerJetLiftAt = -1000f;
+        /// <summary>How long after the jets last pushed up the player still counts as held up by them (seconds).</summary>
+        public const float JetHoldSeconds = 0.75f;
+        /// <summary>Whether the player's jets are holding them up off the ground now (<see cref="PlayerJetLiftAt"/>).</summary>
+        public static bool PlayerOnJets => Time.time - PlayerJetLiftAt < JetHoldSeconds;
 
         /// <summary>True when there is a living player for enemies to react to.</summary>
         public static bool PlayerPresent => PlayerEye != null && (Player == null || Player.Alive);
@@ -103,6 +112,7 @@ namespace OrbitalAnte.AI
             PlayerHeardFrom = 1f;
             PlayerAimBelowEye = 0.3f;
             PlayerEyeHeight = 1.6f;
+            PlayerJetLiftAt = -1000f;
             PlayerLastSeenAt = -1000f;
             CreatureWarnedAt = -1000f;
             CreatureAwareAt = -1000f;

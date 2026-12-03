@@ -5,8 +5,29 @@ using OrbitalAnte.Planets;
 
 namespace OrbitalAnte.Creatures
 {
-    /// <summary>The creatures that live in the worlds' cave networks (Ralph loop pass 11): so far the Blind stalker.</summary>
-    public enum CaveKind { Stalker }
+    /// <summary>
+    /// The creatures that live in the worlds' cave networks: the Blind stalker (Ralph loop pass 11) and the Cave hunter
+    /// (pass 12). A new kind goes at the end.
+    /// </summary>
+    public enum CaveKind { Stalker, Hunter }
+
+    /// <summary>
+    /// The ground a cave creature walks out on a world (a cave network), for its brain: every place is in its own space now
+    /// (creature space). Given to the Blind stalker's brain since Ralph loop pass 11 and to the Cave hunter's since pass 12;
+    /// null in the practice range, where both keep to their old rules (flat open ground, nothing in the way but what stops
+    /// them).
+    /// </summary>
+    public interface ICaveGround
+    {
+        /// <summary>A place in its own space now, kept where the world keeps it (on the floor under it), so it stays put however it moves and the world turns.</summary>
+        Vec3d Hold(Vec3d here);
+        /// <summary>A kept place, in its own space now.</summary>
+        Vec3d Recall(Vec3d held);
+        /// <summary>Where to head next for a place: the place itself if it can walk there straight, else the next turn of the passages.</summary>
+        Vec3d Way(Vec3d place);
+        /// <summary>Whether it could strike straight at a place from where it stands: no wall, pit or other level between (<see cref="CaveStep.LungeClear"/>).</summary>
+        bool Straight(Vec3d place);
+    }
 
     /// <summary>
     /// The dials for the creatures of the cave networks (Ralph loop pass 11, gap 13), on <c>CreatureConfig.caves</c>.
@@ -57,10 +78,31 @@ namespace OrbitalAnte.Creatures
         /// a shot 2.2): they shoot and do not sneak, so it hears them a little further than someone walking.
         /// </summary>
         public float soldierNoise = 1.5f;
+        /// <summary>
+        /// The share of the networks the Cave hunter lives in, by the kind of cave (Ralph loop pass 12); the Blind stalker
+        /// lives in the rest. Both are animals of the brief's caves: the stalker hunts by ear and the hunter by sight, so a
+        /// network is either a place to keep quiet in or one to keep out of sight in, and which it is can be learnt from the
+        /// cave, as each world's ground is led by its own animal (pass 8; the design review's ask): the wide, dark lava tubes
+        /// of the Moon and Mars are mostly the hunter's, the wet karst of Earth (where the olm really lives) and the ice of
+        /// Ganymede mostly the stalker's. Which one a network holds comes from its haunt's own seed, so it is the same for a
+        /// seed whatever the ante, and the lair and its lot are the same whichever kind lives there.
+        /// </summary>
+        public float hunterShareLavaTube = 0.8f;
+        /// <summary>The share of Earth's karst networks the Cave hunter lives in (see <see cref="hunterShareLavaTube"/>).</summary>
+        public float hunterShareKarst = 0.3f;
+        /// <summary>The share of Ganymede's ice networks the Cave hunter lives in (see <see cref="hunterShareLavaTube"/>).</summary>
+        public float hunterShareIce = 0.2f;
+
+        /// <summary>The share of networks of a kind of cave that the Cave hunter lives in (0 to 1).</summary>
+        public float HunterShare(CaveStyle style) =>
+            Math.Max(0f, Math.Min(1f, style == CaveStyle.LavaTube ? hunterShareLavaTube : style == CaveStyle.Ice ? hunterShareIce : hunterShareKarst));
     }
 
     /// <summary>What became of a step on a cave network's floor (<see cref="CaveStep.Try"/>).</summary>
     public enum CaveStepResult { Taken, Wall, NoFloor, TooSteep }
+
+    /// <summary>Where someone's boots are, to a walker on a cave network's floor (<see cref="CaveStep.FootOf"/>).</summary>
+    public enum CaveFoot { OnFloor, OutOfCave, NoFloor, HeldUp }
 
     /// <summary>
     /// A step on a cave network's own floor (Ralph loop pass 11): the walls and floor are the network's shape, felt for,
@@ -137,15 +179,41 @@ namespace OrbitalAnte.Creatures
         /// True if someone whose boots are at <paramref name="feet"/> (the network's body's space) is somewhere a walker on
         /// the network's floor cannot follow, however near: out of the cave (<see cref="InCave"/>), over no floor within
         /// reach (a pit, the shaft between levels) or more than <paramref name="above"/> metres over the floor under them
-        /// (held up on jets). A jump is all of these for a moment; whoever asks judges how long it lasts.
+        /// (held up on jets, or in a jump). Which of these it is: <see cref="FootOf"/>.
         /// </summary>
-        public static bool OffFloor(CaveNetwork network, Vec3d feet, double above)
+        public static bool OffFloor(CaveNetwork network, Vec3d feet, double above) => FootOf(network, feet, above) != CaveFoot.OnFloor;
+
+        /// <summary>
+        /// How far under someone's boots a floor is looked for before they are said to be over none (metres): much further
+        /// than a step, so someone high in a jump over a floor is held up over it, not over a pit.
+        /// </summary>
+        public const double HighReach = 8.0;
+
+        /// <summary>
+        /// Where someone whose boots are at <paramref name="feet"/> (the network's body's space) stands, to a walker on the
+        /// network's floor (Ralph loop pass 12): on its floor, out of the cave (<see cref="InCave"/>), over no floor
+        /// (a pit, the shaft between levels) or held up more than <paramref name="above"/> metres over the floor under them
+        /// (on their jets, or in a jump). Anything but the floor is somewhere it cannot follow while it lasts.
+        /// </summary>
+        public static CaveFoot FootOf(CaveNetwork network, Vec3d feet, double above)
         {
-            if (network == null) return false;
-            if (!InCave(network, feet)) return true;
-            if (!network.FeetAt(feet, out Vec3d floor, FloorReach)) return true;
-            return Vec3d.Dot(feet - floor, feet.Normalized) > above;
+            if (network == null) return CaveFoot.OnFloor;
+            if (!InCave(network, feet)) return CaveFoot.OutOfCave;
+            if (network.FeetAt(feet, out Vec3d floor, FloorReach))
+                return Vec3d.Dot(feet - floor, feet.Normalized) > above ? CaveFoot.HeldUp : CaveFoot.OnFloor;
+            // Nothing within a step under them: high over a floor further down, or over none at all.
+            return network.FeetAt(feet, out _, HighReach) ? CaveFoot.HeldUp : CaveFoot.NoFloor;
         }
+
+        /// <summary>
+        /// Whether being there keeps someone from it, for a kill's pay (<see cref="LandReach.Step"/>'s cannotFollow): out of
+        /// the cave and over no floor always, held up only while their jets hold them up (Ralph loop pass 12's design review:
+        /// on the Moon and Ganymede a jump keeps the boots over its reach for about four seconds, the whole of
+        /// <see cref="LandReach.KeptSeconds"/>, and comes down where it waits, so a kill late in a jump over it must still
+        /// pay). It still never strikes at the floor under someone in the air.
+        /// </summary>
+        public static bool CannotFollow(CaveFoot foot, bool onJets) =>
+            foot == CaveFoot.OutOfCave || foot == CaveFoot.NoFloor || foot == CaveFoot.HeldUp && onJets;
 
         /// <summary>How far apart a lunge's line is felt along (metres): a little over its snout's reach ahead, so no wall is missed.</summary>
         public const double LungeStep = 0.4;
@@ -217,17 +285,46 @@ namespace OrbitalAnte.Creatures
     }
 
     /// <summary>
-    /// Where the creatures of the cave networks live (Ralph loop pass 11). Plain C#: no Unity types, safe on any thread.
+    /// Where the creatures of the cave networks live (Ralph loop pass 11; the Cave hunter since pass 12). Plain C#: no Unity
+    /// types, safe on any thread.
     ///
-    /// - One haunt per network, in a room of its own: never a camp's room (it would be fighting the camp before the player
-    ///   ever came), never a room a way in opens into (the first room is the player's) and never one under a skylight
-    ///   (it lives in the dark). The deepest such room first; between rooms as deep, the haunt's own seed decides.
+    /// - One haunt per network, the Blind stalker's or the Cave hunter's (<see cref="KindOf"/>; a room too small for the
+    ///   hunter's body whichever way it lies is the stalker's), in a room of its own: never a camp's room (it would be
+    ///   fighting the camp before the player ever came), never a room a way in opens into (the first room is the
+    ///   player's) and never one under a skylight (it lives in the dark). The deepest such room first; between rooms as
+    ///   deep, the haunt's own seed decides.
     /// - A network with no such room has no haunt.
     /// - More haunts are lived in each ante, by the same rule as the land's (<see cref="LandField.AnteShare"/>).
     /// </summary>
     public static class CaveField
     {
-        public static string ModelOf(CaveKind kind) => StalkerLayout.Model;
+        /// <summary>A cave kind's model, which is also its kind's name (for the credit and the playtest log).</summary>
+        public static string ModelOf(CaveKind kind) => kind == CaveKind.Hunter ? HunterLayout.Model : StalkerLayout.Model;
+
+        /// <summary>
+        /// Which kind lives in a network of this kind of cave whose haunt has this seed (Ralph loop pass 12): the Cave hunter
+        /// in <see cref="CaveFieldRules.HunterShare"/> of them. Its own roll from the seed, apart from the room's and the lot's.
+        /// </summary>
+        public static CaveKind KindOf(CaveFieldRules rules, CaveStyle style, int seed)
+        {
+            double share = rules != null ? rules.HunterShare(style) : 0.0;
+            return KindRoll(seed) < share ? CaveKind.Hunter : CaveKind.Stalker;
+        }
+
+        /// <summary>A number 0 to 1 from a haunt's seed for its kind, unlike the room's pick and the lot (<see cref="LandField.LotOf"/>).</summary>
+        public static double KindRoll(int seed) => new SeededRandom(seed ^ 0x2C1B3C6D).NextDouble();
+
+        /// <summary>
+        /// Whether a creature whose eye is at <paramref name="from"/> sees someone whose eye is at <paramref name="eye"/> in a
+        /// network (both in its body's space): nearer than <paramref name="range"/>, with no rock between, and out of the
+        /// cave counting as rock (Ralph loop pass 12, the Cave hunter's look in the dark: its look reads the network's own
+        /// shape, so a wall stops it whether or not its colliders are built).
+        /// </summary>
+        public static bool Sees(CaveNetwork network, Vec3d from, Vec3d eye, double range)
+        {
+            if (network == null || range <= 0.0 || (eye - from).SqrMagnitude >= range * range) return false;
+            return !RockBetween(network, eye, from);
+        }
 
         /// <summary>True if a walk-in way in (not a shaft) opens into this room.</summary>
         public static bool IsEntranceRoom(CaveNetwork network, int room)
@@ -308,6 +405,84 @@ namespace OrbitalAnte.Creatures
             return !RockBetween(network, eye, c.Floor + c.Up * 1.0);
         }
 
+        /// <summary>How long a kind's body is from its head's node to its tail's (metres), laid out straight.</summary>
+        public static double BodyLength(CaveKind kind) =>
+            kind == CaveKind.Hunter ? (HunterLayout.Nodes - 1) * HunterLayout.Spacing : (StalkerLayout.Nodes - 1) * StalkerLayout.Spacing;
+
+        /// <summary>How high a kind's body is carried over its floor (metres).</summary>
+        public static double BodyHeight(CaveKind kind) => kind == CaveKind.Hunter ? HunterLayout.RideHeight : StalkerLayout.RideHeight;
+
+        /// <summary>The ways a woken animal is turned from its seeded facing until its body fits (radians: a twelfth of a turn at a time, either way in turn).</summary>
+        static readonly double[] LieTurns = { 0.0, 0.5236, -0.5236, 1.0472, -1.0472, 1.5708, -1.5708, 2.0944, -2.0944, 2.618, -2.618, Math.PI };
+
+        /// <summary>
+        /// Where a haunt's animal lies when it is woken, and which way it faces (in the network's body's space): a place on
+        /// its room's floor and a facing, both from the haunt's own seed (the numbers drawn as they always were), the facing
+        /// turned a twelfth of a turn at a time, either way in turn, until its body, laid out straight behind its head
+        /// (<see cref="BodyFits"/>), lies wholly in the cave's air over its floor (Ralph loop pass 12's Unity review: the
+        /// Cave hunter is five and a half metres long, and the smallest rooms' floors are about five across). Where no turn
+        /// fits, the seeded facing.
+        /// </summary>
+        public static Vec3d LieIn(CaveNetwork network, in CaveHaunt haunt, out Vec3d facing, out bool fits)
+        {
+            var random = new SeededRandom(haunt.Seed);
+            double angle = random.NextDouble() * Math.PI * 2.0, facingAngle = random.NextDouble() * Math.PI * 2.0;
+            Vec3d place = network.RoomFloorPoint(haunt.Room, angle, 0.15 + 0.35 * random.NextDouble());
+            if (network.FeetAt(place, out Vec3d floor)) place = floor;
+            Vec3d up = place.Normalized;
+            CaveChamber room = network.Chambers[haunt.Room];
+            double length = BodyLength(haunt.Kind), height = BodyHeight(haunt.Kind);
+            Vec3d seeded = Flat(room.Long * Math.Cos(facingAngle) + room.Short * Math.Sin(facingAngle), up);
+            facing = seeded;
+            fits = false;
+            for (int k = 0; k < LieTurns.Length; k++)
+            {
+                Vec3d f = Turned(seeded, up, LieTurns[k]);
+                if (!BodyFits(network, place, up, f, length, height)) continue;
+                facing = f;
+                fits = true;
+                break;
+            }
+            return place;
+        }
+
+        /// <summary>
+        /// Whether a body <paramref name="length"/> metres long, laid out straight behind a head on the floor at
+        /// <paramref name="head"/> facing <paramref name="facing"/> and carried <paramref name="height"/> over it (as the
+        /// animators lay it out when the animal is made), lies in the cave's air all along (a point every 0.3 m with a little
+        /// room round it), over floor no more than 0.35 m above or below where it is drawn.
+        /// </summary>
+        public static bool BodyFits(CaveNetwork network, Vec3d head, Vec3d up, Vec3d facing, double length, double height)
+        {
+            int points = Math.Max(1, (int)Math.Ceiling(length / 0.3));
+            Vec3d over = head + up * height;
+            for (int i = 1; i <= points; i++)
+            {
+                Vec3d p = over - facing * (length * i / points);
+                if (network.Air(p) > -0.05) return false;
+                if (!network.FeetAt(p, out Vec3d under, height + 1.0)) return false;
+                if (Math.Abs(Vec3d.Dot(p - under, up) - height) > 0.35) return false;
+            }
+            return true;
+        }
+
+        static Vec3d Flat(Vec3d v, Vec3d up)
+        {
+            Vec3d flat = v - up * Vec3d.Dot(v, up);
+            if (flat.SqrMagnitude > 1e-12) return flat.Normalized;
+            // Straight up or down: any way along the floor.
+            Vec3d any = Math.Abs(up.X) < 0.9 ? new Vec3d(1, 0, 0) : new Vec3d(0, 0, 1);
+            return (any - up * Vec3d.Dot(any, up)).Normalized;
+        }
+
+        /// <summary><paramref name="f"/> turned about <paramref name="up"/> by <paramref name="angle"/> radians.</summary>
+        static Vec3d Turned(Vec3d f, Vec3d up, double angle)
+        {
+            if (angle == 0.0) return f;
+            Vec3d side = Vec3d.Cross(up, f);
+            return (f * Math.Cos(angle) + side * Math.Sin(angle)).Normalized;
+        }
+
         /// <summary>The share of the haunts lived in at an ante (0 before the first).</summary>
         public static double ShareAt(CaveFieldRules rules, int ante) => rules == null ? 0 : LandField.AnteShare(rules.firstAnteShare, rules.allFromAnte, ante);
 
@@ -327,7 +502,16 @@ namespace OrbitalAnte.Creatures
                 int seed = random.Next();
                 int room = PickRoom(networks[n], seed);
                 if (room < 0) continue;
-                haunts.Add(new CaveHaunt { Network = n, Room = room, Kind = CaveKind.Stalker, Lot = LandField.LotOf(seed), Seed = seed });
+                var haunt = new CaveHaunt { Network = n, Room = room, Kind = KindOf(rules, networks[n].Style, seed), Lot = LandField.LotOf(seed), Seed = seed };
+                // A lair too small for the Cave hunter's body whichever way it lies is the stalker's (Ralph loop pass 12:
+                // 3 of 156 hunters' wakes on six seeds found no way it fits, all in one small room, and there it would
+                // lie with its tail in the rock until it had moved its own length). The stalker fits in every lair.
+                if (haunt.Kind == CaveKind.Hunter)
+                {
+                    LieIn(networks[n], haunt, out _, out bool fits);
+                    if (!fits) haunt.Kind = CaveKind.Stalker;
+                }
+                haunts.Add(haunt);
             }
             return haunts;
         }

@@ -1441,6 +1441,8 @@ namespace OrbitalAnte.Ship
             float full = Mathf.Max(0.1f, rules.jetPush);
             _jetLocal = Quaternion.Inverse(frame) * jets / full;
             _jetPush = Mathf.Clamp01(_jetLocal.magnitude);
+            // Held up off the ground by the jets, not falling in a jump's arc (the cave creatures' pay).
+            if (!_grounded && Mode == AstronautMode.Outside && Vector3.Dot(jets, _up) > 0.05f * full) CombatWorld.PlayerJetLiftAt = Time.time;
             Jets.Tick(dt, new P3(_jetLocal.x, _jetLocal.y, _jetLocal.z));
             if (Jets.Lit) _jetPuff = true;
 

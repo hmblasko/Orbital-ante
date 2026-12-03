@@ -10,6 +10,12 @@ namespace OrbitalAnte.Creatures
         public double TurnRate;
         public HunterMode Mode;
         public double T;
+        /// <summary>
+        /// In a cave network (Ralph loop pass 12's Unity review): every segment lies on the very path its head took, not
+        /// drawn along behind the one in front (which cuts the inside of every bend, and in a passage a few metres wide
+        /// drew lengths of its body in the rock). Elsewhere it is drawn along, as it always was.
+        /// </summary>
+        public bool FollowPath;
     }
 
     /// <summary>Where every piece of a Cave hunter is, in creature space. Only the first <see cref="Nodes"/> nodes are filled.</summary>
@@ -42,6 +48,10 @@ namespace OrbitalAnte.Creatures
     ///   which pulls the head back as well as up; the strike lays it flat again as the whole animal lunges.
     /// - Legs step in a wave that runs up the body, opposite sides out of step; lifted, they spread and grasp.
     /// - Just cut in two, it thrashes from side to side.
+    /// - Out on a world (Ralph loop pass 12: a cave network) its floor climbs and falls: the head's height is kept along
+    ///   the way it came, every segment lies at the height its head went over there and is <see cref="HunterLayout.Spacing"/>
+    ///   long however steep the way, and it rears from the slope it lies on. On flat ground every height is 0 and the pose
+    ///   is what it always was.
     /// </summary>
     public sealed class HunterAnimator
     {
@@ -55,8 +65,114 @@ namespace OrbitalAnte.Creatures
         bool _laid;
         double _phase, _time, _moving, _rear, _slam, _writhe, _fangs;
         Vec3d _flinch, _flinchSpeed;
+        // Heights (Ralph loop pass 12, as the Blind stalker's since pass 11): the head's height kept along the way it came
+        // (metres travelled, height); each segment lies at the height its head went over there.
+        const int Trail = 96;
+        const double TrailStep = 0.1;
+        readonly double[] _trailS = new double[Trail], _trailY = new double[Trail], _trailX = new double[Trail], _trailZ = new double[Trail];
+        int _trailCount, _trailLast;
+        double _py, _travelled;
+        readonly double[] _ny = new double[HunterLayout.Nodes];
 
         public void Flinch(Vec3d push) => _flinchSpeed += push;
+
+        /// <summary>How high its head has climbed since it was made (metres; down is negative): 0 on flat ground.</summary>
+        public double Climbed => _py;
+
+        /// <summary>The height of the ground its head went over, <paramref name="back"/> metres back along the way it came.</summary>
+        public double HeightBack(double back)
+        {
+            if (back <= 0.0 || _trailCount == 0) return _py;
+            double s = _travelled - back, laterS = _travelled, laterY = _py;
+            for (int k = 0; k < _trailCount; k++)
+            {
+                int i = (_trailLast - k + Trail) % Trail;
+                double si = _trailS[i], yi = _trailY[i];
+                if (si <= s)
+                {
+                    double span = laterS - si;
+                    return span > 1e-9 ? yi + (laterY - yi) * ((s - si) / span) : yi;
+                }
+                laterS = si;
+                laterY = yi;
+            }
+            // Further back than anything kept: as high as the oldest.
+            return laterY;
+        }
+
+        /// <summary>
+        /// How far along the ground the segment that starts <paramref name="back"/> metres behind the head (at height
+        /// <paramref name="height"/>) reaches, for it to be <see cref="HunterLayout.Spacing"/> long over the rise of the way it
+        /// came: Spacing itself on the level.
+        /// </summary>
+        double RunFrom(double back, double height)
+        {
+            double run = HunterLayout.Spacing;
+            for (int k = 0; k < 3; k++)
+            {
+                double rise = HeightBack(back + run) - height;
+                if (rise == 0.0) break;
+                run = HunterLayout.Spacing / Math.Sqrt(1.0 + rise * rise / (run * run));
+            }
+            return run;
+        }
+
+        void Remember()
+        {
+            if (_trailCount > 0 && _travelled - _trailS[_trailLast] < TrailStep) return;
+            Keep(_travelled, _px, _py, _pz);
+        }
+
+        void Keep(double s, double x, double y, double z)
+        {
+            _trailLast = (_trailLast + 1) % Trail;
+            _trailS[_trailLast] = s;
+            _trailX[_trailLast] = x;
+            _trailY[_trailLast] = y;
+            _trailZ[_trailLast] = z;
+            if (_trailCount < Trail) _trailCount++;
+        }
+
+        /// <summary>
+        /// Where along the ground its head was, <paramref name="back"/> metres back along the way it came (the chain's own
+        /// frame); past the oldest point kept, on along the line from the two oldest.
+        /// </summary>
+        void PointBack(double back, out double x, out double z)
+        {
+            double s = _travelled - back, laterS = _travelled, laterX = _px, laterZ = _pz;
+            for (int k = 0; k < _trailCount; k++)
+            {
+                int i = (_trailLast - k + Trail) % Trail;
+                double si = _trailS[i];
+                if (si <= s)
+                {
+                    double span = laterS - si, f = span > 1e-9 ? (s - si) / span : 0.0;
+                    x = _trailX[i] + (laterX - _trailX[i]) * f;
+                    z = _trailZ[i] + (laterZ - _trailZ[i]) * f;
+                    return;
+                }
+                if (k == _trailCount - 1)
+                {
+                    // Further back than anything kept: straight on from the oldest.
+                    double ox = _trailX[i], oz = _trailZ[i], dx = ox - laterX, dz = oz - laterZ, run = laterS - si;
+                    double d = Math.Sqrt(dx * dx + dz * dz);
+                    if (d < 1e-9 || run < 1e-9)
+                    {
+                        dx = -Math.Sin(_heading);
+                        dz = -Math.Cos(_heading);
+                        d = 1.0;
+                    }
+                    x = ox + dx / d * (si - s);
+                    z = oz + dz / d * (si - s);
+                    return;
+                }
+                laterS = si;
+                laterX = _trailX[i];
+                laterZ = _trailZ[i];
+            }
+            x = _px - Math.Sin(_heading) * back;
+            z = _pz - Math.Cos(_heading) * back;
+        }
 
         static double Smooth(double x)
         {
@@ -103,12 +219,16 @@ namespace OrbitalAnte.Creatures
 
         void LayOut()
         {
-            // Straight out behind the head.
+            // Straight out behind the head; and the way it came, the same line (so a body that follows its head's path has
+            // one to lie on from the first frame; its heights are the head's, as they always were).
             for (int i = 0; i < HunterLayout.Nodes; i++)
             {
                 _gx[i] = _px - Math.Sin(_heading) * i * HunterLayout.Spacing;
                 _gz[i] = _pz - Math.Cos(_heading) * i * HunterLayout.Spacing;
             }
+            int behind = Math.Min(Trail, (int)Math.Ceiling(HunterLayout.Nodes * HunterLayout.Spacing / TrailStep) + 2);
+            for (int k = behind - 1; k >= 1; k--)
+                Keep(_travelled - k * TrailStep, _px - Math.Sin(_heading) * k * TrailStep, _py, _pz - Math.Cos(_heading) * k * TrailStep);
             _laid = true;
         }
 
@@ -123,12 +243,29 @@ namespace OrbitalAnte.Creatures
             // ---- the ground chain follows the head
             _heading += input.TurnRate * dt;
             double sin = Math.Sin(_heading), cos = Math.Cos(_heading);
-            _px += (cos * input.Velocity.X + sin * input.Velocity.Z) * dt;
-            _pz += (-sin * input.Velocity.X + cos * input.Velocity.Z) * dt;
+            double vx = cos * input.Velocity.X + sin * input.Velocity.Z, vz = -sin * input.Velocity.X + cos * input.Velocity.Z;
+            _px += vx * dt;
+            _pz += vz * dt;
+            // How far it has come along the ground, and how high: the heights of the way it came.
+            _travelled += Math.Sqrt(vx * vx + vz * vz) * dt;
+            _py += input.Velocity.Y * dt;
+            Remember();
             _gx[0] = _px;
             _gz[0] = _pz;
+            _ny[0] = _py;
+            double behind = 0.0;
             for (int i = 1; i < HunterLayout.Nodes; i++)
             {
+                // Every segment is Spacing long however steep the way it lies on, so on a slope its links are shorter along
+                // the ground (on the level, Spacing).
+                double run = RunFrom(behind, _ny[i - 1]);
+                behind += run;
+                _ny[i] = HeightBack(behind);
+                if (input.FollowPath)
+                {
+                    PointBack(behind, out _gx[i], out _gz[i]);
+                    continue;
+                }
                 double dx = _gx[i] - _gx[i - 1], dz = _gz[i] - _gz[i - 1];
                 double d = Math.Sqrt(dx * dx + dz * dz);
                 if (d < 1e-9)
@@ -137,8 +274,8 @@ namespace OrbitalAnte.Creatures
                     dz = -cos;
                     d = 1.0;
                 }
-                _gx[i] = _gx[i - 1] + dx / d * HunterLayout.Spacing;
-                _gz[i] = _gz[i - 1] + dz / d * HunterLayout.Spacing;
+                _gx[i] = _gx[i - 1] + dx / d * run;
+                _gz[i] = _gz[i - 1] + dz / d * run;
             }
 
             double speed = input.Velocity.Z;
@@ -166,7 +303,7 @@ namespace OrbitalAnte.Creatures
             for (int i = 0; i < nodes; i++)
             {
                 double dx = _gx[i] - _px, dz = _gz[i] - _pz;
-                var flat = new Vec3d(cos * dx - sin * dz, HunterLayout.RideHeight, sin * dx + cos * dz);
+                var flat = new Vec3d(cos * dx - sin * dz, HunterLayout.RideHeight + (_ny[i] - _py), sin * dx + cos * dz);
                 int a = Math.Max(0, i - 1), b = Math.Min(nodes - 1, i + 1);
                 double ax = _gx[a] - _gx[b], az = _gz[a] - _gz[b];
                 double al = Math.Sqrt(ax * ax + az * az);
@@ -185,9 +322,14 @@ namespace OrbitalAnte.Creatures
             for (int i = lifted - 1; i >= 0; i--)
             {
                 Vec3d along = pose.NodePosition[i] - pose.NodePosition[i + 1];
-                double pitch = _rear * RearPitch(lifted - 1 - i, lifted);
+                double run = Math.Sqrt(along.X * along.X + along.Z * along.Z), length = along.Magnitude;
+                // It rears from the slope it lies on: at rest each joint lies along the ground (on the level, flat), fully
+                // reared it stands as steeply as on the level, whatever the slope.
+                double slope = Math.Atan2(along.Y, run);
+                double pitch = slope + _rear * (RearPitch(lifted - 1 - i, lifted) - slope);
+                Vec3d level = run > 1e-9 ? new Vec3d(along.X / run, 0, along.Z / run) : Vec3d.Forward;
                 // (Node i + 1 has not been moved yet when its flat place is read here: the loop goes head-ward.)
-                var raised = above + new Vec3d(along.X, 0, along.Z) * Math.Cos(pitch) + Vec3d.Up * (along.Magnitude * Math.Sin(pitch));
+                var raised = above + level * (length * Math.Cos(pitch)) + Vec3d.Up * (length * Math.Sin(pitch));
                 above = raised;
                 _lift[i] = raised;
             }
@@ -234,7 +376,7 @@ namespace OrbitalAnte.Creatures
             {
                 int seg = HunterLayout.SegOf(leg), node = seg + 1, sideOf = HunterLayout.SideOf(leg);
                 double s = HunterLayout.Sign(leg);
-                double inAir = Math.Max(0.0, Math.Min(1.0, (pose.NodePosition[node].Y - HunterLayout.RideHeight - 0.05) / 0.25));
+                double inAir = Math.Max(0.0, Math.Min(1.0, (pose.NodePosition[node].Y - (HunterLayout.RideHeight + _ny[node] - _py) - 0.05) / 0.25));
                 double wave = _phase - seg * 0.8 + (sideOf == HunterLayout.LeftSide ? Math.PI : 0.0);
                 double thrash = _writhe * Math.Sin(_time * 21.0 - seg * 1.3 + sideOf * 2.0);
                 var walking = new Vec3d(s * 0.80, -0.50 + 0.30 * Math.Max(0.0, Math.Cos(wave)) * _moving + 0.35 * Math.Max(0.0, thrash), 0.50 * Math.Sin(wave) * _moving + 0.3 * thrash);

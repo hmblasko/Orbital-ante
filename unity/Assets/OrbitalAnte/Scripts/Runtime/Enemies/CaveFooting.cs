@@ -47,6 +47,19 @@ namespace OrbitalAnte.Enemies
         /// </summary>
         public bool OneWalker;
 
+        /// <summary>
+        /// For a <see cref="OneWalker"/> (Ralph loop pass 12): its last plan found nothing between it and where it was going,
+        /// so the step it was given is that place itself as it was then, and that plan is still fresh (a second old at
+        /// most, for a place within 2 m of where it last asked to go: with no plan free on a frame, an old one is handed
+        /// back, and it says nothing of where the place has gone since; Ralph loop pass 12's Unity review): it may head
+        /// for where the place is now.
+        /// </summary>
+        public bool StraightThere => OneWalker && _routeAt[0] >= 0f && (_routeStep[0] - _routeTo[0]).sqrMagnitude < 1e-6f
+                                     && Time.time - _routeAt[0] < 1f && (_askedTo - _routeTo[0]).sqrMagnitude < 4f;
+
+        /// <summary>Where its one walker last asked to go (held in the body's space).</summary>
+        Vector3 _askedTo;
+
         public override Vector3 Up(Vector3 at)
         {
             Vector3 up = at - _body.position;
@@ -132,6 +145,7 @@ namespace OrbitalAnte.Enemies
 
         Vector3 TowardAlone(Vector3 fromHere, Vector3 toHere)
         {
+            _askedTo = toHere;
             bool planned = _routeAt[0] >= 0f;
             bool reached = (_routeStep[0] - fromHere).sqrMagnitude <= 0.8f * 0.8f;
             bool fresh = planned && Time.time - _routeAt[0] < 1f && (toHere - _routeTo[0]).sqrMagnitude < 4f;

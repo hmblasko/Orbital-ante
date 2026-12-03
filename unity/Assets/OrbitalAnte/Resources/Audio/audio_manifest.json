@@ -365,6 +365,27 @@
    "note": "The Cave hunter's wind-up: the skitter of its many legs as the front of its body lifts, under a dry hiss that tightens."
   },
   {
+   "id": "creature.hunter.spot",
+   "bus": "CombatImpacts",
+   "clips": [
+    "Audio/Sfx/creature/creature_hunter_spot_01",
+    "Audio/Sfx/creature/creature_hunter_spot_02"
+   ],
+   "volumeDb": -8,
+   "volVarDb": 0.0,
+   "pitchVar": 0.12,
+   "spatial": 1.0,
+   "minDist": 4,
+   "maxDist": 110,
+   "priority": 55,
+   "cooldownMs": 500,
+   "maxVoices": 2,
+   "loop": false,
+   "vacuum": "air",
+   "pitchSteps": [],
+   "note": "It has seen you, 0.32 s (Ralph loop pass 12's design review: the sight hunter was silent from seeing someone until it reared within reach, and could not be told from the Blind stalker by ear): a dry chitter of its jaws and many feet, quickening, that comes up softly (no hard front: only its aim is a mark) and is gone before it is on its way. It means: it knows where you are, and it is coming. Played once each time it sees you after not seeing you for three seconds."
+  },
+  {
    "id": "creature.maw.aim",
    "bus": "CombatImpacts",
    "clips": [

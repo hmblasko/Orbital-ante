@@ -159,11 +159,11 @@ namespace OrbitalAnte.Tests.EditMode
                     Assert.AreEqual(Regex.Matches(text, @"outcome\.Enemy = true;").Count, Regex.Matches(text, @"outcome\.Enemy = true;\s*outcome\.Target = this;").Count,
                         name + ": every hit that counts as an enemy names it as the target");
                     // A swimmer reaches only someone in the water with it; a creature that lives on the worlds' ground
-                    // until it has been kept from the player a while (LandReach), and the Blind stalker in a cave network
-                    // the same (pass 11); the rest can always come to them.
+                    // until it has been kept from the player a while (LandReach), and the caves' two in a cave network the
+                    // same (the Blind stalker since pass 11, the Cave hunter since pass 12); the rest can always come to them.
                     bool swims = name == "Maw" || name == "Biter";
                     bool onLand = name == "Walker" || name == "Roller" || name == "Screamer";
-                    bool inCave = name == "Stalker";
+                    bool inCave = name == "Stalker" || name == "Hunter";
                     if (swims)
                     {
                         StringAssert.Contains("public bool InReach => _inReach;", text, name);

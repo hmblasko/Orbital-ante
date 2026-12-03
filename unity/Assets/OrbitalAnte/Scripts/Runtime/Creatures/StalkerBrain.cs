@@ -123,23 +123,6 @@ namespace OrbitalAnte.Creatures
     }
 
     /// <summary>
-    /// The ground a Blind stalker walks out on a world (Ralph loop pass 11: a cave network), for its brain. Every place is in
-    /// its own space now (creature space). Null in the practice range: flat open ground, places kept as metres east and
-    /// north of home, and nothing in the way but what stops it.
-    /// </summary>
-    public interface IStalkerGround
-    {
-        /// <summary>A place in its own space now, kept where the world keeps it (on the floor under it), so it stays put however it moves and the world turns.</summary>
-        Vec3d Hold(Vec3d here);
-        /// <summary>A kept place, in its own space now.</summary>
-        Vec3d Recall(Vec3d held);
-        /// <summary>Where to head next for a place: the place itself if it can walk there straight, else the next turn of the passages.</summary>
-        Vec3d Way(Vec3d place);
-        /// <summary>Whether it could lunge straight at a place from where it stands: no wall, pit or other level between.</summary>
-        bool Straight(Vec3d place);
-    }
-
-    /// <summary>
     /// A Blind stalker's mind. Plain C#, no Unity types.
     ///
     /// It cannot see. It hears (further for louder; less with a gill gone) and, inside <see cref="StalkerRules.senseRange"/>,
@@ -183,7 +166,7 @@ namespace OrbitalAnte.Creatures
         /// Out on a world (Ralph loop pass 11), the ground it walks: where places are kept and how it finds its way round
         /// walls to them. Null in the practice range, where every rule is as it was.
         /// </summary>
-        public IStalkerGround Ground;
+        public ICaveGround Ground;
 
         /// <summary>
         /// The place it has in mind is one it will not or cannot reach: pulled in to where it roams (someone beyond it), or

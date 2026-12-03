@@ -720,3 +720,67 @@ the worlds.
 **Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: the Cave hunter
 in the networks and the Ambusher on soft ground (gap 13), the stalker hearing soldiers who fire, a stalker in the old
 single caves. Next pass: the Cave hunter in the cave networks, on pass 11's cave rules (line 4).
+
+## Pass 12 (3 Dec 2026): the Cave hunter in the cave networks
+
+**Gap closed:** gap 13 in part. The cave networks had one animal, the Blind stalker, which hunts by ear; the Cave
+hunter, built from the giant centipede and the brief's cave animal, fought only in the practice range.
+
+**Built** (report `docs/reports/cave-hunter.md`):
+
+- Which animal lives in a network (`CaveField.KindOf`, from the haunt's own seed, apart from the room's pick and the
+  lot, so a stalker's lair, lot and seed are what they were): the hunter in most lava tubes (the Moon and Mars, 0.8), in
+  few karst or ice caves (Earth 0.3, Ganymede 0.2). A lair too small for its body whichever way it lies is the
+  stalker's. A woken animal is laid where its whole body lies in the cave's air (`LieIn`, `BodyFits`).
+- The shared ground (`Creatures/CaveGround.cs`, `ICaveGround`): places held on the floor, the way along the passages,
+  the strike's straight line inside `OA.Cave.Line`, and one step for both kinds that writes nothing when nothing is
+  asked. A stale straight plan is never trusted (`CaveFooting.StraightThere`).
+- The hunter's brain in a cave (`HunterBrain` with a `Ground`): it sees through no rock, from nearer in the dark and from
+  nearer still a crouched or prone player until it has spotted them; calls once as it sees someone afresh
+  (`creature.hunter.spot`, a dry chitter, held to the marks by `qa.py`'s new `calls`); strikes only along a straight
+  line at someone on its own level and never at the floor under someone held up; goes round by the passages to someone
+  over or under it on another level, waiting only where no way leads round; goes on to where it last saw someone, looks
+  about 2.5 s and gives up; takes a shot as one place, where the shot came from; runs back 4 m after a strike and comes
+  again; prowls round its lair, and lies still while nobody is in its cave.
+- Both cave animals' bodies lie on the very path their heads took (`FollowPath`), never dragged through a bend's rock.
+- Its pay follows the stalker's: held up counts only on the jets, for both kinds (`CannotFollow`, `PlayerOnJets`), so a
+  kill late in a jump over it pays. The camps: it sees soldiers through the network's rock and its looks never fall on
+  its own look's frame. The playtest log counts its calls and the time from a call to its warning.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,362 tests, 3,361 passed, 1 skipped (the cabin bake check), before the pass's two
+  last fixes; after them the classes they touch were run again, 144 of 144. New: `CaveHunterTests` (30, in the same
+  class as `CaveCreatureTests`, on the real networks), and additions to `CaveCreatureTests` (every length of the
+  stalker's body checked against the rock), `CampFightWiringTests`, `CreatureKillTests` and `PlaytestLogTests`.
+- `tools/audio/qa.py`: PASS, the call against every mark.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- game-designer: a hit gave it the player's live place through the rock (now one place, where the shot came from), it
+  was silent until it reared (its call), which kind lives where was a coin flip (by the kind of cave), it stopped looking
+  on arrival (it looks about), a jump on the Moon could cost a kill's pay (only the jets count): applied. A skitter of its
+  legs: deferred (a voice that follows it, judged against the music on the Deck). Its aim and the stalker's tell, both a
+  double click, are 7.8 to 8.4 apart by `qa.py`: for the ear on the Deck. Shot from outside a way in, it paces in the
+  mouth for 24 s: a question for the playtest.
+- unity-reviewer: a prone player never bitten, its body in the rock, the game and the tests disagreeing on its sight in
+  the dark, a stale straight plan, a resting root written every frame, hitboxes lagging in the dark, a rear at its own
+  feet in the practice range: applied (the first measured with no fault on the walls as built, and kept as the safer
+  line).
+- deck-performance: it never rested cheaply, four quarter-second checks on one frame, wake checks with the slot full:
+  applied. The run-back search, a wake in one frame and up to four plans a second: kept, each with its marker and what
+  to try if the Deck says it is dear (the budget's "Cave creatures").
+- Two faults came after the reviews and were measured and tested rather than reviewed again: under a shaft it stared up
+  at someone for good where the stalker went round and bit (now it bites at the same three shafts' mouths as the
+  stalker, and is kept at the same three), and 4 of 520 lairs on six seeds were too small for its body (now the
+  stalker's).
+
+**Scores after:** see `scorecard.md`, pass 12. All stay: line 4 still has the Ambusher on soft ground and the stalker
+hearing soldiers who fire.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: the hunter's
+drop from a cave roof and the skitter of its legs (the brief), the Ambusher on soft ground (gap 13), the stalker hearing
+soldiers who fire (gap 12), either kind in the old single caves. Next pass: the stalker hearing soldiers who fire (a
+plan to lure it into a camp, pass 11's design review), or the Ambusher on soft ground if the terrain can say where the
+ground is soft; whichever can be finished properly in one pass.

@@ -57,7 +57,7 @@ namespace OrbitalAnte.Creatures
     /// - The player's feet are their eye less its real height over them (<see cref="CombatWorld.PlayerEyeHeight"/>), so a
     ///   player lying flat is bitten where they lie.
     /// </summary>
-    public sealed class Stalker : MonoBehaviour, IWindup, ICreature, ICampFoe
+    public sealed class Stalker : MonoBehaviour, IWindup, ICreature, ICampFoe, ICaveDweller
     {
         /// <summary>Who pays for it, given by whatever woke it; null in the practice range.</summary>
         public CreatureCredit Credit { get; set; }
@@ -89,6 +89,8 @@ namespace OrbitalAnte.Creatures
         /// about for someone it has lost is not.
         /// </summary>
         public bool AwareOfPlayer => Alive && _camp.AfterPlayer && Brain != null && Hunting(Brain.Mode);
+        /// <summary>Lying still with nothing to hear and after nobody (a cave may give its place to a lair nearer the player).</summary>
+        public bool Idle => Alive && Brain != null && Brain.Mode == StalkerMode.Still && _camp.Person == null;
         /// <summary>Whom it is after, the player or one of the camps' soldiers, and whom its bite last landed on (Ralph loop pass 11).</summary>
         public CampSide Camp => _camp;
         readonly CampSide _camp = new CampSide();
@@ -115,7 +117,7 @@ namespace OrbitalAnte.Creatures
             set
             {
                 _footing = value ?? Footing.Flat;
-                if (Brain != null) Brain.Ground = _footing is CaveFooting cave ? new CaveGround(this, cave) : null;
+                if (Brain != null) Brain.Ground = _footing is CaveFooting cave ? new CaveGround(transform, cave, () => Steepest, BiteClimb) : null;
             }
         }
         Footing _footing = Footing.Flat;
@@ -137,8 +139,8 @@ namespace OrbitalAnte.Creatures
         const float BiteClimb = 1.2f;
         /// <summary>It heard or felt the player last frame (its look, for whom it is after).</summary>
         bool _heard;
-        /// <summary>In a cave: the player is somewhere it cannot follow (<see cref="CaveStep.OffFloor"/>), looked at four times a second.</summary>
-        bool _playerAway;
+        /// <summary>In a cave: where the player's boots are, to a walker on its floor (<see cref="CaveStep.FootOf"/>), looked at four times a second.</summary>
+        CaveFoot _playerFoot;
         float _awayLookedAt = -1f;
         const float AwayLookEvery = 0.25f;
         /// <summary>When a step of its was last refused, or it last gave a place up (game time): for a second after, being near the player is no answer.</summary>
@@ -436,7 +438,7 @@ namespace OrbitalAnte.Creatures
                 bool gaveUp = Brain.GaveUp;
                 if (refused || gaveUp) _thwartedAt = Time.time;
                 bool after = AwareOfPlayer || Brain.HeldBack || gaveUp;
-                _reach.Step(after, refused || gaveUp, across, rise, gaveUp ? Mathf.Min(0f, gained) : gained, _rules.lungeReach, BiteClimb, dt, PlayerAway(cave, eye),
+                _reach.Step(after, refused || gaveUp, across, rise, gaveUp ? Mathf.Min(0f, gained) : gained, _rules.lungeReach, BiteClimb, dt, CaveStep.CannotFollow(PlayerFoot(cave, eye), CombatWorld.PlayerOnJets),
                             Time.time - _thwartedAt > (float)LandReach.Window);
             }
         }
@@ -472,13 +474,15 @@ namespace OrbitalAnte.Creatures
         /// In a cave: whether the player is somewhere it cannot follow (out of the cave's air, over no floor it could reach,
         /// or held up more than its bite's climb over the floor under them), looked at four times a second.
         /// </summary>
-        bool PlayerAway(CaveFooting cave, Transform eye)
+        CaveFoot PlayerFoot(CaveFooting cave, Transform eye)
         {
-            if (_awayLookedAt >= 0f && Time.time - _awayLookedAt < AwayLookEvery) return _playerAway;
+            if (_awayLookedAt >= 0f && Time.time - _awayLookedAt < AwayLookEvery) return _playerFoot;
             _awayLookedAt = Time.time;
-            _playerAway = CaveStep.OffFloor(cave.Network, Held(cave, PlayerFeet(eye, cave.Up(eye.position))), BiteClimb);
-            return _playerAway;
+            _playerFoot = CaveStep.FootOf(cave.Network, Held(cave, PlayerFeet(eye, cave.Up(eye.position))), BiteClimb);
+            return _playerFoot;
         }
+
+        bool PlayerAway(CaveFooting cave, Transform eye) => PlayerFoot(cave, eye) != CaveFoot.OnFloor;
 
         StalkerSenses Senses(float dt, out Transform eye, out bool hostile)
         {
@@ -516,9 +520,15 @@ namespace OrbitalAnte.Creatures
 
         Vector3 HeadPoint() => _node[0] != null ? _node[0].position : transform.position;
 
+        /// <summary>
+        /// Where its bite is checked for a wall: the chest of someone standing or crouched, the back of someone lying flat,
+        /// never the floor under them, which any lump of a cave's floor would hide (Ralph loop pass 12's Unity review).
+        /// </summary>
+        static Vector3 BitePoint(Transform eye, Vector3 up) => PlayerFeet(eye, up) + up * Mathf.Clamp(CombatWorld.PlayerEyeHeight - 0.35f, 0.3f, 1.3f);
+
         void Bite(Transform eye, float damage)
         {
-            Vector3 from = HeadPoint() + transform.up * 0.2f, chest = eye.position - transform.up * 0.35f;
+            Vector3 from = HeadPoint() + transform.up * 0.2f, chest = BitePoint(eye, transform.up);
             // Never through a wall.
             if (Physics.Linecast(from, chest, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return;
             Audio.AudioDirector.Play("gore.splat", chest, 0.5f, 1.0f);
@@ -564,90 +574,17 @@ namespace OrbitalAnte.Creatures
 
         /// <summary>
         /// In a cave network (Ralph loop pass 11): its floor and walls are the network's own shape, felt for as it goes
-        /// (<see cref="CaveStep"/>), so it needs none of the walls' colliders (they are made only near the player). Upright to
-        /// its world, it turns about the world's up. The answer is how far it really went, in its own frame after the turn,
-        /// the climb included, so its body follows the floor up and down.
+        /// (<see cref="CaveGround.Walk"/>, shared with the Cave hunter). The answer is how far it really went, in its own frame
+        /// after the turn, the climb included, so its body follows the floor up and down.
         /// </summary>
-        Vector3 MoveInCave(CaveFooting cave, in StalkerOrders orders, float dt)
-        {
-            Vector3 at = transform.position, up = cave.Up(at);
-            Vector3 ahead = Vector3.ProjectOnPlane(transform.forward, up);
-            if (ahead.sqrMagnitude < 1e-8f) ahead = Vector3.ProjectOnPlane(-transform.up, up);
-            Quaternion facing = Quaternion.LookRotation(ahead.normalized, up);
-            if (orders.TurnRate != 0.0) facing = Quaternion.AngleAxis((float)orders.TurnRate * Mathf.Rad2Deg * dt, up) * facing;
-            transform.rotation = facing;
-            Vector3 step = facing * (V(orders.Velocity) * dt);
-            step -= up * Vector3.Dot(step, up);
-            if (step.sqrMagnitude <= 1e-12f)
-            {
-                _blocked = false;
-                return Vector3.zero;
-            }
-            Vec3d from = Held(cave, at);
-            if (CaveStep.Try(cave.Network, from, Held(cave, at + step) - from, Steepest, out Vec3d floor) != CaveStepResult.Taken) return Refused();
-            Vector3 ground = cave.Recall(SpaceConvert.ToVector3(floor));
-            _blocked = false;
-            transform.position = ground;
-            return transform.InverseTransformDirection(ground - at);
-        }
-
-        Vector3 Refused()
-        {
-            _blocked = true;
-            return Vector3.zero;
-        }
+        Vector3 MoveInCave(CaveFooting cave, in StalkerOrders orders, float dt) => CaveGround.Walk(transform, cave, V(orders.Velocity), orders.TurnRate, dt, Steepest, out _blocked);
 
         /// <summary>A point in world space in its world's own space (the network's), as the network's sums want it.</summary>
-        static Vec3d Held(CaveFooting cave, Vector3 world) => SpaceConvert.ToVec3d(cave.Hold(world));
-
-        /// <summary>
-        /// The cave network, for its brain (Ralph loop pass 11): places kept in the world's own space on the floor under them,
-        /// the way along the passages (<see cref="CaveFooting.Toward"/>: routes remembered, and the searches shared with
-        /// every walker in every cave, at most two a frame), and whether a lunge would go straight (asked again when the
-        /// place moves or a fifth of a second has gone).
-        /// </summary>
-        sealed class CaveGround : IStalkerGround
-        {
-            readonly Stalker _who;
-            readonly CaveFooting _cave;
-            Vector3 _straightTo;
-            float _straightAt = -1f;
-            bool _straight;
-
-            public CaveGround(Stalker who, CaveFooting cave)
-            {
-                _who = who;
-                _cave = cave;
-            }
-
-            Transform Me => _who.transform;
-
-            public Vec3d Hold(Vec3d here)
-            {
-                Vec3d held = Held(_cave, Me.TransformPoint(V(here)));
-                // On the floor under it, where it can be walked to (a place pulled in to where it roams may be in the air).
-                return _cave.Network.FeetAt(held, out Vec3d floor, 4.0) ? floor : held;
-            }
-
-            public Vec3d Recall(Vec3d held) => D(Me.InverseTransformPoint(_cave.Recall(SpaceConvert.ToVector3(held))));
-
-            public Vec3d Way(Vec3d place) => D(Me.InverseTransformPoint(_cave.Toward(Me.position, Me.TransformPoint(V(place)))));
-
-            public bool Straight(Vec3d place)
-            {
-                Vector3 to = _cave.Hold(Me.TransformPoint(V(place)));
-                if (_straightAt >= 0f && Time.time - _straightAt < 0.2f && (to - _straightTo).sqrMagnitude < 0.25f) return _straight;
-                _straightAt = Time.time;
-                _straightTo = to;
-                // Its own room for a lunge (CaveStep.LungeClear), not a person's (the planner's ClearBetween).
-                _straight = CaveStep.LungeClear(_cave.Network, Held(_cave, Me.position), SpaceConvert.ToVec3d(to), _who.Steepest, BiteClimb);
-                return _straight;
-            }
-        }
+        static Vec3d Held(CaveFooting cave, Vector3 world) => CaveGround.Held(cave, world);
 
         void Pose(float dt, in StalkerOrders orders, Vector3 velocity)
         {
-            var input = new StalkerAnimInput { Velocity = D(velocity), TurnRate = orders.TurnRate, Mode = orders.Mode, T = orders.T, HasPlace = orders.HasPlace, Place = orders.Place, Aware = orders.Aware, Took = orders.Took };
+            var input = new StalkerAnimInput { Velocity = D(velocity), TurnRate = orders.TurnRate, Mode = orders.Mode, T = orders.T, HasPlace = orders.HasPlace, Place = orders.Place, Aware = orders.Aware, Took = orders.Took, FollowPath = _footing is CaveFooting };
             _animator.Update(Body, input, dt, _pose);
             for (int i = 0; i < _pose.Nodes; i++)
                 if (_node[i] != null) _node[i].SetLocalPositionAndRotation(V(_pose.NodePosition[i]), Q(_pose.NodeRotation[i]));

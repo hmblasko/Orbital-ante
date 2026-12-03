@@ -11,10 +11,24 @@ using UnityEngine;
 namespace OrbitalAnte.Creatures
 {
     /// <summary>
-    /// The creatures of the cave networks on the worlds of the solar system (Ralph loop pass 11, gap 13): so far the Blind
-    /// stalker, one to a network, in a dark room of its own (<see cref="CaveField"/>). More of the networks are lived in at
-    /// each ante, as on the land; this wakes a network's animal when the player comes near its room and its walls are up,
-    /// puts it away when they leave, and remembers the ones that were killed for the rest of the run.
+    /// A creature of the cave networks (Ralph loop pass 12: the Blind stalker and the Cave hunter): what
+    /// <see cref="CaveCreatures"/> asks of whichever kind it woke, beside the camps' fight (<see cref="ICampFoe"/>).
+    /// </summary>
+    public interface ICaveDweller : ICampFoe
+    {
+        /// <summary>After the player: the music hears it as being hunted, and the fight is held between its strikes.</summary>
+        bool AwareOfPlayer { get; }
+        /// <summary>After nobody and doing nothing much: it may give its place to a lair nearer the player.</summary>
+        bool Idle { get; }
+    }
+
+    /// <summary>
+    /// The creatures of the cave networks on the worlds of the solar system (Ralph loop pass 11, gap 13): the Blind stalker
+    /// (pass 11), which hunts by ear, and the Cave hunter (pass 12), which hunts by sight, one to a network, in a dark room
+    /// of its own (<see cref="CaveField"/>; which of the two is the network's own seeded draw, <see cref="CaveField.KindOf"/>).
+    /// More of the networks are lived in at each ante, as on the land; this wakes a network's animal when the player comes
+    /// near its room and its walls are up, puts it away when they leave, and remembers the ones that were killed for the
+    /// rest of the run.
     ///
     /// - An animal is a child of its world, so it is carried round with it, and walks the network's own floor
     ///   (<see cref="CaveFooting"/>), which needs no colliders, so it keeps to the cave however far off it is awake.
@@ -44,7 +58,9 @@ namespace OrbitalAnte.Creatures
 
         sealed class Live
         {
-            public Stalker Who;
+            /// <summary>The animal (Unity's own null says it was destroyed), and the same as a cave creature.</summary>
+            public MonoBehaviour Who;
+            public ICaveDweller Dweller;
             public int Body, Haunt;
         }
 
@@ -67,8 +83,8 @@ namespace OrbitalAnte.Creatures
             {
                 for (int i = 0; i < _live.Count; i++)
                 {
-                    Stalker who = _live[i].Who;
-                    if (who != null && who.AwareOfPlayer) return true;
+                    Live l = _live[i];
+                    if (l.Who != null && l.Dweller.AwareOfPlayer) return true;
                 }
                 return false;
             }
@@ -87,13 +103,15 @@ namespace OrbitalAnte.Creatures
                 float near = CampFight.Rules.nearFight;
                 for (int i = 0; i < _live.Count; i++)
                 {
-                    Stalker who = _live[i].Who;
-                    if (who == null || !who.Alive || who.Camp.Person == null) continue;
-                    if ((who.AimPoint - eye.position).sqrMagnitude <= near * near) return true;
+                    Live l = _live[i];
+                    if (l.Who == null || !l.Dweller.Alive || l.Dweller.Camp.Person == null) continue;
+                    if ((l.Dweller.AimPoint - eye.position).sqrMagnitude <= near * near) return true;
                 }
                 return false;
             }
         }
+
+        static readonly Planets.CaveStyle[] CaveStyles = { Planets.CaveStyle.LavaTube, Planets.CaveStyle.Karst, Planets.CaveStyle.Ice };
 
         public static CaveCreatures Build(SolarSystemWorld world, CreatureConfig config)
         {
@@ -102,8 +120,20 @@ namespace OrbitalAnte.Creatures
             var caves = go.AddComponent<CaveCreatures>();
             caves._world = world;
             caves._config = config;
-            // Read the model while the run is being got ready, not on the frame the first one comes into range.
-            if (config != null && config.caves.creaturesInCaves) ModelLibrary.MaterialFor(CaveField.ModelOf(CaveKind.Stalker));
+            // Read the models while the run is being got ready, not on the frame the first one comes into range.
+            if (config != null && config.caves.creaturesInCaves)
+            {
+                // (Whichever kinds the kinds of cave can hold: the lava tubes, the karst and the ice.)
+                bool hunters = false, stalkers = false;
+                foreach (Planets.CaveStyle style in CaveStyles)
+                {
+                    float share = config.caves.HunterShare(style);
+                    hunters |= share > 0f;
+                    stalkers |= share < 1f;
+                }
+                if (stalkers) ModelLibrary.MaterialFor(CaveField.ModelOf(CaveKind.Stalker));
+                if (hunters) ModelLibrary.MaterialFor(CaveField.ModelOf(CaveKind.Hunter));
+            }
             return caves;
         }
 
@@ -197,21 +227,23 @@ namespace OrbitalAnte.Creatures
             if (best < 0) return;
             CaveHaunt haunt = w.Haunts[best];
             CaveNetwork network = w.Networks[haunt.Network];
+            Vec3d eye = EyeIn(here, at);
+            // The slot is the Deck's, not the design's: one lying still far off gives it up to a lair nearer by giveWayBy.
+            // Asked first, so a full slot with nobody to give way costs nothing more (Ralph loop pass 12's Deck review).
+            int idle = -1;
+            if (_live.Count >= rules.liveCap)
+            {
+                idle = GiveWay(body, here, at, eye, Mathf.Sqrt(nearest), rules);
+                if (idle < 0) return;
+            }
             Transform world = surface.Body.transform;
             var footing = new CaveFooting(world, surface, network, haunt.Room) { OneWalker = true };
             Vector3 place = PlaceIn(world, network, footing, haunt, out Quaternion facing);
             // Never where the player could watch it appear, near or far: it waits until rock stands between their eye and
             // both the middle of its room and where it will lie.
-            Vec3d eye = EyeIn(here, at);
             Vec3d lies = SpaceConvert.ToVec3d(here.InverseTransformPoint(place));
             if (CaveField.InView(network, eye, haunt.Room) || !CaveField.RockBetween(network, eye, lies + lies.Normalized * 0.5)) return;
-            if (_live.Count >= rules.liveCap)
-            {
-                // The slot is the Deck's, not the design's: one lying still far off gives it up to a lair nearer by giveWayBy.
-                int idle = GiveWay(body, here, at, eye, Mathf.Sqrt(nearest), rules);
-                if (idle < 0) return;
-                PutAway(idle);
-            }
+            if (idle >= 0) PutAway(idle);
             Wake(w, surface, body, best, footing, place, facing);
         }
 
@@ -225,9 +257,9 @@ namespace OrbitalAnte.Creatures
         }
 
         /// <summary>
-        /// The one awake that may give up its place to a lair <paramref name="nearer"/> metres from the player: lying still
-        /// and after nobody, further off than that by <see cref="CaveFieldRules.giveWayBy"/>, with rock between it and the
-        /// player's eye. -1 if none.
+        /// The one awake that may give up its place to a lair <paramref name="nearer"/> metres from the player: after nobody
+        /// (<see cref="ICaveDweller.Idle"/>), further off than that by <see cref="CaveFieldRules.giveWayBy"/>, with rock between
+        /// it and the player's eye. -1 if none.
         /// </summary>
         int GiveWay(int body, Transform here, Vector3 at, Vec3d eye, float nearer, CaveFieldRules rules)
         {
@@ -235,10 +267,8 @@ namespace OrbitalAnte.Creatures
             for (int i = 0; i < _live.Count; i++)
             {
                 Live l = _live[i];
-                Stalker who = l.Who;
-                if (who == null || l.Body != body || !who.Alive || who.Brain == null) continue;
-                if (who.Brain.Mode != StalkerMode.Still || who.Camp.Person != null) continue;
-                Vector3 its = here.InverseTransformPoint(who.transform.position);
+                if (l.Who == null || l.Body != body || !l.Dweller.Idle) continue;
+                Vector3 its = here.InverseTransformPoint(l.Who.transform.position);
                 if ((its - at).sqrMagnitude < least * least) continue;
                 if (!_worlds.TryGetValue(l.Body, out World was) || was == null) continue;
                 Vec3d lies = SpaceConvert.ToVec3d(its);
@@ -260,19 +290,15 @@ namespace OrbitalAnte.Creatures
         /// <summary>
         /// Where a haunt's animal lies when woken (world space): somewhere on its room's floor, facing some seeded way, both
         /// from the haunt's own seed, on the floor as it really is (the room's planned floor keeps a little of the walls'
-        /// lumps, a tenth of a metre or so either way).
+        /// lumps, a tenth of a metre or so either way), turned until its whole body lies in the cave's air
+        /// (<see cref="CaveField.LieIn"/>).
         /// </summary>
         static Vector3 PlaceIn(Transform world, CaveNetwork network, CaveFooting footing, in CaveHaunt haunt, out Quaternion facing)
         {
-            var random = new SeededRandom(haunt.Seed);
-            double angle = random.NextDouble() * System.Math.PI * 2.0, facingAngle = random.NextDouble() * System.Math.PI * 2.0;
-            Vector3 place = footing.InRoom(angle, 0.15 + 0.35 * random.NextDouble());
-            if (network.FeetAt(SpaceConvert.ToVec3d(world.InverseTransformPoint(place)), out Vec3d floor))
-                place = world.TransformPoint(SpaceConvert.ToVector3(floor));
+            Vec3d at = CaveField.LieIn(network, haunt, out Vec3d way, out _);
+            Vector3 place = world.TransformPoint(SpaceConvert.ToVector3(at));
             Vector3 up = footing.Up(place);
-            CaveChamber room = network.Chambers[haunt.Room];
-            Vector3 along = world.TransformDirection(SpaceConvert.ToVector3(room.Long * System.Math.Cos(facingAngle) + room.Short * System.Math.Sin(facingAngle)));
-            along = Vector3.ProjectOnPlane(along, up);
+            Vector3 along = Vector3.ProjectOnPlane(world.TransformDirection(SpaceConvert.ToVector3(way)), up);
             if (along.sqrMagnitude < 1e-6f) along = Vector3.ProjectOnPlane(world.right, up);
             facing = Quaternion.LookRotation(along.normalized, up);
             return place;
@@ -282,25 +308,50 @@ namespace OrbitalAnte.Creatures
         {
             CaveHaunt haunt = w.Haunts[index];
             CaveFieldRules rules = _config.caves;
-            Stalker stalker = Stalker.Create(place, facing, w.Root, _config, "Stalker " + haunt.Network);
-            if (stalker == null)
-            {
-                // No model in this build: do not ask again.
-                w.Gone[index] = true;
-                return;
-            }
-            stalker.Footing = footing;
-            stalker.Steepest = rules.steepest;
-            stalker.SoldierNoise = rules.soldierNoise;
-            // The whole network is its range unless the dial gives it a territory.
-            stalker.Roam = rules.roam > 0f ? rules.roam : double.PositiveInfinity;
-            stalker.Credit = new CreatureCredit(CaveField.ModelOf(haunt.Kind), body, TaskIds.CaveCreature(w.Id, haunt.Network));
+            string kind = CaveField.ModelOf(haunt.Kind);
+            var credit = new CreatureCredit(kind, body, TaskIds.CaveCreature(w.Id, haunt.Network));
             World there = w;
             int hauntIndex = index;
-            stalker.Died += _ => there.Gone[hauntIndex] = true;
+            MonoBehaviour who;
+            ICaveDweller dweller;
+            if (haunt.Kind == CaveKind.Hunter)
+            {
+                // It hunts by sight, anywhere in its network (the stalker's territory dial is the stalker's).
+                Hunter hunter = Hunter.Create(place, facing, w.Root, _config, haunt.Seed, "Hunter " + haunt.Network);
+                if (hunter == null)
+                {
+                    // No model in this build: do not ask again.
+                    w.Gone[index] = true;
+                    return;
+                }
+                hunter.Footing = footing;
+                hunter.Steepest = rules.steepest;
+                hunter.Credit = credit;
+                hunter.Died += _ => there.Gone[hauntIndex] = true;
+                who = hunter;
+                dweller = hunter;
+            }
+            else
+            {
+                Stalker stalker = Stalker.Create(place, facing, w.Root, _config, "Stalker " + haunt.Network);
+                if (stalker == null)
+                {
+                    w.Gone[index] = true;
+                    return;
+                }
+                stalker.Footing = footing;
+                stalker.Steepest = rules.steepest;
+                stalker.SoldierNoise = rules.soldierNoise;
+                // The whole network is its range unless the dial gives it a territory.
+                stalker.Roam = rules.roam > 0f ? rules.roam : double.PositiveInfinity;
+                stalker.Credit = credit;
+                stalker.Died += _ => there.Gone[hauntIndex] = true;
+                who = stalker;
+                dweller = stalker;
+            }
             w.Awake[index] = true;
-            _live.Add(new Live { Who = stalker, Body = body, Haunt = index });
-            if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.Woke(stalker, CaveField.ModelOf(haunt.Kind), surface.Body.Spec.displayName, body);
+            _live.Add(new Live { Who = who, Dweller = dweller, Body = body, Haunt = index });
+            if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.Woke(who, kind, surface.Body.Spec.displayName, body);
         }
     }
 }

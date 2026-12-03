@@ -7,8 +7,8 @@ namespace OrbitalAnte.Tests.EditMode
 {
     /// <summary>
     /// The Unity side of the camps' fight with the creatures (Ralph loop pass 10; the Blind stalker of the caves joined it in
-    /// pass 11), held by reading the game's code: it needs the engine to run, so its promises are checked where they are
-    /// written. A soldier's bullet stops at one of the five and says who fired it; nothing a soldier or a creature does to the other is the player's hit; a
+    /// pass 11, the Cave hunter in pass 12), held by reading the game's code: it needs the engine to run, so its promises are
+    /// checked where they are written. A soldier's bullet stops at one of the six and says who fired it; nothing a soldier or a creature does to the other is the player's hit; a
     /// warning at a soldier is heard, and put on the visor only once its strike could reach the player; a squad busy with
     /// a creature still answers the player and still announces a heavy shot; a creature a soldier kills is still heard by
     /// whoever pays for it, as an assist.
@@ -18,10 +18,13 @@ namespace OrbitalAnte.Tests.EditMode
         const StringComparison Ordinal = StringComparison.Ordinal;
         /// <summary>Every creature class: the walkers (the Strider and the Sprinter) and the seven others.</summary>
         static readonly string[] CreatureClasses = { "Walker", "Roller", "Screamer", "Hunter", "Stalker", "Ambusher", "Maw", "Biter" };
-        /// <summary>The creatures that fight the camps: the four of the land, and the Blind stalker of the caves (pass 11).</summary>
-        static readonly string[] CampFoes = { "Walker", "Roller", "Screamer", "Stalker" };
+        /// <summary>
+        /// The creatures that fight the camps: the four of the land, and the caves' two, the Blind stalker (pass 11) and the
+        /// Cave hunter (pass 12).
+        /// </summary>
+        static readonly string[] CampFoes = { "Walker", "Roller", "Screamer", "Stalker", "Hunter" };
         /// <summary>The rest, which take no part in it: soldiers' bullets pass through them, as before.</summary>
-        static readonly string[] Others = { "Hunter", "Ambusher", "Maw", "Biter" };
+        static readonly string[] Others = { "Ambusher", "Maw", "Biter" };
 
         /// <summary>
         /// How each camp foe's brain is told where the player is, and the guard that keeps it to the player's own hit: the

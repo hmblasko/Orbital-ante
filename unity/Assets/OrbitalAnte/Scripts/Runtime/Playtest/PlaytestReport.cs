@@ -471,12 +471,14 @@ namespace OrbitalAnte.Playtest
             if (a.WokeAt >= 0f) parts.Add((a.InTheRange ? "laid out " : "woke ") + PlaytestLog.Minutes(a.WokeAt) + " at " + PlaytestLog.Metres(a.WokeFrom));
             else parts.Add("met at its first warning or hit");
             parts.Add(a.SeenAt >= 0f ? "first in view " + PlaytestLog.Minutes(a.SeenAt) + " at " + PlaytestLog.Metres(a.SeenFrom) : "never in view");
-            parts.Add(a.NoticedAt >= 0f ? "after you from " + PlaytestLog.Minutes(a.NoticedAt) : NoticeWords(a));
+            // (Every kind says when it is after the player, since the Cave hunter's of Ralph loop pass 12.)
+            parts.Add(a.NoticedAt >= 0f ? "after you from " + PlaytestLog.Minutes(a.NoticedAt) : "never after you");
             Lines(sb, parts);
 
             parts.Clear();
             parts.Add(a.TotalHits > 0 ? "shot: " + HitWords(a) : "not shot");
             if (a.IsGroup) parts.Add(PlaytestLog.N(a.Kills) + " fish killed" + (a.Kills > 0 ? " (" + PackPay(log, a) + ")" : ""));
+            if (a.Calls > 0) parts.Add(CallWords(a));
             if (a.Warnings > 0 || a.IsGroup) parts.Add(WarningWords(log, a));
             if (a.DamageToYou > 0f) parts.Add("hurt you " + PlaytestLog.Amount(a.DamageToYou));
             if (a.AimLineShown) parts.Add("an aim line named it");
@@ -504,17 +506,26 @@ namespace OrbitalAnte.Playtest
             sb.Append("    ").Append(EndWords(a)).Append(".\n");
         }
 
+        /// <summary>
+        /// A sight hunter's calls as it saw the player afresh (Ralph loop pass 12): how many, from how far the first, and
+        /// how long from a call to the warning after it (the time the call gave).
+        /// </summary>
+        public static string CallWords(AnimalRecord a)
+        {
+            var words = new StringBuilder();
+            words.Append("saw you and called ").Append(Count(a.Calls, "time", "times")).Append(" (the first ").Append(PlaytestLog.Metres(a.FirstCallFrom)).Append(" off)");
+            if (a.CallToWarning.Count == 0) return words.Append(", no warning within ").Append(PlaytestLog.Seconds(PlaytestLog.CallHold)).Append(" of a call").ToString();
+            var after = new List<float>(a.CallToWarning);
+            after.Sort();
+            words.Append(", a warning ").Append(PlaytestLog.Seconds(MiddleOf(after))).Append(" after a call in the middle (soonest ").Append(PlaytestLog.Seconds(after[0]))
+                 .Append(", ").Append(PlaytestLog.N(after.Count)).Append(" of the calls followed by one within ").Append(PlaytestLog.Seconds(PlaytestLog.CallHold)).Append(')');
+            return words.ToString();
+        }
+
         static void Lines(StringBuilder sb, List<string> parts)
         {
             if (parts.Count == 0) return;
             sb.Append("    ").Append(string.Join("; ", parts)).Append(".\n");
-        }
-
-        /// <summary>Why "after you" is not counted for the kinds that do not say it (the Cave hunter has no state for it).</summary>
-        static string NoticeWords(AnimalRecord a)
-        {
-            string kind = a.IsGroup ? PlaytestLog.MemberOf(a.Kind) : a.Kind;
-            return kind == "Hunter" ? "whether it was after you is not read for this kind" : "never after you";
         }
 
         static string HitWords(AnimalRecord a)

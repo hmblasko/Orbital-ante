@@ -1047,6 +1047,33 @@ namespace OrbitalAnte.Tests
         }
 
         [Test]
+        public void ASightHuntersCalls_AreCounted_WithTheTimeEachGaveBeforeTheWarningAfterIt()
+        {
+            PlaytestLog log = NewLog();
+            var hunter = new Thing("hunter");
+            var quiet = new Thing("quiet");
+            log.Woke(0f, hunter, "Hunter", "Moon", 1, 60f, false);
+            log.Woke(0f, quiet, "Hunter", "Moon", 1, 60f, false);
+            log.Spotted(new Moment(10f, 10f), hunter, "Hunter", "Moon", 1, 31.4f);
+            log.Warning(new Moment(13f, 12.5f), hunter, "Hunter", "Moon", 1, null, WindupStage.None, WindupStage.Winding, 0f, 3f);
+            // A second call whose warning comes too long after it to be said to follow from it.
+            log.Spotted(new Moment(40f, 39f), hunter, "Hunter", "Moon", 1, 12f);
+            log.Warning(new Moment(70f, 39f + PlaytestLog.CallHold + 1f), hunter, "Hunter", "Moon", 1, null, WindupStage.None, WindupStage.Winding, 0f, 3f);
+            log.Spotted(new Moment(5f, 5f), quiet, "Hunter", "Moon", 1, 20f);
+            AnimalRecord a = log.Find(hunter);
+            Assert.AreEqual(2, a.Calls);
+            Assert.AreEqual(31.4f, a.FirstCallFrom, 1e-6f);
+            CollectionAssert.AreEqual(new[] { 2.5f }, a.CallToWarning, "game seconds, and only for a warning within the hold");
+            string words = PlaytestReport.CallWords(a);
+            StringAssert.Contains("saw you and called 2 times (the first 31 m off)", words);
+            StringAssert.Contains("a warning 2.5 s after a call in the middle (soonest 2.5 s, 1 of the calls followed by one within 20.0 s)", words);
+            StringAssert.Contains("saw you and called 1 time (the first 20 m off), no warning within 20.0 s of a call", PlaytestReport.CallWords(log.Find(quiet)));
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains(words, report);
+            StringAssert.Contains("Hunter #1 sees you and calls, 31 m off", report);
+        }
+
+        [Test]
         public void WhetherPeopleOrTheCreatureCameFirst_IsKept()
         {
             PlaytestLog log = NewLog();

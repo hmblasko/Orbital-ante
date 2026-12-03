@@ -17,6 +17,12 @@ namespace OrbitalAnte.Creatures
         public bool Aware;
         /// <summary>It has just taken a new place: its gills kick out.</summary>
         public bool Took;
+        /// <summary>
+        /// Every length lies on the very ground its head went over (Ralph loop pass 12, in a cave: a body dragged along
+        /// behind its head cut the inside of every bend and swept through the walls of a passage as it turned about at a
+        /// way in's mouth). Off: each length is drawn along behind the one in front, as it always was (the practice range).
+        /// </summary>
+        public bool FollowPath;
     }
 
     /// <summary>Where every piece of a Blind stalker is, in creature space. Only the first <see cref="Nodes"/> nodes are filled.</summary>
@@ -71,7 +77,7 @@ namespace OrbitalAnte.Creatures
         // what it always was.
         const int Trail = 96;
         const double TrailStep = 0.1;
-        readonly double[] _trailS = new double[Trail], _trailY = new double[Trail];
+        readonly double[] _trailS = new double[Trail], _trailY = new double[Trail], _trailX = new double[Trail], _trailZ = new double[Trail];
         int _trailCount, _trailLast;
         double _py, _travelled;
         readonly double[] _ny = new double[StalkerLayout.Nodes];
@@ -125,10 +131,58 @@ namespace OrbitalAnte.Creatures
         void Remember()
         {
             if (_trailCount > 0 && _travelled - _trailS[_trailLast] < TrailStep) return;
+            Keep(_travelled, _px, _py, _pz);
+        }
+
+        void Keep(double s, double x, double y, double z)
+        {
             _trailLast = (_trailLast + 1) % Trail;
-            _trailS[_trailLast] = _travelled;
-            _trailY[_trailLast] = _py;
+            _trailS[_trailLast] = s;
+            _trailX[_trailLast] = x;
+            _trailY[_trailLast] = y;
+            _trailZ[_trailLast] = z;
             if (_trailCount < Trail) _trailCount++;
+        }
+
+        /// <summary>
+        /// Where along the ground its head was, <paramref name="back"/> metres back along the way it came (the chain's own
+        /// frame); past the oldest point kept, on along the line from the two oldest.
+        /// </summary>
+        void PointBack(double back, out double x, out double z)
+        {
+            double s = _travelled - back, laterS = _travelled, laterX = _px, laterZ = _pz;
+            for (int k = 0; k < _trailCount; k++)
+            {
+                int i = (_trailLast - k + Trail) % Trail;
+                double si = _trailS[i];
+                if (si <= s)
+                {
+                    double span = laterS - si, f = span > 1e-9 ? (s - si) / span : 0.0;
+                    x = _trailX[i] + (laterX - _trailX[i]) * f;
+                    z = _trailZ[i] + (laterZ - _trailZ[i]) * f;
+                    return;
+                }
+                if (k == _trailCount - 1)
+                {
+                    // Further back than anything kept: straight on from the oldest.
+                    double ox = _trailX[i], oz = _trailZ[i], dx = ox - laterX, dz = oz - laterZ, run = laterS - si;
+                    double d = Math.Sqrt(dx * dx + dz * dz);
+                    if (d < 1e-9 || run < 1e-9)
+                    {
+                        dx = -Math.Sin(_heading);
+                        dz = -Math.Cos(_heading);
+                        d = 1.0;
+                    }
+                    x = ox + dx / d * (si - s);
+                    z = oz + dz / d * (si - s);
+                    return;
+                }
+                laterS = si;
+                laterX = _trailX[i];
+                laterZ = _trailZ[i];
+            }
+            x = _px - Math.Sin(_heading) * back;
+            z = _pz - Math.Cos(_heading) * back;
         }
 
         static double Smooth(double x)
@@ -165,11 +219,16 @@ namespace OrbitalAnte.Creatures
 
         void LayOut()
         {
+            // Straight out behind the head; and the way it came, the same line (so a body that follows its head's path has
+            // one to lie on from the first frame; its heights are the head's, as they always were).
             for (int i = 0; i < StalkerLayout.Nodes; i++)
             {
                 _gx[i] = _px - Math.Sin(_heading) * i * StalkerLayout.Spacing;
                 _gz[i] = _pz - Math.Cos(_heading) * i * StalkerLayout.Spacing;
             }
+            int behind = Math.Min(Trail, (int)Math.Ceiling(StalkerLayout.Nodes * StalkerLayout.Spacing / TrailStep) + 2);
+            for (int k = behind - 1; k >= 1; k--)
+                Keep(_travelled - k * TrailStep, _px - Math.Sin(_heading) * k * TrailStep, _py, _pz - Math.Cos(_heading) * k * TrailStep);
             for (int leg = 0; leg < StalkerLayout.Legs; leg++)
             {
                 FootHome(leg, out _fx[leg], out _fz[leg]);
@@ -224,6 +283,11 @@ namespace OrbitalAnte.Creatures
                 double run = RunFrom(behind, _ny[i - 1]);
                 behind += run;
                 _ny[i] = HeightBack(behind);
+                if (input.FollowPath)
+                {
+                    PointBack(behind, out _gx[i], out _gz[i]);
+                    continue;
+                }
                 double dx = _gx[i] - _gx[i - 1], dz = _gz[i] - _gz[i - 1];
                 double d = Math.Sqrt(dx * dx + dz * dz);
                 if (d < 1e-9) { dx = -sin; dz = -cos; d = 1.0; }

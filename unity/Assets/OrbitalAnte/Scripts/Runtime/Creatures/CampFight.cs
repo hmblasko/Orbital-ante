@@ -11,8 +11,9 @@ namespace OrbitalAnte.Creatures
 {
     /// <summary>
     /// A creature the camps' soldiers can fight (Ralph loop pass 10): the Strider, the Sprinter, the Roller and the
-    /// Screamer, the four that live on the worlds' ground beside the camps, and the Blind stalker of the cave networks
-    /// (pass 11), which never picks a soldier out itself but goes after one that hurts it.
+    /// Screamer, the four that live on the worlds' ground beside the camps, and the two of the cave networks: the Blind
+    /// stalker (pass 11), which never picks a soldier out itself but goes after one that hurts it, and the Cave hunter
+    /// (pass 12), which sees them as the land's creatures do.
     /// </summary>
     public interface ICampFoe
     {
@@ -348,10 +349,24 @@ namespace OrbitalAnte.Creatures
         /// <summary>It is out on a world (not the practice range).</summary>
         public bool OnWorld { get; private set; }
         /// <summary>
+        /// Whether it can see from one point to another, for the soldiers it looks for and the one it is after: nothing solid
+        /// between (<see cref="CampFight.ClearLine"/>) when null. A cave creature that sees (Ralph loop pass 12: the Cave
+        /// hunter) adds its network's own rock, which stands whether or not the walls near it have been built yet, and so
+        /// never sees out of its cave.
+        /// </summary>
+        public Func<Vector3, Vector3, bool> Sight;
+        /// <summary>
         /// It may fight the camps where it is: in the practice range always, on a world only within the solid ground round
         /// the player (<see cref="CampFightRules.InPlay"/>). Past it, it is after the player as before and no soldier turns on it.
         /// </summary>
         public bool InPlay { get; private set; } = true;
+
+        /// <summary>
+        /// Whether it will look about it for soldiers on this frame's think (judged by the last frame's reach): a creature
+        /// with costly looks of its own puts them off a frame then, so the two never pile up on one frame (Ralph loop pass 12's
+        /// Deck review, the Cave hunter's sight through the rock).
+        /// </summary>
+        public bool LooksNow(float now) => InPlay && now >= _nextLook;
 
         /// <summary>A hit on it that hurt it: <paramref name="by"/> null is the player's; a soldier's says which soldier.</summary>
         public void HurtBy(Component by, float now)
@@ -451,7 +466,7 @@ namespace OrbitalAnte.Creatures
         {
             _hurterValid = Within(_hurter, eye, sightRange);
             _currentValid = _person != null && Within(_person, eye, sightRange);
-            _seesPerson = _currentValid && CampFight.ClearLine(eye, CampFight.HeadOf(_person));
+            _seesPerson = _currentValid && Clear(eye, CampFight.HeadOf(_person));
             _nearest = null;
             _nearestDistance = float.MaxValue;
             if (!notices) return;
@@ -482,7 +497,7 @@ namespace OrbitalAnte.Creatures
             }
             for (int i = 0; i < count; i++)
             {
-                if (_nearest == null && CampFight.ClearLine(eye, CampFight.HeadOf(_near[i])))
+                if (_nearest == null && Clear(eye, CampFight.HeadOf(_near[i])))
                 {
                     _nearest = _near[i];
                     _nearestDistance = _nearDistance[i];
@@ -492,5 +507,7 @@ namespace OrbitalAnte.Creatures
         }
 
         static bool Within(MannequinCombat c, Vector3 eye, float range) => CampFight.Fighter(c) && (CampFight.ChestOf(c) - eye).sqrMagnitude <= range * range;
+
+        bool Clear(Vector3 eye, Vector3 at) => Sight != null ? Sight(eye, at) : CampFight.ClearLine(eye, at);
     }
 }

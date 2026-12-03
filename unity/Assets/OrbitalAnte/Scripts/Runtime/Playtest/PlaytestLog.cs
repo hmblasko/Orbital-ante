@@ -94,6 +94,16 @@ namespace OrbitalAnte.Playtest
         /// </summary>
         public float SeenAt = -1f, SeenFrom = -1f;
         public float NoticedAt = -1f;
+        /// <summary>
+        /// Its calls as it saw the player afresh (the Cave hunter's chitter, Ralph loop pass 12), from how far the first
+        /// came, and for each call that a warning followed within <see cref="PlaytestLog.CallHold"/>, the game seconds
+        /// between them (at most <see cref="PlaytestLog.MostCallTimes"/> kept).
+        /// </summary>
+        public int Calls;
+        public float FirstCallFrom = -1f;
+        public readonly List<float> CallToWarning = new List<float>();
+        /// <summary>The game time of its last call while no warning has followed it yet; -1 when none waits.</summary>
+        public float CallWaitingGame = -1f;
         /// <summary>The last time it was after the player (it knew where they were, warned, was hit or hurt them), in game seconds.</summary>
         public float ActiveAt = -1f;
         /// <summary>When its fight began: the first of noticing the player, its first warning, the first hit on it and its first hurt.</summary>
@@ -846,6 +856,24 @@ namespace OrbitalAnte.Playtest
             Line(t.Real, a.Name + " comes into your view, " + Metres(from) + " off");
         }
 
+        /// <summary>A call a warning follows within this many game seconds is counted as leading to it.</summary>
+        public const float CallHold = 20f;
+        public const int MostCallTimes = 32;
+
+        /// <summary>
+        /// A creature that hunts by sight saw the player afresh and called, from <paramref name="from"/> metres (the Cave
+        /// hunter's chitter, Ralph loop pass 12).
+        /// </summary>
+        public void Spotted(Moment t, object who, string kind, string world, int ante, float from)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, null);
+            if (a == null || a.End != AnimalEnd.StillThere) return;
+            a.Calls++;
+            if (a.FirstCallFrom < 0f) a.FirstCallFrom = from;
+            a.CallWaitingGame = t.Game;
+            if (!NoRoom()) _lines.Add(new LogLine(t.Real, a.Name + " sees you and calls, " + Metres(from) + " off"));
+        }
+
         /// <summary>It knows where the player is and can hurt them (said a few times a second while it does).</summary>
         public void Noticed(Moment t, object who)
         {
@@ -991,6 +1019,13 @@ namespace OrbitalAnte.Playtest
                 _warnings.Add(w);
                 _open[a] = w;
                 a.Warnings++;
+                // A call that came before it: how long the player had from hearing it to the warning.
+                if (a.CallWaitingGame >= 0f)
+                {
+                    float after = t.Game - a.CallWaitingGame;
+                    if (after <= CallHold && a.CallToWarning.Count < MostCallTimes) a.CallToWarning.Add(after);
+                    a.CallWaitingGame = -1f;
+                }
                 if (!NoRoom()) _lines.Add(new LogLine(t.Real, a.Name + " begins a warning, " + Degrees(facing) + " off where you look, " + Metres(range) + " off"));
             }
             if ((now == WindupStage.Aimed || now == WindupStage.Striking) && w.AimedAt < 0f)

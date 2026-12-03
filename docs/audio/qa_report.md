@@ -16,7 +16,7 @@ Written by `tools/audio/qa.py`. Every number here was measured from the files on
 
 ## Sound effects
 
-142 events, 238 files, all 48 kHz.
+143 events, 240 files, all 48 kHz.
 
 - Highest true peak in any file: -1.0 dB.
 - Clipped samples: 0 files affected.
@@ -62,6 +62,15 @@ A shot that a creature's armour turns plays the glance and the creature's knock,
 | hit.glance | 0.10 | 1317 Hz | 6.4 dB | 7.0 (strider) | 2 / 3 / 2 |
 | impact.armor 1 (worst of 0.42 to 1.06) | 1.00 | 1590 Hz |  | 4.0 (strider) | 6 / 4 / 9 |
 | impact.armor 2 (worst of 0.42 to 1.06) | 0.90 | 1847 Hz |  | 3.6 (strider) | 4 / 6 / 7 |
+
+## Creature calls against the marks
+
+A creature that hunts by sight calls once as it sees the player afresh. *Front* and *Nearest mark* as for the glance (allowed: at most 0.35, at least 3). *Loudest at* is where its loudest 5 ms falls (a mark's is in its first 45 ms; allowed: after 45 ms). *Under its mark* compares the loudest 5 ms above 200 Hz of the call and its own kind's aim, as played (allowed: at least 3 dB). *Rings*: as for the wind-ups, under 10.
+
+| Sound | Front | Loudest at | Under its mark | Nearest mark | Rings at 979 / 1629 / 640 Hz |
+|---|---|---|---|---|---|
+| creature.hunter.spot 1 | 0.10 | 99 ms | 10.2 dB | 3.3 (sprinter) | -2 / -10 / -0 |
+| creature.hunter.spot 2 | 0.15 | 169 ms | 9.6 dB | 3.7 (sprinter) | -1 / -10 / -2 |
 
 ## Music
 

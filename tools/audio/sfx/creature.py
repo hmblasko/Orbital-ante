@@ -603,6 +603,27 @@ def hunter_aim(rng, v):
     return _halves(pre, post, HUNTER_LOCK, 0.0, -4, 220, 0.01, "aim")
 
 
+@sfx("creature.hunter.spot", "creature", variants=2, pitchVar=0.12, volumeDb=-8, cooldownMs=500, **WALKER)
+def hunter_spot(rng, v):
+    """It has seen you, 0.32 s (Ralph loop pass 12's design review: the sight hunter was silent from seeing someone
+    until it reared within reach, and could not be told from the Blind stalker by ear): a dry chitter of its jaws and
+    many feet, quickening, that comes up softly (no hard front: only its aim is a mark) and is gone before it is on
+    its way. It means: it knows where you are, and it is coming. Played once each time it sees you after not seeing
+    you for three seconds."""
+    length = 0.32
+    n = secs(length)
+    t = np.arange(n) / SR
+    rate = 70.0 + 90.0 * np.clip(t / 0.22, 0, 1)
+    clicks = _clicks(rate, rng, 0.35)
+    chitter = _ring(clicks, (2300.0 + 150.0 * v, 3700.0, 5400.0), (0.0018, 0.0012, 0.0008), (1.0, 0.7, 0.4))
+    # Its jaws working, about 22 times a second.
+    flutter = 0.55 + 0.45 * np.sin(2.0 * np.pi * 22.0 * t) ** 2
+    breath = dsp.bandpass(dsp.white(n, rng), 1800, 5200) * 0.12
+    # Up over 70 ms (soft), held, away over the last 80 ms.
+    env = np.sin(0.5 * np.pi * np.clip(t / 0.07, 0, 1)) ** 2 * np.clip((length - t) / 0.08, 0, 1)
+    return finish((chitter * flutter + breath) * env, -6, 0.02, hp=300)
+
+
 def _maw():
     """The Drifting maw's warning, 1.4 s, heard through water: the slow creak of its jaw as its mouth opens wider and
     wider, a few bubbles getting away, and at 0.84 s (where it takes aim) a deep hollow thoom as the jaw drops fully

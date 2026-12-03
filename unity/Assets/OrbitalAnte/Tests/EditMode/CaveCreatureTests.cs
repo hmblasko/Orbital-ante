@@ -14,7 +14,7 @@ namespace OrbitalAnte.Tests.EditMode
     /// each ante, the rock between an eye and a room, its step on a network's own floor, and the stalker finding its way
     /// along real networks' passages, up and down their banks, to someone it hears in the next room, and biting them.
     /// </summary>
-    public class CaveCreatureTests
+    public partial class CaveCreatureTests
     {
         const double Dt = 1.0 / 60.0;
         static readonly int[] Seeds = { 4242, 7, 1999 };
@@ -249,7 +249,7 @@ namespace OrbitalAnte.Tests.EditMode
         /// 0), hearing only someone in the cave, told when the player is somewhere it cannot follow four times a second, and its
         /// pay judged as the game's <c>Stalker.Watch</c> judges it.
         /// </summary>
-        sealed class CaveWorld : IStalkerGround
+        sealed class CaveWorld : ICaveGround
         {
             public readonly CaveNetwork Net;
             public readonly StalkerRules Rules = new StalkerRules();
@@ -260,7 +260,15 @@ namespace OrbitalAnte.Tests.EditMode
             public Vec3d At, Forward, Home, PlayerFeet;
             public double Noise = 2.2, Steepest = new CaveFieldRules().steepest;
             public bool Blocked, Hostile = true, InRock, LeftTheCave, Away;
+            /// <summary>Where the player's boots are, to it (<see cref="CaveStep.FootOf"/>); and whether their jets hold them up (the game's <c>CombatWorld.PlayerOnJets</c>).</summary>
+            public CaveFoot Foot;
+            public bool OnJets = true;
             public int Refusals, Steps, Bites, Snaps;
+            /// <summary>Frames times lengths of its body (past the head) drawn more than 10 cm into the rock, and the deepest.</summary>
+            public int NodeFrames, NodesInRock;
+            /// <summary>Whether its body lies on the ground its head went over (<c>Stalker</c> in a cave), as the game draws it.</summary>
+            public bool FollowPath = true;
+            public double DeepestNode = double.NegativeInfinity;
             public readonly int[] Why = new int[4];
             public StalkerOrders Last;
             /// <summary>Whether a kill would pay (<c>Stalker.InReach</c>).</summary>
@@ -314,7 +322,8 @@ namespace OrbitalAnte.Tests.EditMode
                     _routeTo = to;
                     _routeFrom = At;
                 }
-                return ToLocal(_routeStep);
+                // As CaveFooting.StraightThere (Ralph loop pass 12): nothing between when it was planned, the place as it is now.
+                return ToLocal((_routeStep - _routeTo).Magnitude < 1e-6 ? to : _routeStep);
             }
 
             public bool Straight(Vec3d place) => CaveStep.LungeClear(Net, At, ToWorld(place), Steepest, 1.2);
@@ -325,7 +334,8 @@ namespace OrbitalAnte.Tests.EditMode
                 if (_time - _awayAt >= 0.25)
                 {
                     _awayAt = _time;
-                    Away = CaveStep.OffFloor(Net, PlayerFeet, 1.2);
+                    Foot = CaveStep.FootOf(Net, PlayerFeet, 1.2);
+                    Away = Foot != CaveFoot.OnFloor;
                 }
                 var senses = new StalkerSenses
                 {
@@ -335,7 +345,15 @@ namespace OrbitalAnte.Tests.EditMode
                 StalkerOrders orders = Brain.Think(Body, senses, Dt);
                 Vec3d was = At;
                 Vec3d moved = Move(orders);
-                Animator.Update(Body, new StalkerAnimInput { Velocity = moved * (1.0 / Dt), TurnRate = orders.TurnRate, Mode = orders.Mode, T = orders.T, HasPlace = orders.HasPlace, Place = orders.Place, Aware = orders.Aware, Took = orders.Took }, Dt, Pose);
+                Animator.Update(Body, new StalkerAnimInput { Velocity = moved * (1.0 / Dt), TurnRate = orders.TurnRate, Mode = orders.Mode, T = orders.T, HasPlace = orders.HasPlace, Place = orders.Place, Aware = orders.Aware, Took = orders.Took, FollowPath = FollowPath }, Dt, Pose);
+                // Every length of its body, not only its head (Ralph loop pass 12's Unity review, for the hunter).
+                for (int i = 1; i < StalkerLayout.Nodes; i++)
+                {
+                    double air = Net.Air(ToWorld(Pose.NodePosition[i]));
+                    NodeFrames++;
+                    if (air > DeepestNode) DeepestNode = air;
+                    if (air >= 0.1) NodesInRock++;
+                }
                 Judge(At - was);
                 if (orders.Snap) Snaps++;
                 if (orders.Bite > 0.0) Bites++;
@@ -373,7 +391,7 @@ namespace OrbitalAnte.Tests.EditMode
                 bool gaveUp = Brain.GaveUp, refused = Blocked || Brain.HeldBack;
                 if (refused || gaveUp) _thwartedAt = _time;
                 Reach.Step(hunting || Brain.HeldBack || gaveUp, refused || gaveUp, across, rise, gaveUp ? Math.Min(0.0, gained) : gained,
-                           Rules.lungeReach, 1.2, Dt, Away, _time - _thwartedAt > LandReach.Window);
+                           Rules.lungeReach, 1.2, Dt, CaveStep.CannotFollow(Foot, OnJets), _time - _thwartedAt > LandReach.Window);
             }
 
             /// <summary>The game's <c>MoveInCave</c>, in its world's space: the answer is the move in its own frame after the turn.</summary>
@@ -436,9 +454,11 @@ namespace OrbitalAnte.Tests.EditMode
                         double rise = b.Floor.Magnitude - a.Floor.Magnitude;
                         string line = $"{what}: rooms {(back ? other : lair)} to {(back ? lair : other)}, {apart:0.0} m apart, rise {rise:0.0} m, "
                                       + (w.Bites > 0 ? $"bit at {t:0.0} s" : $"no bite, left {Vec3d.Distance(w.At, player):0.0} m off")
-                                      + $", {w.Refusals} of {w.Steps} steps refused (wall {w.Why[(int)CaveStepResult.Wall]}, no floor {w.Why[(int)CaveStepResult.NoFloor]}, steep {w.Why[(int)CaveStepResult.TooSteep]})";
+                                      + $", {w.Refusals} of {w.Steps} steps refused (wall {w.Why[(int)CaveStepResult.Wall]}, no floor {w.Why[(int)CaveStepResult.NoFloor]}, steep {w.Why[(int)CaveStepResult.TooSteep]})"
+                                      + $", body in the rock {w.NodesInRock} node-frames of {w.NodeFrames}, deepest {w.DeepestNode:0.00} m";
                         log.AppendLine(line);
                         Assert.IsFalse(w.InRock, line + ": it stood in the rock.");
+                        Assert.AreEqual(0, w.NodesInRock, line + ": its body was drawn in the rock, where it cannot be shot.");
                         if (w.Bites == 0) continue;
                         bit++;
                         Assert.IsTrue(w.Reach.InReach, line + ": it got at them, so a kill there pays.");
@@ -482,7 +502,8 @@ namespace OrbitalAnte.Tests.EditMode
                     for (; t < 90.0 && w.Bites == 0; t += Dt) w.Step();
                     log.AppendLine($"{what}: lair {lair} to room {room}, {apart:0.0} m apart: "
                                    + (w.Bites > 0 ? $"bit at {t:0.0} s" : $"no bite, left {Vec3d.Distance(w.At, player):0.0} m off ({w.Brain.Mode})")
-                                   + $", {w.Refusals} of {w.Steps} steps refused (wall {w.Why[(int)CaveStepResult.Wall]}, no floor {w.Why[(int)CaveStepResult.NoFloor]}, steep {w.Why[(int)CaveStepResult.TooSteep]})");
+                                   + $", {w.Refusals} of {w.Steps} steps refused (wall {w.Why[(int)CaveStepResult.Wall]}, no floor {w.Why[(int)CaveStepResult.NoFloor]}, steep {w.Why[(int)CaveStepResult.TooSteep]})"
+                                   + $", body in the rock {w.NodesInRock} node-frames of {w.NodeFrames}, deepest {w.DeepestNode:0.00} m");
                     Assert.IsFalse(w.InRock, what + ": it stood in the rock.\n" + log);
                     if (w.Bites == 0) continue;
                     bit++;
@@ -495,6 +516,7 @@ namespace OrbitalAnte.Tests.EditMode
                     log.AppendLine(home ? $"   home after {back:0.0} s" : $"   NOT HOME: {Vec3d.Distance(w.At, w.Home):0.0} m off after {back:0.0} s ({w.Brain.Mode})");
                     if (home) homed++;
                     Assert.IsFalse(w.InRock, what + ": it stood in the rock on its way home.\n" + log);
+                    Assert.AreEqual(0, w.NodesInRock, what + ": its body was drawn in the rock, where it cannot be shot.\n" + log);
                 }
             }
             TestContext.Out.Write(log.ToString());
@@ -548,7 +570,7 @@ namespace OrbitalAnte.Tests.EditMode
         [Test]
         public void SomeoneJustOutsideAWayIn_IsOutOfItsReach_ItNeverStepsOut_AndAKillFromThereNeverPays()
         {
-            int tried = 0, came = 0;
+            int tried = 0, came = 0, dragged = 0;
             var log = new System.Text.StringBuilder();
             foreach (int seed in Seeds)
                 foreach (string id in WithNetworks)
@@ -591,10 +613,21 @@ namespace OrbitalAnte.Tests.EditMode
                             nearestEnd = Math.Min(nearestEnd, Vec3d.Distance(w.At, end));
                         }
                         string what = $"{id} seed {seed} network {n}";
-                        log.AppendLine($"{what}: came within {nearestEnd:0.0} m of the mouth, at most {furthestOut:0.0} m past it, {w.Refusals} of {w.Steps} steps refused, kept {w.Reach.KeptFor:0.0} s");
+                        // The same, with its body dragged along behind its head as it was before (Ralph loop pass 12): turning
+                        // about at the mouth for 24 s, the body swept through the passage's walls.
+                        var old = new CaveWorld(net, start, player - start, player) { FollowPath = false };
+                        for (int f = 0; f < 24 * 60; f++)
+                        {
+                            if (f % 120 == 0) old.Hurt();
+                            old.Step();
+                        }
+                        dragged += old.NodesInRock;
+                        log.AppendLine($"{what}: came within {nearestEnd:0.0} m of the mouth, at most {furthestOut:0.0} m past it, {w.Refusals} of {w.Steps} steps refused, kept {w.Reach.KeptFor:0.0} s"
+                                       + $", body in the rock {w.NodesInRock} node-frames of {w.NodeFrames}, deepest {w.DeepestNode:0.00} m (dragged: {old.NodesInRock}, deepest {old.DeepestNode:0.00} m)");
                         if (nearestEnd < 8.0) came++;
                         Assert.AreEqual(0, w.Bites, what + ": it bit someone out of its cave.");
                         Assert.IsFalse(w.InRock, what + ": it stood in the rock.");
+                        Assert.AreEqual(0, w.NodesInRock, what + ": its body was drawn in the rock, where it cannot be shot.");
                         // (The passage's floor runs on into its round end, at most its radius past the end of its line.)
                         Assert.Less(furthestOut, way.Radii[way.Radii.Length - 1] + 0.25, what + ": it stepped out past the end of the way in.");
                         Assert.IsFalse(w.Reach.InReach, what + ": someone it cannot follow is out of its reach, and a kill from there pays nothing.");
@@ -604,6 +637,7 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.Greater(tried, 5);
             // Every way in is walkable from its room since pass 11 (before, a ledge at its foot kept it in the room).
             Assert.AreEqual(tried, came, "Shot from outside, it must come up to the mouth.\n" + log);
+            Assert.Greater(dragged, 0, "A body dragged along behind its head swept through the walls here: the measure must see that.");
         }
 
         [Test]
@@ -1077,7 +1111,7 @@ namespace OrbitalAnte.Tests.EditMode
         }
 
         /// <summary>Level floor under it, everything in plain view; it never moves, so a place is kept as it is.</summary>
-        sealed class LevelGround : IStalkerGround
+        sealed class LevelGround : ICaveGround
         {
             public Vec3d Hold(Vec3d here) => new Vec3d(here.X, 0, here.Z);
             public Vec3d Recall(Vec3d held) => held;

@@ -135,6 +135,22 @@ None of them is a playtest result. Bar: 8 on every line.
 | 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
 | 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
 
+## Pass 12 (3 Dec 2026): after the Cave hunter in the cave networks
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The second cave animal adds one sound to learn and no rule: a dry chitter the moment it sees the player afresh (`creature.hunter.spot`, held to the marks by `qa.py`'s `calls`), which comes before every warning in the tests (1.5 to 7.7 s from its lair, 0.18 to 0.70 s across a small room); then the rear, the aim and the strike it has in the practice range. A shot from out of its sight tells it where the shot came from, not where the player is now, and a kill from somewhere it could never reach pays nothing and says so, as for the stalker | A Deck playtest, counted from the log (which counts its calls and the time from a call to its warning); nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Both cave animals' bodies now lie on the path their heads took, never in the rock (0 node-frames in 16 way-in tests where the dragged bodies had up to 2,737); otherwise unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The cave networks have a sight hunter beside the ear hunter (`CaveField.KindOf`, `HunterBrain` with a `Ground`, held by `CaveHunterTests` on the real networks): which one lives in a network follows the kind of cave (most lava tubes, few karst or ice caves); it sees from nearer in the dark and from nearer still a crouched or prone player until it has spotted them, finds its way along the passages and round by them to a shaft's far side, bites (130 of 130 chases from the next room, 85 of 85 from its lair to every room), runs back after a strike and comes again, looks about where it lost someone and gives up, and fights the camps by pass 10's rules. Stealth against it is breaking its sight; against the stalker, keeping quiet | The Ambusher on soft ground and the stalker hearing soldiers who fire (gaps 12 and 13); the hunter's drop from a roof; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+The full rule tests ran before the pass's last two fixes (a lair too small for the hunter is the stalker's; under a
+shaft it goes round by the passages): 3,361 passed, 0 failed, 1 skipped. After the fixes the classes they touch were run
+again (the cave, stalker, hunter, camp, creature kill and playtest log tests): 144 of 144 passed. The runtime compiles
+apart from the two known `excludeLayers` errors.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -154,11 +170,14 @@ None of them is a playtest result. Bar: 8 on every line.
    would make "get in the water with them" a rule you can see, but lets a swimmer dive out of gunfire (pass 3's design
    review). A design question to settle before the seas get more creatures.
 12. ~~**Gameplay: creatures and the camps notice each other.**~~ Done in pass 10 for the four land creatures
-   (`docs/reports/creatures-and-camps.md`), and in pass 11 for the Blind stalker. Soldiers taking cover from a creature,
-   a creature hearing a soldier and a squad's voices on meeting one wait for a playtest to ask for them; pass 11's
-   design review asks for the second for the stalker, which hunts by ear, so a player can plan to lure it into a camp.
+   (`docs/reports/creatures-and-camps.md`), in pass 11 for the Blind stalker and in pass 12 for the Cave hunter (which
+   sees soldiers through the network's rock as it sees the player). Soldiers taking cover from a creature, a creature
+   hearing a soldier and a squad's voices on meeting one wait for a playtest to ask for them; pass 11's design review
+   asks for the second for the stalker, which hunts by ear, so a player can plan to lure it into a camp. That is the
+   smaller of the two pieces of line 4 still open in the cloud.
 13. **Gameplay: the cave and burrow creatures on the worlds.** The Blind stalker is done in pass 11
-   (`docs/reports/cave-creatures.md`): one to a cave network, with `CaveField`, `CaveStep` and `CaveCreatures` ready for
-   another kind (`CaveKind`). Still to do: the Cave hunter in the networks (the brief's place for it, dropping from a
-   roof) and the Ambusher on soft ground. Each needs its haunts, its footing, its waking and its credit
-   (`CreatureCredit`), then pass 10's camp rules.
+   (`docs/reports/cave-creatures.md`) and the Cave hunter in pass 12 (`docs/reports/cave-hunter.md`): one animal to a
+   cave network, which kind by the kind of cave. Still to do: the Ambusher on soft ground (its haunts, its footing, its
+   waking and its credit, then pass 10's camp rules; the brief's soft ground is not yet known to the terrain), and the
+   hunter's drop from a cave roof and the skitter of its legs (the brief; pass 12's design review), which want the Deck
+   to judge first.

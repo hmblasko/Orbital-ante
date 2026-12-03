@@ -220,6 +220,18 @@ namespace OrbitalAnte.Playtest
             if (Recorder != null) Recorder.Warned(c);
         }
 
+        /// <summary>
+        /// A creature that hunts by sight saw the player afresh and called, from <paramref name="from"/> metres (the Cave
+        /// hunter's chitter, Ralph loop pass 12: <c>SpotCall</c>).
+        /// </summary>
+        public static void Spotted(Component who, float from)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            log.Spotted(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, from);
+        }
+
         /// <summary>A world's spawner woke an animal, or a pack (<c>LandCreatures</c>, <c>SeaCreatures</c>).</summary>
         public static void Woke(Component who, string kind, string world, int body)
         {
@@ -502,6 +514,7 @@ namespace OrbitalAnte.Playtest
                 case Roller roller: return roller.Footing;
                 case Screamer screamer: return screamer.Footing;
                 case Stalker stalker: return stalker.Footing;
+                case Hunter hunter: return hunter.Footing;
                 default: return null;
             }
         }
@@ -1004,7 +1017,7 @@ namespace OrbitalAnte.Playtest
             return !clear;
         }
 
-        /// <summary>The creatures that say whether they are after the player. The Cave hunter has no such state, and is not read.</summary>
+        /// <summary>The creatures that say whether they are after the player (every kind, since the Cave hunter's of Ralph loop pass 12).</summary>
         static bool AwareOfPlayer(Component who)
         {
             switch (who)
@@ -1017,6 +1030,9 @@ namespace OrbitalAnte.Playtest
                 case Ambusher ambusher: return ambusher.Alive && ambusher.Brain != null && AmbusherAfter(ambusher.Brain.Mode);
                 // After the player (not a soldier) and coming: going to a place it heard, rushing, gaping or lunging.
                 case Stalker stalker: return stalker.AwareOfPlayer && StalkerAfter(stalker.Brain.Mode);
+                // After the player (not a soldier): it sees them or, hurt, knows where they are, is going where it last saw
+                // them, or is in a strike and the run back after it.
+                case Hunter hunter: return hunter.AwareOfPlayer;
                 default: return false;
             }
         }
