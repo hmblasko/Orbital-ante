@@ -98,6 +98,58 @@ namespace OrbitalAnte.AI
         }
 
         /// <summary>
+        /// How fast its own feet carry it along the ground (world space, metres a second): nothing while it stands, is
+        /// knocked down or is held (Ralph loop pass 15: a creature that feels footsteps feels these, and leads its strike by
+        /// them). The pace it is walking at, not how the world moved under it.
+        /// </summary>
+        public Vector3 Stepping => _loco != null && !KnockedDown && _owner != null && _owner.Alive ? transform.forward * _loco.CurrentSpeed : Vector3.zero;
+
+        /// <summary>It is walking or running (<see cref="Stepping"/> over <see cref="WalkingLeast"/>): a creature that feels footsteps feels it, as the player's walk.</summary>
+        public bool Walking => _loco != null && !KnockedDown && _owner != null && _owner.Alive && _loco.CurrentSpeed > WalkingLeast;
+
+        /// <summary>
+        /// How it moves, to a creature that feels footsteps (Ralph loop pass 15): off its feet for good (crawling, wriggling or
+        /// a head on its own, moving or not; the squad model: such a soldier is left alone, <see cref="CampEar.LeavesAlone"/>),
+        /// else walking, or still while it stands, is knocked down or is held.
+        /// </summary>
+        public Gait Gait => _owner != null && _owner.State != MovementState.Intact && _owner.State != MovementState.OneLeg ? Gait.Down
+            : Walking ? Gait.Walking : Gait.Still;
+
+        /// <summary>Metres a second under which a soldier is standing, not walking (as the Blind stalker's measure of the arena's player).</summary>
+        const float WalkingLeast = 0.4f;
+
+        /// <summary>
+        /// Seconds a <see cref="HeldByCreature"/> keeps it down once said: it is said every frame, and lapses soon after the
+        /// last. Never shorter than Unity's longest frame and a little more (Ralph loop pass 15's Unity review: nothing orders
+        /// its think after the creature's, so a frame longer than the lapse let it think itself free for a frame, and the next
+        /// hold knocked it down again with a stumble). The creature lets go at once with <see cref="LetGoByCreature"/>.
+        /// </summary>
+        static float HeldFor => Mathf.Max(0.15f, Time.maximumDeltaTime + 0.05f);
+
+        /// <summary>
+        /// Held in a creature's jaws (Ralph loop pass 15: the Ambusher's hold): kept off its feet (no walking, no shooting)
+        /// and dragged along the ground at <paramref name="drag"/> while it is said, every frame; it lapses about the first
+        /// frame it is not, and it gets up (or crawls, with a leg gone). Nothing in it gives the player away. Its squad, seeing
+        /// the creature after one of them, turns on it (<see cref="SquadFoes.TurnsOn"/>), and their fire is what frees it.
+        /// </summary>
+        public void HeldByCreature(Vector3 drag)
+        {
+            if (_owner == null || !_owner.Alive) return;
+            if (!KnockedDown) KnockDown(Vector3.zero, HeldFor, CampFight.Rules.shoveFriction, false);
+            _downUntil = Mathf.Max(_downUntil, Time.time + HeldFor);
+            if (_loco != null) _loco.Drag(drag);
+        }
+
+        /// <summary>
+        /// The creature let go (its hold ended, whatever ended it): no longer dragged from this frame. It is up again as the
+        /// hold's lapse runs out, a moment later, as any knock down ends.
+        /// </summary>
+        public void LetGoByCreature()
+        {
+            if (_loco != null) _loco.StopDrag();
+        }
+
+        /// <summary>
         /// Picks a creature to fight, if one calls for it, and fights it. True while it does; false hands the think back to
         /// the fight with the player.
         /// </summary>

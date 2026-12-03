@@ -916,3 +916,73 @@ the ground's colour, the far copy brought to budget, the hunter's drop from a ca
 Next pass: the Ambusher and the camps (pass 10's rules: its strike landing on soldiers, soldiers' bullets stopping at it,
 `ICampFoe`, layer 15), then the report that line 4 is done on paper, or the biggest piece of line 3 or 6 that can be
 closed without the Deck.
+
+## Pass 15 (3 Dec 2026): the Ambusher and the camps
+
+**Gap closed:** gap 13's last cloud piece. The Ambusher was the one creature on the worlds left out of the camps' fight
+(pass 14's design review, finding 4): soldiers' bullets passed through it, its strike and hold were the player's alone,
+and a squad could cross its sand untouched where the player could not. And with both land places taken, a worm lying
+in wait far off kept one while the player walked toward an empty haunt.
+
+**Built** (report `docs/reports/ambusher-and-the-camps.md`):
+
+- Pass 10's rules read by feel: its camp side has a `CampEar` with `Feet` (a soldier walking is the player walking, a
+  shot the player's shot, one standing still silent but at its hole; measured to their feet, `CampSide.ByFeet`); a
+  soldier's `Gait` (`Still`, `Walking`, `Down`), and one off their feet for good is left alone (`CampEar.LeavesAlone`).
+  It feels only soldiers standing where it could come up and strike them (`Ambusher.CanComeTo` as `HeardIn`: the
+  player's own reach test, as standing, never on jets), so a squad on the rock never draws it.
+- Its jaws (`CampFightRules.jaws`) land on whoever is in them; the soldier it struck at is held by the piece they closed
+  on, dragged (`MannequinCombat.HeldByCreature`, `MannequinLocomotion.Drag`) and chewed (`chew`: the shin off on the
+  third beat), let go at `letGoDamage` (six rifle rounds), at 3 s, or when they are gone. Its hitboxes on layer 15,
+  `ICampFoe`, `CampFight.Died`; its warning at a soldier on the visor only once its jaws could reach the player
+  (`JawsAhead`); assists; the lure line; the restless squads that walk into its sand are taken.
+- The squad model (`AmbusherAndASquadTests`, the design review's first finding): the game's soldier, alone and in a
+  squad of three, 256 fights each on the real sand, against its real brain. Before: a lone soldier taken on its first
+  ambush four times in five, a squad losing a man in nearly nine fights in ten, lone fights past a minute. Three rules of
+  its camp side, the player's fight unchanged: soldiers see it as the sand breaks over its head
+  (`AmbusherLayout.SandBreaks`, `AimPoint`); a downed soldier is left alone; it gives the camps up for 20 s after a hold
+  or after eight goes that took nobody (`CampRest`, `campRestSeconds`, `campGoes`, `CampSide.RestUntil`). After: 121 of
+  256 lone soldiers taken on its first ambush, 93 of 256 squads lose a man, no fight over 45 s (the longest 40.9 s).
+- Giving way (`LandField.GivesWay`, `LandCreatures.GiveWay`): with both places taken, a worm lying in wait after nobody,
+  never hurt since it woke, 20 m further than the nearest haunt to wake and out of sight (the live camera's corner of the
+  view plus 5 degrees, never under 75), is put away for it.
+- The playtest log: turns by feel, soldiers held and those on their way, how each hold ended, its rests.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,418 tests; on the first full run one failed (pass 12's wiring test pinned the camp
+  side's `LooksNow` line, which now also waits out a rest); brought up to date and re-run with the playtest log tests,
+  57 of 57 passed; so 3,417 pass, 0 fail, 1 skipped (the cabin bake check). New: `AmbusherAndTheCampsTests` (10, on the
+  worm's real brain and the real sand of Mars, Titan, Saturn and Earth: 128 of 128 soldiers walking in taken; one
+  standing still never felt until they fire; the nearest steps win; a soldier firing from where it could never come up
+  never gone after, one just off its sand struck from its edge, 8 of 8; idealised soldiers who step back and shoot never
+  taken, 62 of 64 kill it), `AmbusherAndASquadTests` (3: the lone soldier, the squad of three, the model's figures held to
+  the game's), four in `CampFightRulesTests` (by feel, by ear unchanged, the jaws and the chew, the rest), one in
+  `CampFightWiringTests`, one in `LandRulesTests` (giving way out of sight on the Deck, 16:9 and 32:9), one in
+  `PlaytestLogTests`, and changes to the pass 10, 12 and 14 wiring tests.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: a destroyed held soldier turned the hold onto the player (Unity's fake null); the sand sums for every
+  soldier felt; a slow frame let a held soldier think unheld; the aim point on a rounding edge: all applied.
+- game-designer: the rule is right. The first model's soldier was too strong to say anything: the squad model was built
+  with the game's soldier, came out the other way (the worm too strong), and three camp-side rules brought it inside the
+  reviewer's acceptance; `ambushOff` kept (it would change the player's fight). A crawling soldier felt as walking
+  (applied, then replaced by leaving downed soldiers alone), the lure line shown for it, giving way by the live corner and
+  never once hurt, the chew's six rounds: applied.
+- deck-performance: no garbage a frame. The cheap test before the memory, places kept for the worm's life (16), 66 sand
+  looks a frame between every worm, its own reach look off the camp look's frame, `OA.Sand.Feel` and `OA.Sand.Reach`:
+  applied. A baked grid of reach round each hole: not built (the last resort). The hold's sync and drag ray and giving
+  way's one-think swap: kept (the budget's "The Ambusher and the camps").
+
+**Scores after:** see `scorecard.md`, pass 15. Line 4 goes to 8: every land and cave creature now lives where the brief
+puts it and fights the camps, and what is left for the line waits on the Deck or a playtest's answer (the hunter's drop
+and skitter, soldiers taking cover from creatures, a squad's voices, the sea's surface). Lines now 8/8/6/8/8/7.
+
+**Left open:** nothing here has run in Unity or on a Deck; every number is a first guess set with a model of flat ground
+and no cover, and the model's figures move a long way for a small change in where soldiers first see the worm. Not
+built: the swimmers in the camps' fight, soldiers seeing the heap of a tunnelling worm, a baked reach grid, and pass
+14's list (the shader's stones off the sand, a tunnelling sound, the heap's colour, the far copy to budget). Next pass:
+the biggest piece of line 3 or 6 that can be closed without the Deck (gap 14), or, if none, the report and a request to
+Matthew for a Deck playtest.

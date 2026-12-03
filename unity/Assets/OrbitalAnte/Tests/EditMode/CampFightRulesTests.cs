@@ -710,6 +710,203 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.IsNull(WhereToShoot.Line(LureLine.Key), "its key is no creature's kind");
         }
 
+        // ------------------------------------------------------------------ by feel (Ralph loop pass 15: the Ambusher)
+
+        /// <summary>What the Ambusher's camp side feels with, as <c>Ambusher.Update</c> sets it.</summary>
+        static CampEar FeltBy(AmbusherRules rules, AmbusherBody body, Spacewalk.StanceRules stances) => new CampEar
+        {
+            Feet = true, Hearing = rules.huntRange * body.FeelShare, SoldierNoise = stances.walkHeard, ShotNoise = stances.shotHeard,
+            LoudFor = stances.shotLoudFor, Memory = AmbusherBrain.LoseAfter, Close = rules.closeRange,
+        };
+
+        [Test]
+        public void ToItsFeel_ASoldierWalkingIsThePlayerWalking_AShotIsThePlayersShot_AndOneStandingStillIsFeltOnlyAtItsHole()
+        {
+            var rules = new AmbusherRules();
+            var body = new AmbusherBody(rules.hp);
+            var stances = new Spacewalk.StanceRules();
+            CampEar ear = FeltBy(rules, body, stances);
+            float walk = Spacewalk.StanceState.HeardFrom(Spacewalk.Stance.Stand, true, false, false, false, stances);
+            float shot = Spacewalk.StanceState.HeardFrom(Spacewalk.Stance.Stand, false, false, false, true, stances);
+            float still = Spacewalk.StanceState.HeardFrom(Spacewalk.Stance.Stand, false, false, false, false, stances);
+
+            // A soldier walking (or running: the player's run is their walk to it) is followed from exactly as far as its brain
+            // follows the player walking, strictly within.
+            double walkRange = AmbusherBrain.HuntRange(rules, body, walk);
+            Assert.AreEqual(walk, ear.Loudness(1000.0, Gait.Walking), 1e-6);
+            Assert.IsTrue(ear.InEarshot(walkRange - 0.01, 1000.0, Gait.Walking));
+            Assert.IsFalse(ear.InEarshot(walkRange, 1000.0, Gait.Walking));
+            // One off their feet for good (crawling on their arms with a leg gone, wriggling, a head on its own) is left alone,
+            // moving or not, firing or not, however near (pass 15's squad model: losing the shin ends the story).
+            Assert.IsTrue(ear.LeavesAlone(Gait.Down));
+            Assert.IsFalse(ear.LeavesAlone(Gait.Walking));
+            Assert.IsFalse(ear.LeavesAlone(Gait.Still));
+            foreach (double since in new[] { -1.0, 0.0, 0.2, stances.shotLoudFor, 1000.0 })
+            {
+                Assert.AreEqual(0.0, ear.Loudness(since, Gait.Down), 1e-12, "never as loud as anything");
+                Assert.IsFalse(ear.Noticeable(since, Gait.Down), "never picked out");
+                foreach (double d in new[] { 0.0, 0.1, rules.closeRange - 0.01, 5.0, 20.0 })
+                    Assert.IsFalse(ear.InEarshot(d, since, Gait.Down), d + " m, " + since + " s since a shot: never felt, even at its hole");
+            }
+            // One who has just fired, as far as the player's shot, for as long, walking or not.
+            double shotRange = AmbusherBrain.HuntRange(rules, body, shot);
+            Assert.AreEqual(shot, ear.Loudness(0.0, Gait.Still), 1e-6);
+            Assert.AreEqual(shot, ear.Loudness(stances.shotLoudFor, Gait.Walking), 1e-6, "a shot is louder than steps");
+            Assert.IsTrue(ear.InEarshot(shotRange - 0.01, 0.2, Gait.Still));
+            Assert.IsFalse(ear.InEarshot(shotRange, 0.2, Gait.Still));
+            Assert.AreEqual(shotRange, ear.Reach, 1e-9, "nothing of the camps is felt further than a shot");
+            Assert.IsFalse(ear.InEarshot(walkRange - 0.01, stances.shotLoudFor + 0.1, Gait.Still), "once the shot is spent, a soldier standing still is silent");
+            // One standing still, as the player standing still: felt only right at the mouth of its hole.
+            Assert.AreEqual(0.0, still, "the suit's own figure: keeping still is silent");
+            Assert.AreEqual(0.0, ear.Loudness(1000.0, Gait.Still), 1e-9);
+            Assert.AreEqual(rules.closeRange, AmbusherBrain.HuntRange(rules, body, still), 1e-9);
+            Assert.IsTrue(ear.InEarshot(rules.closeRange - 0.01, 1000.0, Gait.Still));
+            Assert.IsFalse(ear.InEarshot(rules.closeRange + 0.01, 1000.0, Gait.Still));
+            // A still soldier is still looked at (to be felt at its hole); one who never fired and stands still, only so.
+            Assert.IsTrue(ear.Noticeable(1000.0, Gait.Still));
+            Assert.IsTrue(ear.Noticeable(1000.0, Gait.Walking));
+
+            // A feeler shot off: it feels soldiers less far, exactly as it feels the player.
+            body.HitFeeler(0, 1000.0, true);
+            Assert.Less(body.FeelShare, 1.0);
+            ear = FeltBy(rules, body, stances);
+            Assert.IsTrue(ear.InEarshot(AmbusherBrain.HuntRange(rules, body, walk) - 0.01, 1000.0, Gait.Walking));
+            Assert.IsFalse(ear.InEarshot(AmbusherBrain.HuntRange(rules, body, walk), 1000.0, Gait.Walking));
+            Assert.AreEqual(AmbusherBrain.HuntRange(rules, body, shot), ear.Reach, 1e-9);
+
+            // It goes on after one it felt for as long as it goes on after the player it no longer feels.
+            Assert.IsTrue(ear.StillAfter(false, AmbusherBrain.LoseAfter));
+            Assert.IsFalse(ear.StillAfter(false, AmbusherBrain.LoseAfter + 0.01));
+        }
+
+        [Test]
+        public void ByEar_NothingChanged_WalkingOrCrawlingIsNothingToTheStalker_AndAQuietSoldierIsPassedOver()
+        {
+            // Pass 15 taught the ear to feel steps; an ear that hears (the Blind stalker's) answers exactly as in pass 13, and
+            // hears a soldier off their feet as any other.
+            var ear = new CampEar { Hearing = 20.0, SoldierNoise = 1.5, ShotNoise = 2.0, LoudFor = 1.5, Memory = 6.0 };
+            Assert.IsFalse(ear.Feet);
+            Assert.AreEqual(0.0, ear.Close);
+            Assert.AreEqual(40.0, ear.Reach, 1e-9);
+            Assert.IsFalse(ear.LeavesAlone(Gait.Down), "by ear nobody is left alone");
+            foreach (double since in new[] { -1.0, 0.0, 0.7, 1.5, 1.51, 100.0 })
+            {
+                foreach (Gait walking in new[] { Gait.Still, Gait.Walking, Gait.Down })
+                {
+                    Assert.AreEqual(ear.FiredLately(since), ear.Noticeable(since, walking), since + " " + walking + ": only one who fired lately");
+                    Assert.AreEqual(ear.Loudness(since), ear.Loudness(since, walking), 1e-12);
+                    foreach (double d in new[] { 0.5, 10.0, 29.9, 30.0, 39.9, 40.0 })
+                        Assert.AreEqual(ear.InEarshot(d, since), ear.InEarshot(d, since, walking), d + " m");
+                }
+            }
+            Assert.AreEqual(2.0, ear.Loudness(0.0), 1e-12);
+            Assert.AreEqual(1.5, ear.Loudness(1.51), 1e-12, "between shots, as loud as a soldier");
+        }
+
+        [Test]
+        public void TheAmbushersJaws_HoldASoldierByTheShin_AndItsChewTakesItOff_OnTheThirdBeat_NeverWithTheBite()
+        {
+            var r = new CampFightRules();
+            var worm = new AmbusherRules();
+            var body = new BodyModel(SoldierHp());
+            // Its jaws close round a standing soldier's shins, 0.3 m up (Ambusher.JawsUp): the shin they close on is the piece
+            // it holds; the other shin, the feet and the knee are near.
+            double[] d = Far();
+            d[(int)BodyPartId.RightShin] = 0.0;
+            d[(int)BodyPartId.LeftShin] = 0.2;
+            d[(int)BodyPartId.RightFoot] = 0.21;
+            d[(int)BodyPartId.RightThigh] = 0.2;
+            d[(int)BodyPartId.LeftFoot] = 0.3;
+            d[(int)BodyPartId.RightHand] = 0.42;
+            var damage = new float[N];
+            int landed = PersonBlows.Spread(r.jaws, d, OnBody(body), damage, out bool sever);
+            Assert.AreEqual((int)BodyPartId.RightShin, landed);
+            Assert.IsFalse(sever, "jaws hold what they close on; they never cut it off at once");
+            Assert.AreEqual(0, Deliver(body, damage, landed, sever), "the bite takes nothing off");
+            Assert.Less(r.jaws.damage * r.jaws.splash, 30f, "a share never takes off a hand hanging at the hip: a bite never disarms");
+            Assert.Greater(r.jaws.shove, 0f, "the bite knocks them down (and the hold keeps them down)");
+
+            // Held: its chew lands on the piece it holds, each beat of the hold (AmbusherRules.holdBeat), and on nothing else.
+            Assert.AreEqual(0f, r.chew.splash);
+            Assert.IsFalse(r.chew.sever);
+            Assert.AreEqual(0f, r.chew.shove, "a chew is no knock: they are held down already");
+            int beats = 0, fullHold = 0;
+            for (double held = worm.holdBeat; held < worm.holdSeconds; held += worm.holdBeat) fullHold++;
+            while (body.OnBody(BodyPartId.RightShin) && beats < fullHold)
+            {
+                beats++;
+                var chew = new float[N];
+                chew[landed] = r.chew.damage;
+                Deliver(body, chew, landed, false);
+            }
+            Assert.AreEqual(3, beats, "the shin comes off on the third beat of a hold nobody breaks");
+            Assert.Less(3, fullHold, "with time to spare in a whole hold");
+            Assert.IsFalse(body.OnBody(BodyPartId.RightFoot), "the foot goes with it as one chain");
+            Assert.IsTrue(body.OnBody(BodyPartId.RightThigh));
+            Assert.IsTrue(body.OnBody(BodyPartId.RightHand), "still armed");
+            Assert.IsTrue(body.Alive, "a hold never kills a soldier it holds by the leg");
+            Assert.AreEqual(MovementState.Crawl, body.State, "down to crawling, as any soldier who has lost a leg (never a hop)");
+
+            // A squad freeing them first (its brain lets go at letGoDamage): the leg is kept if they do it within two beats.
+            var freed = new BodyModel(SoldierHp());
+            damage = new float[N];
+            landed = PersonBlows.Spread(r.jaws, d, OnBody(freed), damage, out sever);
+            Deliver(freed, damage, landed, sever);
+            for (int beat = 0; beat < 2; beat++)
+            {
+                var chew = new float[N];
+                chew[landed] = r.chew.damage;
+                Deliver(freed, chew, landed, false);
+            }
+            Assert.IsTrue(freed.OnBody(BodyPartId.RightShin), "freed after two beats, they walk away on both legs");
+        }
+
+        /// <summary>
+        /// Pass 15's squad model: the Ambusher gives the camps up for <see cref="CampFightRules.campRestSeconds"/> after its hold
+        /// on a soldier ends, and after <see cref="CampFightRules.campGoes"/> goes at soldiers that took nobody; a go while it
+        /// rests is not counted and never makes the rest longer; a hold starts the count again.
+        /// </summary>
+        [Test]
+        public void TheWorm_GivesTheCampsUpForTwentySeconds_AfterAHold_OrAfterEightGoesThatTookNobody()
+        {
+            var rules = new CampFightRules();
+            Assert.AreEqual(20f, rules.campRestSeconds);
+            Assert.AreEqual(8, rules.campGoes);
+            var rest = new CampRest();
+            Assert.IsFalse(rest.Resting(0.0), "never rested to start with");
+            // Seven goes for nothing: no rest; the eighth begins one.
+            for (int i = 1; i < rules.campGoes; i++)
+            {
+                Assert.IsFalse(rest.WentUnder(i, rules), "go " + i);
+                Assert.AreEqual(i, rest.Goes);
+                Assert.IsFalse(rest.Resting(i));
+            }
+            Assert.IsTrue(rest.WentUnder(10.0, rules), "the eighth go");
+            Assert.AreEqual(0, rest.Goes, "the count starts again");
+            Assert.AreEqual(30.0, rest.Until, 1e-9);
+            Assert.IsTrue(rest.Resting(10.0));
+            Assert.IsTrue(rest.Resting(29.99));
+            Assert.IsFalse(rest.Resting(30.0), "over after twenty seconds");
+            // A go while it rests is no go at the camps: not counted, and the rest no longer.
+            Assert.IsFalse(rest.WentUnder(15.0, rules));
+            Assert.AreEqual(0, rest.Goes);
+            Assert.AreEqual(30.0, rest.Until, 1e-9);
+            // After it, goes count afresh.
+            Assert.IsFalse(rest.WentUnder(31.0, rules));
+            Assert.AreEqual(1, rest.Goes);
+            // A hold ended, however it ended: a rest at once, and the count starts again.
+            rest.HoldEnded(40.0, rules);
+            Assert.AreEqual(0, rest.Goes);
+            Assert.IsTrue(rest.Resting(59.99));
+            Assert.IsFalse(rest.Resting(60.0));
+            Assert.AreEqual(2, rest.Rests);
+            // Dials out of range are kept sane: no goes is one go, a negative rest none.
+            var odd = new CampFightRules { campGoes = 0, campRestSeconds = -5f };
+            var other = new CampRest();
+            Assert.IsTrue(other.WentUnder(1.0, odd), "one go is the least");
+            Assert.IsFalse(other.Resting(1.0), "no rest at all");
+        }
+
         // ------------------------------------------------------------------ the squads' side
 
         [Test]

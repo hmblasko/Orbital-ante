@@ -12,9 +12,10 @@ namespace OrbitalAnte.Creatures
 {
     /// <summary>
     /// A creature the camps' soldiers can fight (Ralph loop pass 10): the Strider, the Sprinter, the Roller and the
-    /// Screamer, the four that live on the worlds' ground beside the camps, and the two of the cave networks: the Blind
+    /// Screamer, the four that live on the worlds' ground beside the camps; the two of the cave networks: the Blind
     /// stalker (pass 11), which goes after one that hurts it and, since pass 13, one it hears firing in its cave, and the
-    /// Cave hunter (pass 12), which sees them as the land's creatures do.
+    /// Cave hunter (pass 12), which sees them as the land's creatures do; and since pass 15 the Ambusher in its sand, which
+    /// feels their steps and their shots as it feels the player's.
     /// </summary>
     public interface ICampFoe
     {
@@ -161,6 +162,13 @@ namespace OrbitalAnte.Creatures
         /// whoever it was aimed at. Answers how many it struck.
         /// </summary>
         public static int StrikeAt(Component by, CampSide side, Vector3 at, Vector3 from, in PersonBlow blow, float reach)
+            => StrikeAt(by, side, at, from, blow, reach, null);
+
+        /// <summary>
+        /// As above, passing over <paramref name="except"/>: one the caller has struck already with this very blow (Ralph loop
+        /// pass 15: the soldier the Ambusher's jaws closed on, whom its brain judged and who is held).
+        /// </summary>
+        public static int StrikeAt(Component by, CampSide side, Vector3 at, Vector3 from, in PersonBlow blow, float reach, MannequinCombat except)
         {
             if (CombatWorld.EnemiesHoldFire) return 0;
             // Every soldier's hitboxes where they are drawn this frame (a running soldier moves a step between physics
@@ -173,7 +181,7 @@ namespace OrbitalAnte.Creatures
                 // Backward: a soldier killed here leaves the list as its body is put away.
                 if (k >= all.Count) continue;
                 MannequinCombat c = all[k];
-                if (!Fighter(c)) continue;
+                if (!Fighter(c) || ReferenceEquals(c, except)) continue;
                 Mannequin m = c.Owner;
                 // Nothing of a person is further than this from their middle (a hand held out, at their size).
                 Vector3 middle = ChestOf(c);
@@ -224,7 +232,15 @@ namespace OrbitalAnte.Creatures
 
         /// <summary>A butt or a bite the caller has judged to reach one soldier: the piece nearest <paramref name="at"/> takes it.</summary>
         public static bool StrikePerson(Component by, CampSide side, MannequinCombat c, Vector3 at, Vector3 from, Vector3 along, in PersonBlow blow)
+            => StrikePerson(by, side, c, at, from, along, blow, out _);
+
+        /// <summary>
+        /// As above, saying which piece it landed on (<see cref="BodyPartId"/> as a number; -1 when it did not land): the piece
+        /// the Ambusher's jaws close on is the one it holds (Ralph loop pass 15).
+        /// </summary>
+        public static bool StrikePerson(Component by, CampSide side, MannequinCombat c, Vector3 at, Vector3 from, Vector3 along, in PersonBlow blow, out int landedOn)
         {
+            landedOn = -1;
             if (CombatWorld.EnemiesHoldFire || !Fighter(c)) return false;
             Mannequin m = c.Owner;
             Vector3 middle = ChestOf(c);
@@ -239,7 +255,30 @@ namespace OrbitalAnte.Creatures
             }
             int landed = PersonBlows.Spread(blow, Distance, OnBody, Damage, out bool sever);
             if (landed < 0) return false;
+            landedOn = landed;
             Deliver(by, side, c, landed, sever, blow, along, at, true);
+            return true;
+        }
+
+        /// <summary>
+        /// One beat of a hold (Ralph loop pass 15: the Ambusher's on a soldier): the piece it holds takes the blow and nothing
+        /// else does, with no knock (the hold keeps them down). False when that piece is no longer on the body (it came off,
+        /// and with it the hold) or the soldier is out of the fight.
+        /// </summary>
+        public static bool Chew(Component by, CampSide side, MannequinCombat c, int piece, Vector3 from, in PersonBlow blow)
+        {
+            if (CombatWorld.EnemiesHoldFire || !Fighter(c) || piece < 0 || piece >= BodyLayout.Count) return false;
+            Mannequin m = c.Owner;
+            var id = (BodyPartId)piece;
+            BodyPart part = m.Part(id);
+            if (part == null || !m.Model.OnBody(id)) return false;
+            Array.Clear(Damage, 0, Damage.Length);
+            Damage[piece] = Math.Max(0f, blow.damage);
+            Vector3 at = Middle(part, m);
+            Deliver(by, side, c, piece, false, blow, at - from, at, false);
+            // A little blood each beat, so a held soldier reads as being chewed.
+            GoreFx gore = GoreFx.Instance;
+            if (gore != null) gore.Burst(at, (from - at).sqrMagnitude > 1e-6f ? (from - at).normalized : m.Up, 4, 2.5f);
             return true;
         }
 
@@ -320,6 +359,8 @@ namespace OrbitalAnte.Creatures
 
         /// <summary>A look by ear (Ralph loop pass 13's Deck review): the soldiers it hears and the sums of its cave's shape.</summary>
         static readonly ProfilerMarker EarMarker = new ProfilerMarker("OA.Cave.Ear");
+        /// <summary>A look by feel (Ralph loop pass 15's Deck review): the soldiers the Ambusher feels and the sums of its sand.</summary>
+        static readonly ProfilerMarker FeelMarker = new ProfilerMarker("OA.Sand.Feel");
 
         readonly Quarry _quarry = new Quarry();
         readonly float _firstLookAfter = (_made++ % 8) * (LookEvery / 8f);
@@ -369,17 +410,28 @@ namespace OrbitalAnte.Creatures
         /// <summary>With <see cref="Ear"/>: whether someone whose boots are here is in the air it hears in (its cave's). Null: anywhere.</summary>
         public Func<Vector3, bool> HeardIn;
         /// <summary>
+        /// Soldiers are measured to their feet, not their chest (Ralph loop pass 15: the Ambusher feels steps on the ground from
+        /// the mouth of its burrow, and its brain measures the player to their feet). False: to the middle of their body.
+        /// </summary>
+        public bool ByFeet;
+        /// <summary>
         /// It may fight the camps where it is: in the practice range always, on a world only within the solid ground round
         /// the player (<see cref="CampFightRules.InPlay"/>). Past it, it is after the player as before and no soldier turns on it.
         /// </summary>
         public bool InPlay { get; private set; } = true;
+        /// <summary>
+        /// Until this time (Time.time) it has given the camps up (Ralph loop pass 15: the Ambusher's rest, <see cref="CampRest"/>):
+        /// as past the solid ground, it notices no soldier, goes after none, spends no looks on them, and a soldier's hurt does
+        /// not turn it. The player counts as ever.
+        /// </summary>
+        public float RestUntil { get; set; } = float.NegativeInfinity;
 
         /// <summary>
         /// Whether it will look about it for soldiers on this frame's think (judged by the last frame's reach): a creature
         /// with costly looks of its own puts them off a frame then, so the two never pile up on one frame (Ralph loop pass 12's
         /// Deck review, the Cave hunter's sight through the rock).
         /// </summary>
-        public bool LooksNow(float now) => InPlay && now >= _nextLook;
+        public bool LooksNow(float now) => InPlay && now >= RestUntil && now >= _nextLook;
 
         /// <summary>A hit on it that hurt it: <paramref name="by"/> null is the player's; a soldier's says which soldier.</summary>
         public void HurtBy(Component by, float now)
@@ -390,7 +442,7 @@ namespace OrbitalAnte.Creatures
                 // A new shooter is judged at once, not at the next look: never taken for one in range a moment because the
                 // one before it was. By ear every shot is judged at once (pass 13's Unity review): a soldier it could not hear
                 // at the last look is heard the moment their shot hurts it.
-                if (c != _hurter || Ear != null) _hurterValid = InPlay && (Ear != null ? Hears(c, _eye, now) : Within(c, _eye, _sight));
+                if (c != _hurter || Ear != null) _hurterValid = InPlay && now >= RestUntil && (Ear != null ? Hears(c, _eye, now) : Within(c, _eye, _sight));
                 _hurter = c;
                 _quarry.HurtByPerson(now);
             }
@@ -439,9 +491,10 @@ namespace OrbitalAnte.Creatures
             }
             if (!ReferenceEquals(_hurter, null) && !CampFight.Fighter(_hurter)) _hurterValid = false;
             if (!ReferenceEquals(_nearest, null) && !CampFight.Fighter(_nearest)) _nearest = null;
-            if (!InPlay)
+            if (!InPlay || now < RestUntil)
             {
-                // Out past the solid ground: nobody of the camps is in its reach, and it spends no looks on them.
+                // Out past the solid ground, or resting from the camps: nobody of the camps is in its reach, and it spends no
+                // looks on them.
                 _hurterValid = false;
                 _currentValid = false;
                 _seesPerson = false;
@@ -452,13 +505,13 @@ namespace OrbitalAnte.Creatures
                 _nextLook = now + (_nextLook < 0f ? _firstLookAfter : LookEvery);
                 Look(eye, sightRange, notices, now);
             }
-            else if (Ear != null && !ReferenceEquals(_nearest, null) && !ReferenceEquals(_nearest, _person) && !Ear.FiredLately(now - _nearest.LastShotAt))
+            else if (Ear != null && !ReferenceEquals(_nearest, null) && !ReferenceEquals(_nearest, _person) && !StillNoticed(_nearest, eye, now))
             {
                 // Between looks by ear, a new soldier is picked only while their shot is still heard (pass 13's Unity review):
                 // a turn held back by a hold or a strike never lands on a shot it no longer hears. The one it is after stays
-                // the nearest it knows of, as the look would have found.
+                // the nearest it knows of, as the look would have found. By feel, while their steps or shot are still felt.
                 _nearest = _currentValid ? _person : null;
-                _nearestDistance = _nearest != null ? Vector3.Distance(eye, CampFight.ChestOf(_nearest)) : float.MaxValue;
+                _nearestDistance = _nearest != null ? Vector3.Distance(eye, Mark(_nearest)) : float.MaxValue;
                 if (_nearestDistance > (float)Ear.Reach) _nearest = null;
             }
             var view = new QuarryView
@@ -494,10 +547,12 @@ namespace OrbitalAnte.Creatures
             if (changed)
             {
                 // Lured off the player by a gunfight it heard (pass 13's design review): the rule is named once, over the
-                // crosshair, if the player is near enough to have seen it go, and the playtest log counts it.
+                // crosshair, if the player is near enough to have seen it go, and the playtest log counts it. A creature that
+                // feels steps (pass 15) is lured the same way, by a squad walking into its sand or firing at its edge, and the
+                // same line names it (pass 15's design review: its rule is the stalker's, the nearest sound, steps or shots).
                 bool lured = Ear != null && CampEar.Lured(true, !AfterPlayer, _quarry.ByHurt, now - _playerSensedAt);
                 if (lured) CombatWorld.RaiseCreatureLured(playerDistance);
-                if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.CampTurn(who, !AfterPlayer, _quarry.ByHurt, Ear != null, lured);
+                if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.CampTurn(who, !AfterPlayer, _quarry.ByHurt, Ear != null && !Ear.Feet, lured, Ear != null && Ear.Feet);
             }
             return Person;
         }
@@ -508,7 +563,7 @@ namespace OrbitalAnte.Creatures
             _nearestDistance = float.MaxValue;
             if (Ear != null)
             {
-                using (EarMarker.Auto()) Listen(eye, notices, now);
+                using ((Ear.Feet ? FeelMarker : EarMarker).Auto()) Listen(eye, notices, now);
                 return;
             }
             _hurterValid = Within(_hurter, eye, sightRange);
@@ -576,24 +631,40 @@ namespace OrbitalAnte.Creatures
                 if (!CampFight.Fighter(c)) continue;
                 bool current = c == _person;
                 float since = now - c.LastShotAt;
-                // A quiet soldier is passed over with no sum, unless it is the one it still goes after.
-                if (current ? !_currentValid : !Ear.FiredLately(since)) continue;
-                float d = Vector3.Distance(eye, CampFight.ChestOf(c));
+                Gait gait = Ear.Feet ? c.Gait : Gait.Still;
+                // A quiet soldier is passed over with no sum, unless it is the one it still goes after (by feel, one moving
+                // is not quiet; pass 15).
+                if (current ? !_currentValid : !Ear.Noticeable(since, gait)) continue;
+                float d = Vector3.Distance(eye, Mark(c));
                 if (d > reach || d >= _nearestDistance) continue;
                 // Anyone else must be heard: in earshot of their shot, and in the air it hears in (the costly question, a sum
                 // of the cave's shape, asked last and of the nearest so far only).
-                if (!current && !(ReferenceEquals(c, _hurter) ? _hurterValid : Hears(c, d, since))) continue;
+                if (!current && !(ReferenceEquals(c, _hurter) ? _hurterValid : Hears(c, d, since, gait))) continue;
                 _nearest = c;
                 _nearestDistance = d;
             }
         }
 
-        /// <summary>By ear: it hears this soldier now (alive and fighting, in earshot at how loud they are now, in the air it hears in).</summary>
+        /// <summary>By ear: it hears this soldier now (alive and fighting, in earshot at how loud they are now, in the air it hears in). By feel, it feels them.</summary>
         bool Hears(MannequinCombat c, Vector3 eye, float now)
-            => CampFight.Fighter(c) && Hears(c, Vector3.Distance(eye, CampFight.ChestOf(c)), now - c.LastShotAt);
+            => CampFight.Fighter(c) && Hears(c, Vector3.Distance(eye, Mark(c)), now - c.LastShotAt, Ear.Feet ? c.Gait : Gait.Still);
 
-        bool Hears(MannequinCombat c, float distance, float sinceShot)
-            => Ear.InEarshot(distance, sinceShot) && (HeardIn == null || HeardIn(CampFight.FeetOf(c)));
+        bool Hears(MannequinCombat c, float distance, float sinceShot, Gait gait)
+            => Ear.InEarshot(distance, sinceShot, gait) && (HeardIn == null || HeardIn(CampFight.FeetOf(c)));
+
+        /// <summary>
+        /// Between looks, whether a soldier picked out is still noticed: by ear, while their shot is heard (no sum of where
+        /// they are); by feel (Ralph loop pass 15), while their steps or shot are felt where they are now.
+        /// </summary>
+        bool StillNoticed(MannequinCombat c, Vector3 eye, float now)
+        {
+            float since = now - c.LastShotAt;
+            if (!Ear.Feet) return Ear.FiredLately(since);
+            return CampFight.Fighter(c) && Ear.InEarshot(Vector3.Distance(eye, Mark(c)), since, c.Gait);
+        }
+
+        /// <summary>Where a soldier is measured to: their feet for one that feels steps (<see cref="ByFeet"/>), else the middle of their body.</summary>
+        Vector3 Mark(MannequinCombat c) => ByFeet ? CampFight.FeetOf(c) : CampFight.ChestOf(c);
 
         static bool Within(MannequinCombat c, Vector3 eye, float range) => CampFight.Fighter(c) && (CampFight.ChestOf(c) - eye).sqrMagnitude <= range * range;
 

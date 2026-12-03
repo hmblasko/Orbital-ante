@@ -365,14 +365,42 @@ namespace OrbitalAnte.Playtest
         /// <summary>
         /// A creature turned on a soldier, or left the soldiers for the player again (<c>CampSide.Think</c>).
         /// <paramref name="byEar"/>: it hunts by ear (the Blind stalker in its cave, pass 13), so a turn not by a hurt is to a
-        /// soldier it heard fire.
+        /// soldier it heard fire; <paramref name="byFeel"/>: it feels steps (the Ambusher in its sand, pass 15), so such a turn
+        /// is to one it felt walk or fire.
         /// </summary>
-        public static void CampTurn(Component who, bool toPerson, bool byHurt, bool byEar = false, bool lured = false)
+        public static void CampTurn(Component who, bool toPerson, bool byHurt, bool byEar = false, bool lured = false, bool byFeel = false)
         {
             PlaytestLog log = Log;
             if (log == null || who == null) return;
             var creature = who as ICreature;
-            log.CampTurn(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, toPerson, byHurt, byEar, lured);
+            log.CampTurn(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, toPerson, byHurt, byEar, lured, byFeel);
+        }
+
+        /// <summary>A creature took a soldier in its jaws (the Ambusher's hold, pass 15); <paramref name="onTheirWay"/>: one a restless camp sent to look for the player.</summary>
+        public static void SoldierHeld(Component by, bool onTheirWay)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.SoldierHeld(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, onTheirWay);
+        }
+
+        /// <summary>A creature's hold on a soldier ended (pass 15), and how.</summary>
+        public static void HoldOnSoldierEnded(Component by, HoldEnd how)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.HoldOnSoldierEnded(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, how);
+        }
+
+        /// <summary>A creature gave the camps up for <paramref name="seconds"/> (pass 15's squad model: the Ambusher's rest), after a hold on a soldier or after its goes at them.</summary>
+        public static void CampRest(Component by, bool afterHold, float seconds)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.CampRest(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, afterHold, seconds);
         }
 
         /// <summary>The line naming the Blind stalker's rule showed over the crosshair (<c>UI.HitMarker</c>; Ralph loop pass 13).</summary>

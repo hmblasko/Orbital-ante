@@ -749,7 +749,7 @@ death are the arena's (the "Ambusher" row above); what is new is the sand, the b
 | The sand (`PlanetTerrain.Sand`, `TerrainPoint.Sand`) | A sample hands the dune weight out of the height sum it already does, so the ground's tiles get it free. `Sand` alone (the burrow search, the worm's moves and its reach look) 0.1 to 2.7 µs (6.5 µs p99), 0 B. `Height` gives the same answers to the last digit and costs within 2% of before on five worlds | |
 | The sand's colour (`ColorAt`) | A few more sums only where the sand shows: a colour question on Mars 1.05 to 1.06 µs before and 1.08 after, Titan 0.77 to 0.79 and 0.80, Earth and the Moon the same (`tools/terrain_view cost`, the quickest of five goes over 150,000 places); whole ground tiles were too noisy to tell apart on the shared machine (1.9 to 7.4 ms a finest tile in both builds over five runs). No garbage. The far ball from orbit, a cave mouth's lip and the launch dust take it from the same sum | |
 | Burrows (`BurrowField.Find`) | Once a sandy world a run, in the haunts' patient job on a background core: 0.6 to 2.5 ms off-engine and under 2 KB (the sand looked at before the height: Earth's 1.26 to 0.15 ms), guessed 2 to 10 ms of one worker | 12 a world, 70 m apart |
-| Awake | Five ground reads a frame (on the ground, lying along it); while it tunnels also a step, two sand looks and a sphere check; guessed 0.06 to 0.18 ms. Four times a second within 34.6 m of its hole, its reach look: up to 17 sand looks (71 µs p99 off-engine), the cheap test (beyond where it roams) first. Hitboxes synced every frame only within 30 m. No garbage a frame | `liveCap` 2 between all the land creatures; one worm near enough to look at a time |
+| Awake | Five ground reads a frame (on the ground, lying along it); while it tunnels also a step, two sand looks and a sphere check; guessed 0.06 to 0.18 ms. Four times a second within 34.6 m of its hole, its reach look: up to 33 sand looks (under their feet and two rings of 16; this row said 17 until pass 15's Deck review; 71 µs p99 off-engine), the cheap test (beyond where it roams) first; since pass 15 never on the frame its camp side looks for soldiers. Hitboxes synced every frame only within 30 m. No garbage a frame | `liveCap` 2 between all the land creatures; one worm near enough to look at a time |
 | Death | Up to 26 loose pieces in one frame, each with a `GravityBody` on a world, guessed 2 to 4 ms | 34 loose pieces between all creatures |
 | Pictures | About 12 MB, read while a run is got ready, only when `burrowsInSand` is on | |
 
@@ -763,3 +763,26 @@ standing on the rock within 30 m of a burrow: `Ambusher.Update` at its highest o
 Alloc (0 B); (2) while it tunnels after you: `Ambusher.Update` (under 0.2 ms); (3) the frame one dies (act if over
 3 ms); (4) the Memory module: texture memory at a run's start, before and after (about 12 MB more on a run with sand);
 (5) a ground tile's build time on Mars's dune country against the Moon's (the colour's few extra sums).
+
+## The Ambusher and the camps (Ralph loop pass 15, 3 Dec 2026): estimates from reading the code, not measured in Unity
+
+The Deck cost review's numbers, worked out from the code with its findings applied; every time is a guess (pass 14's
+off-engine sand figures times 2.5 to 4 for Mono on the Deck). Out on a world none of it runs past the solid ground round
+the player less 10 m, and none of it while the player is aboard. No garbage a frame; the playtest log's words are built
+only in a development build.
+
+| | Cost | Cap |
+|---|---|---|
+| Feeling the camps (`CampSide.Listen` by feel, `Ambusher.CanComeTo`; markers `OA.Sand.Feel`, `OA.Sand.Reach`) | Every frame under 1 µs. Four looks a second: a distance to every soldier; for each felt, a sum beyond where it roams (34.3 m), else one sand look on its sand or up to 33 off it (0.05 to 0.35 ms). A place off its sand is kept for the worm's life (16 places, within 1 m); the worms share 66 sand looks a frame, so a squad running beside its sand costs at most two places' looks a frame (guessed up to 0.7 ms) and is judged over a few looks. Nothing while it rests (20 s after a hold or eight empty goes) | 2 worms, 12 soldiers |
+| Its own reach look (the player's) | As pass 14's, but never on its camp side's look frame (put off a frame), and only on its quarter-second clock (the line to the player still every frame of a strike) | one a worm |
+| Jaws and hold on soldiers (`CampFight.StrikeAt`, `Chew`, `MannequinLocomotion.Drag`) | The bite: one `Physics.SyncTransforms`, a line and 14 closest-point checks per soldier in reach, then the people's own hit, guessed 0.1 to 0.4 ms. Holding: a sync and a drag ray a frame, 0.03 to 0.12 ms, for up to 3 s; a chew beat every 0.5 s (a hit on one piece; the third takes the shin off: a detachment, a gib and blood, as any leg shot off) | one held soldier a worm |
+| Giving way (`LandCreatures.GiveWay`) | Only with both places taken and a worm idle: a put-away and a wake in one think, guessed 2.5 to 4.5 ms (a wake builds the whole creature, as pass 8's row) | one a think |
+
+If feeling the camps reads over 0.3 ms on look frames on the Deck: bake a grid of reach round each hole on the burrows'
+worker (a bit a square metre within 34.3 m, about 0.5 KB a burrow) and read it in place of the sand looks.
+
+To read off in Unity (a development build on the Deck, the Profiler's CPU Usage): (1) wait quietly at a Mars sand edge
+until a restless squad runs in: `OA.Sand.Feel`, `OA.Sand.Reach` and `Ambusher.Update` at their highest (act if over
+0.3 ms), GC Alloc 0 B; (2) let it strike at a soldier while you stand on the rock: `Ambusher.Update` over the strike's
+frames; (3) during a hold, `Physics.SyncTransforms` calls a frame; (4) a give-way frame: `LandCreatures.Update` (act if
+over 3 ms).

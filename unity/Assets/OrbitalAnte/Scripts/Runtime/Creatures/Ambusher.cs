@@ -5,6 +5,7 @@ using OrbitalAnte.Dismemberment;
 using OrbitalAnte.Gore;
 using OrbitalAnte.Look;
 using OrbitalAnte.Player;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace OrbitalAnte.Creatures
@@ -51,8 +52,15 @@ namespace OrbitalAnte.Creatures
     ///   on a world through <see cref="OrbitalAnte.Ship.Astronaut.Carry"/>.
     /// - It dies when its head gives way or any length of its body is shot through; then whatever is out of the
     ///   ground comes apart.
+    /// - The camps (Ralph loop pass 15, by pass 10's rules): it feels soldiers' steps and shots as it feels the player's
+    ///   (<see cref="CampEar.Feet"/>), and goes after whoever hurt it last or, out on a world, the nearest it feels
+    ///   (<see cref="CampSide"/>, <see cref="Quarry"/>). Its jaws close on whoever stands in them, soldiers too, and a soldier
+    ///   it struck at is held as the player is: kept down, dragged to its hole and chewed on (<see cref="CampFightRules.jaws"/>,
+    ///   <see cref="CampFightRules.chew"/>) until the piece it holds comes off or their squad's fire makes it let go.
+    ///   Soldiers' bullets stop at it (its hitboxes are on <see cref="Layers.Creature"/>), and a warning at a soldier is on
+    ///   the player's visor only once its jaws could reach them (<see cref="WarningAim"/>).
     /// </summary>
-    public sealed class Ambusher : MonoBehaviour, IWindup, ICreature
+    public sealed class Ambusher : MonoBehaviour, IWindup, ICreature, ICampFoe
     {
         /// <summary>Who pays for it, given by whatever woke it; null in the practice range.</summary>
         public CreatureCredit Credit { get; set; }
@@ -75,14 +83,97 @@ namespace OrbitalAnte.Creatures
         /// It feels the player, or is coming for them (rearing, striking, holding, tunnelling after their footsteps or coming
         /// up to meet them), and has a jaw to hurt them with; out on a world, while it could still answer them
         /// (<see cref="InReach"/>: one kept from them at the edge of its sand is no danger to them). The music hears it as
-        /// being hunted, and the readout holds a fight while it lasts.
+        /// being hunted, and the readout holds a fight while it lasts. Never while it is after one of the camps' soldiers.
         /// </summary>
         public bool AwareOfPlayer => Hunting && InReach;
         /// <summary>
         /// It feels the player or is coming for them, and has a jaw to hurt them with, whether it can reach them or not
-        /// (the playtest log's notice). A worm that comes up by itself, with nobody being followed, is not hunting.
+        /// (the playtest log's notice). A worm that comes up by itself, with nobody being followed, is not hunting; nor is one
+        /// after a soldier (Ralph loop pass 15), whom its brain is following then.
         /// </summary>
-        public bool Hunting => Alive && _hostile && Body.CanBite && (_felt || Brain.AfterPlayer);
+        public bool Hunting => Alive && _hostile && Body.CanBite && _camp.AfterPlayer && (_felt || Brain.AfterPlayer);
+        /// <summary>
+        /// Lying in wait at the mouth of its hole after nobody (Ralph loop pass 15): it feels nobody, is after no soldier,
+        /// holds nobody, and has never been hurt since it woke (pass 15's design review: one put away hurt would come back
+        /// whole). Such a worm far from the player gives up its place among the land creatures awake to a haunt nearer them
+        /// (<see cref="LandFieldRules.giveWayBy"/>).
+        /// </summary>
+        public bool Idle => Alive && Brain != null && Brain.Mode == AmbusherMode.Lurk && !_felt && _camp.Person == null && _held == null && !_hurtSinceWoke;
+        bool _hurtSinceWoke;
+        /// <summary>Whom it is after, the player or one of the camps' soldiers, and whom its jaws last closed on (Ralph loop pass 15).</summary>
+        public CampSide Camp => _camp;
+        readonly CampSide _camp = new CampSide();
+        /// <summary>What it feels of the camps' soldiers: their steps and their shots, as it feels the player's (by feel, <see cref="CampEar.Feet"/>).</summary>
+        readonly CampEar _ear = new CampEar { Feet = true };
+        /// <summary>Whether the warning under way is one at the player (it is after them, or its jaws could reach them).</summary>
+        readonly WarningAim _aim = new WarningAim();
+        /// <summary>
+        /// When it gives the camps up for a while (Ralph loop pass 15's squad model, <see cref="CampRest"/>): after a hold on a
+        /// soldier ends, and after its goes at soldiers that took nobody. The player is never rested from.
+        /// </summary>
+        readonly CampRest _rest = new CampRest();
+        /// <summary>
+        /// Where a soldier aims at it: the middle of what is out of the ground. Wholly under the ground, or rising with its head
+        /// still deeper than the sand breaks over it, a point a metre under its hole, which nobody can see (and its hits are
+        /// refused there). Rising with the sand breaking over its head (the top of its head at the ground, Ralph loop pass 15's
+        /// squad model), just over the ground where it comes up: a soldier who sees the sand break turns their gun on it then,
+        /// though nothing reaches it until its head is out (<see cref="TakeHit"/>).
+        /// </summary>
+        public Vector3 AimPoint
+        {
+            get
+            {
+                Vector3 up = transform.up;
+                if (!Alive || Brain == null || Brain.Buried || !_solid || _node[0] == null) return transform.position - up;
+                if (Brain.Mode == AmbusherMode.Rise && _pose.NodePosition[0].Y < ShownAbove)
+                    return AmbusherLayout.SandBreaks(_pose.NodePosition[0].Y) ? transform.position + up * SandBreakAt : transform.position - up;
+                int shown = 1;
+                while (shown < AmbusherLayout.Nodes && _pose.NodePosition[shown].Y > ShownAbove) shown++;
+                Transform middle = _node[shown / 2];
+                return middle != null ? middle.position : HeadPoint();
+            }
+        }
+        /// <summary>
+        /// A length counts as out of the ground for <see cref="AimPoint"/> above this (metres): the ground itself, the line
+        /// <see cref="TakeHit"/> refuses hits by while it rises (Ralph loop pass 15's reviews: at 0.1, the height its head
+        /// waits at, whether soldiers saw a worm lying in wait hung on rounding).
+        /// </summary>
+        const double ShownAbove = 0.0;
+        /// <summary>How high over the ground a soldier who sees the sand break over its head aims (metres; <see cref="AmbusherLayout.SandBreaks"/>).</summary>
+        const float SandBreakAt = 0.1f;
+        /// <summary>
+        /// How loud a soldier's steps and shots are to it (Ralph loop pass 15): the player's own figures, the suit's
+        /// <c>StanceRules.walkHeard</c>, <c>shotHeard</c> and <c>shotLoudFor</c>, given by whatever woke it.
+        /// </summary>
+        public float SoldierNoise { get; set; } = 1f;
+        public float ShotNoise { get; set; } = 2f;
+        public float ShotLoudFor { get; set; } = 1.5f;
+        /// <summary>The soldier in its jaws (Ralph loop pass 15), and the piece it closed on (<see cref="BodyPartId"/> as a number).</summary>
+        MannequinCombat _held;
+        int _heldPiece = -1;
+        /// <summary>Nothing solid between its mouth and the soldier it is after (looked at with the player, four times a second).</summary>
+        bool _personClear;
+        MannequinCombat _personLooked;
+        /// <summary>Where the soldier it is after last stood, in its parent's space (for one put away in the middle of its strike).</summary>
+        Vector3 _personAt;
+        /// <summary>
+        /// Places off its sand judged for <see cref="CanComeTo"/>, in its world's space: the answer holds for anyone within
+        /// <see cref="PlaceWithin"/> of one for as long as it lives (its sand and its hole never change), so a squad standing
+        /// and firing beside its sand costs the sand's two rings of looks once each, not four times a second. Only answers
+        /// that took the rings are kept (someone on its sand costs one look), the oldest giving way. No garbage.
+        /// </summary>
+        readonly JudgedPlace[] _places = new JudgedPlace[16];
+        int _nextPlace, _placesKept;
+        struct JudgedPlace { public Vector3 At; public bool Can; }
+        const float PlaceWithin = 1f;
+        /// <summary>
+        /// Looks at the sand a frame for <see cref="CanComeTo"/>, between every worm (Ralph loop pass 15's Deck review): two
+        /// places off its sand. Someone on its sand is always judged (the first look, under their feet); a place off it that
+        /// the frame has no looks left for is not felt this time and is judged at its next look, a quarter of a second on.
+        /// </summary>
+        const int LooksAFrame = 2 * BurrowGround.MostLooks;
+        static int _lookedOn = -1, _looked;
+        static readonly ProfilerMarker ReachMarker = new ProfilerMarker("OA.Sand.Reach");
         /// <summary>Some of it is out of the ground, drawn and able to be hit.</summary>
         public bool Showing => Alive && _solid;
         /// <summary>On a world: times it came up at its sand's edge, stopped there by the end of the sand, for the playtest log.</summary>
@@ -91,7 +182,11 @@ namespace OrbitalAnte.Creatures
         public AmbusherBrain Brain { get; private set; }
         /// <summary>Where its strike comes from, for the visor (UI/WindupCues): its head.</summary>
         public Vector3 WindupPoint => HeadPoint();
-        public WindupStage Windup => isActiveAndEnabled && Alive ? _windup.Stage : WindupStage.None;
+        /// <summary>
+        /// A strike at one of the camps' soldiers is no warning to the player until its jaws could reach them too
+        /// (<see cref="WarningAim"/>): the visor shows only one at them (its sounds always play).
+        /// </summary>
+        public WindupStage Windup => isActiveAndEnabled && Alive && _aim.AtPlayer ? _windup.Stage : WindupStage.None;
         public float WindupProgress => _windup.Progress;
         /// <summary>Its strike is over too soon to step out of part-way, so it always threatens.</summary>
         public bool Threatens => true;
@@ -146,6 +241,11 @@ namespace OrbitalAnte.Creatures
             _rules = rules;
             Body = new AmbusherBody(rules.hp);
             Brain = new AmbusherBrain(rules);
+            // It feels the camps' soldiers from the mouth of its burrow, to their feet, as its brain feels the player, and on a
+            // world only those standing where it could come up and strike them.
+            _camp.Ear = _ear;
+            _camp.ByFeet = true;
+            _camp.HeardIn = CanComeTo;
             // Kept in its parent's space, so it stays true if the world is moved under it.
             _home = transform.parent != null ? transform.parent.InverseTransformPoint(transform.position) : transform.position;
             // Not every creature looks for the player on the same frame.
@@ -162,7 +262,8 @@ namespace OrbitalAnte.Creatures
                 bool head = i == 0;
                 // The node itself is never scaled, so wounds and colliders on it keep their shape; its mesh is drawn at its modelled size.
                 var node = new GameObject(head ? "Head" : "Body " + (i - 1));
-                node.layer = Layers.Hitbox;
+                // On the creatures' layer, which the camps' fire sees as well as the player's (Ralph loop pass 15).
+                node.layer = Layers.Creature;
                 node.transform.SetParent(transform, false);
                 _node[i] = node.transform;
                 Transform mesh = Mesh(head ? AmbusherLayout.HeadPiece : AmbusherLayout.PieceOf(i - 1), node.transform);
@@ -213,13 +314,13 @@ namespace OrbitalAnte.Creatures
             _rim = Mesh(AmbusherLayout.RimPiece, transform, false);
             ModelDetail.Attach(gameObject, AmbusherLayout.Model, DetailRule.BodyRange, true);
             Everyone.Add(this);
-            Pose(0.0001f, new AmbusherOrders(), new AmbusherSenses());
+            Pose(0.0001f, new AmbusherOrders(), new AmbusherSenses(), false);
         }
 
         Transform Mesh(string piece, Transform parent, bool hitbox = true)
         {
             var go = new GameObject(piece);
-            go.layer = hitbox ? Layers.Hitbox : Layers.Gib;
+            go.layer = hitbox ? Layers.Creature : Layers.Gib;
             go.transform.SetParent(parent, false);
             UnityEngine.Mesh shape = ModelLibrary.PartMesh(AmbusherLayout.Model, piece);
             // An old model file has no piece of this name: say so, or the body would be hittable and not drawn.
@@ -246,6 +347,14 @@ namespace OrbitalAnte.Creatures
             part.Index = index;
         }
 
+        void OnEnable() => CampFight.Join(this);
+
+        void OnDisable()
+        {
+            CampFight.Leave(this);
+            // Put away with a soldier in its jaws: they go free (their hold lapses by itself).
+            EndHold(Playtest.HoldEnd.Gone, false);
+        }
         void OnDestroy() => Everyone.Remove(this);
 
         /// <summary>
@@ -273,7 +382,8 @@ namespace OrbitalAnte.Creatures
             if (GameSession.Paused)
             {
                 // Paused in its jaws: still held the moment the game goes on (a hold lapses the first frame it is not said).
-                if (Brain.Holding && _dragging != Vector3.zero && CombatWorld.PlayerPresent && !CombatWorld.EnemiesHoldFire) Drag(CombatWorld.PlayerEye, _dragging);
+                // A soldier's hold is kept by game time, which stands still while paused.
+                if (Brain.Holding && ReferenceEquals(_held, null) && _dragging != Vector3.zero && CombatWorld.PlayerPresent && !CombatWorld.EnemiesHoldFire) Drag(CombatWorld.PlayerEye, _dragging);
                 return;
             }
             // A long frame is taken as a short one, so a strike is never over between two frames.
@@ -312,18 +422,74 @@ namespace OrbitalAnte.Creatures
                 _playerKnown = false;
             }
             bool striking = Brain.Mode == AmbusherMode.Strike;
-            if (Time.time >= _nextLook || striking)
+            // Four looks a second, never on the frame its camp side looks about it for soldiers (a frame later instead: the
+            // two each judge places by the sand's sums, Ralph loop pass 15's Deck review); and the line to the player every
+            // frame of a strike, which is over in a few.
+            bool clock = Time.time >= _nextLook && !(hostile && _camp.LooksNow(Time.time));
+            bool look = clock || striking;
+            Vector3 mouth = transform.position + up * 0.5f;
+            if (look) _clearLine = hostile && !Physics.Linecast(mouth, feet + up * 1.1f, Layers.WorldMask, QueryTriggerInteraction.Ignore);
+            if (clock)
             {
-                // Four looks a second (and every frame of a strike, which is over in a few).
                 _nextLook = Time.time + 0.25f;
-                Vector3 mouth = transform.position + up * 0.5f;
-                _clearLine = hostile && !Physics.Linecast(mouth, feet + up * 1.1f, Layers.WorldMask, QueryTriggerInteraction.Ignore);
                 // On a world: whether the player stands where it could never come up and strike them.
                 _cannotCome = hostile && land != null && CannotCome(land, feet, home);
             }
             // Under the ground (every frame, it travels fast): is there ground here to come up through?
             if (Brain.Buried) _clearAbove = ClearAbove(land, up);
             senses.ClearLine = _clearLine;
+
+            // The player's own sums, before a soldier can take their place in its senses (Ralph loop pass 15): whether it
+            // feels them at all, and whether it follows them.
+            double playerAcross = hostile ? new Vec3d(senses.Player.X, 0, senses.Player.Z).Magnitude : double.PositiveInfinity;
+            _felt = hostile && senses.Player.Magnitude < AmbusherBrain.FeelRange(_rules, Body, senses.Noise);
+            bool followsPlayer = hostile && playerAcross < AmbusherBrain.HuntRange(_rules, Body, senses.Noise);
+
+            // Whom it is after (Ralph loop pass 15, the camps' rules of pass 10): whoever hurt it last, while it feels where
+            // they are; out on a world the nearest it feels, a soldier walking or firing or the player it follows (the nearest
+            // steps win, as the Blind stalker's nearest sound); else the player, as before. Never changed while it rears,
+            // strikes or holds. The player right at its hole is whom it is after, whatever hold or grudge.
+            MannequinCombat person = null;
+            if (hostile)
+            {
+                _ear.Hearing = _rules.huntRange * Body.FeelShare;
+                _ear.SoldierNoise = SoldierNoise;
+                _ear.ShotNoise = ShotNoise;
+                _ear.LoudFor = ShotLoudFor;
+                _ear.Memory = AmbusherBrain.LoseAfter;
+                _ear.Close = _rules.closeRange;
+                person = _camp.Think(this, transform.position, (float)AmbusherBrain.HuntRange(_rules, Body, SoldierNoise), Brain.Answering || _held != null,
+                                     followsPlayer, Vector3.Distance(transform.position, feet), land != null, land != null, Time.time, playerAcross < _rules.closeRange);
+            }
+            // Back from the soldiers: a wait or a rise it began for one is not the player's.
+            if (_camp.LeftPeople) Brain.Calm();
+            if (person != null)
+            {
+                // Its senses are on the soldier now: where their feet are, how they walk, as loud as their steps or their shot
+                // (silent while it only remembers them: it goes on to where it last felt them, as for the player).
+                Vector3 theirs = CampFight.FeetOf(person);
+                senses.Hostile = true;
+                senses.Player = D(transform.InverseTransformPoint(theirs));
+                senses.PlayerVelocity = D(transform.InverseTransformDirection(person.Stepping));
+                senses.Noise = _camp.SeesPerson ? _ear.Loudness(Time.time - person.LastShotAt, person.Gait) : 0.0;
+                if (look || !ReferenceEquals(person, _personLooked))
+                {
+                    _personLooked = person;
+                    _personClear = !Physics.Linecast(mouth, theirs + up * 1.1f, Layers.WorldMask, QueryTriggerInteraction.Ignore);
+                }
+                senses.ClearLine = _personClear;
+                _personAt = parent != null ? parent.InverseTransformPoint(theirs) : theirs;
+            }
+            else if (!ReferenceEquals(person, null))
+            {
+                // The soldier it is after was put away with their camp while it rears, strikes or holds (Ralph loop pass 15's
+                // Unity review): it goes on, silent, at where they last stood, and a hold lets go (Hold); never on the player.
+                senses.Hostile = true;
+                senses.Player = D(transform.InverseTransformPoint(parent != null ? parent.TransformPoint(_personAt) : _personAt));
+                senses.PlayerVelocity = default;
+                senses.Noise = 0.0;
+                senses.ClearLine = _personClear;
+            }
 
             AmbusherOrders orders = Brain.Think(Body, senses, dt);
             if (orders.Mode != _lastMode)
@@ -334,29 +500,148 @@ namespace OrbitalAnte.Creatures
                 if (orders.Mode == AmbusherMode.Rise) Audio.AudioDirector.Play(RiseSound, at);
                 // Up from tunnelling while the sand's edge refused its steps: as near as it could come.
                 if (orders.Mode == AmbusherMode.Rise && _lastMode == AmbusherMode.Tunnel && _blocked) EdgeStops++;
+                // Going back under at a soldier with nobody taken (a miss, a duck, a wait or a warning that came to nothing):
+                // one more go at the camps for nothing; enough of them and it gives the camps up for a while.
+                if (orders.Mode == AmbusherMode.Withdraw && _lastMode != AmbusherMode.Hold && !ReferenceEquals(person, null)
+                    && _rest.WentUnder(Time.time, CampFight.Rules)) Rested(false);
                 _lastMode = orders.Mode;
             }
+            // A hold on a soldier its brain ended by itself (hurt, its time up, they were taken out of its reach).
+            if (!ReferenceEquals(_held, null) && orders.Mode != AmbusherMode.Hold)
+                EndHold(Brain.LetGoBy == AmbusherLetGo.Hurt ? Playtest.HoldEnd.Hurt : Brain.LetGoBy == AmbusherLetGo.Time ? Playtest.HoldEnd.TimeUp : Playtest.HoldEnd.Gone);
             // Its warning is heard and seen (UI/WindupCues) until the strike is over: its own wind-up as it rears, and its
-            // mark (the jaws flying wide) the very frame it takes aim.
-            WindupTell.Tell(this, _windup.Step(Windups.Ambusher(orders)), CoilSound, AimSound, transform.position + up * 0.3f);
+            // mark (the jaws flying wide) the very frame it takes aim. One at a soldier is heard, and put on the visor only once
+            // its jaws could reach the player where they stand.
+            WindupChange change = _windup.Step(Windups.Ambusher(orders));
+            bool reaches = hostile && !_camp.AfterPlayer && _windup.Stage != WindupStage.None && JawsReach(orders, feet);
+            _aim.Step(_windup.Stage, _camp.AfterPlayer, reaches);
+            WindupTell.Tell(this, change, CoilSound, AimSound, transform.position + up * 0.3f, _aim);
             Move(orders, dt, land, out bool refused, out Vector3 moved);
             _blocked = refused;
-            _felt = hostile && senses.Player.Magnitude < AmbusherBrain.FeelRange(_rules, Body, senses.Noise);
+            bool feltQuarry = senses.Hostile && senses.Player.Magnitude < AmbusherBrain.FeelRange(_rules, Body, senses.Noise);
             if (land != null) Watch(hostile, feet, refused, moved, dt);
             Solid(!Brain.Buried);
-            Pose(dt, orders, senses);
+            Pose(dt, orders, senses, feltQuarry);
             // Out of the ground it moves fast: its hitboxes must be where it is drawn when a shot is traced. Rearing and
             // striking always; coming up or lying spent only with the player near enough to be shooting at it (far off on a
             // world the ground has no colliders, so its line to them always reads clear).
             bool near = hostile && (feet - transform.position).sqrMagnitude < SyncWithin * SyncWithin;
-            if (_solid && (orders.Mode == AmbusherMode.Coil || orders.Mode == AmbusherMode.Strike || (_clearLine && near && orders.Mode != AmbusherMode.Lurk))) Physics.SyncTransforms();
-            if (hostile && orders.Bite > 0.0) Bite(eye, (float)orders.Bite, orders.Landed);
+            if (_solid && (orders.Mode == AmbusherMode.Coil || orders.Mode == AmbusherMode.Strike || orders.Mode == AmbusherMode.Hold
+                           || (_clearLine && near && orders.Mode != AmbusherMode.Lurk))) Physics.SyncTransforms();
             _dragging = Vector3.zero;
-            if (hostile && orders.Holding)
+            // Its jaws close: on whoever stands in them, soldiers too (Ralph loop pass 15).
+            if (orders.Landed) Land(orders, eye, hostile, feet, person);
+            if (orders.Holding) Hold(orders, eye, hostile, person);
+        }
+
+        /// <summary>
+        /// Its jaws close (the step its strike lands): a soldier it struck at that its brain judged in its jaws takes the
+        /// jaws' blow on the piece they closed on (<see cref="CampFightRules.jaws"/>) and, if it can hold, is held by that
+        /// piece; everyone else of the camps standing in them is bitten too, never through a wall; and the player is bitten as
+        /// always when it struck at them, or, striking at a soldier, if their feet are in its jaws as well. Only one is held.
+        /// </summary>
+        void Land(in AmbusherOrders orders, Transform eye, bool hostile, Vector3 feet, MannequinCombat person)
+        {
+            Vector3 up = transform.up, jaws = transform.position + transform.forward * (float)(orders.Out + AmbusherBrain.GripGap) + up * JawsUp;
+            Vector3 from = HeadPoint();
+            bool tookSoldier = CampFight.Fighter(person) && orders.Bite > 0.0;
+            if (tookSoldier)
             {
-                _dragging = transform.TransformDirection(V(orders.Pull));
-                Drag(eye, _dragging);
+                // Pulled toward its hole as the jaws close, then held by the piece they closed on.
+                bool bitten = CampFight.StrikePerson(this, _camp, person, jaws, from, transform.position - jaws, CampFight.Rules.jaws, out int piece);
+                if (bitten && orders.Mode == AmbusherMode.Hold && CampFight.Fighter(person) && piece >= 0 && person.Owner.Model.OnBody((BodyPartId)piece))
+                {
+                    _held = person;
+                    _heldPiece = piece;
+                    if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.SoldierHeld(this, person.OnItsWay);
+                }
+                // Its brain took hold, but there is nothing to hold (a wall between, or the piece came off at once): it lets go.
+                else if (orders.Mode == AmbusherMode.Hold) Brain.LetGo();
             }
+            CampFight.StrikeAt(this, _camp, jaws, from, CampFight.Rules.jaws, _rules.biteRadius, tookSoldier ? person : null);
+            if (!hostile) return;
+            float bite = ReferenceEquals(person, null) ? (float)orders.Bite
+                : _clearLine && Brain.BiteHits(D(transform.InverseTransformPoint(feet)), orders.Out) ? _rules.biteDamage * (float)Body.BiteShare : 0f;
+            if (bite > 0f) Bite(eye, bite, true);
+        }
+
+        /// <summary>
+        /// While it holds on: the player is dragged and bitten in beats, as always. A soldier is kept off their feet, dragged to
+        /// its hole and chewed on each beat on the piece it closed on (<see cref="CampFightRules.chew"/>); when that piece comes
+        /// off, or they are out of the fight, it lets go.
+        /// </summary>
+        void Hold(in AmbusherOrders orders, Transform eye, bool hostile, MannequinCombat person)
+        {
+            Vector3 pull = transform.TransformDirection(V(orders.Pull));
+            // By reference (Ralph loop pass 15's Unity review): a soldier put away with their camp while held is a destroyed
+            // object that reads as null, and their hold must end, never pass to the player.
+            if (ReferenceEquals(_held, null))
+            {
+                // A hold with no soldier taken (its jaws closed on nobody it could hold, or on someone since put away): it lets go.
+                if (!ReferenceEquals(person, null))
+                {
+                    Brain.LetGo();
+                    return;
+                }
+                // The player in its jaws, as always.
+                if (!hostile) return;
+                if (orders.Bite > 0.0) Bite(eye, (float)orders.Bite, false);
+                _dragging = pull;
+                Drag(eye, pull);
+                return;
+            }
+            if (!ReferenceEquals(_held, person) || !CampFight.Fighter(_held))
+            {
+                Brain.LetGo();
+                EndHold(Playtest.HoldEnd.Gone);
+                return;
+            }
+            _held.HeldByCreature(pull);
+            if (orders.Bite > 0.0) CampFight.Chew(this, _camp, _held, _heldPiece, HeadPoint(), CampFight.Rules.chew);
+            if (CampFight.Fighter(_held) && _held.Owner.Model.OnBody((BodyPartId)_heldPiece)) return;
+            // The piece it held came off (a leg below the knee): it lets go, and the soldier is down to crawling.
+            Brain.LetGo();
+            EndHold(CampFight.Fighter(_held) ? Playtest.HoldEnd.PieceOff : Playtest.HoldEnd.Gone);
+        }
+
+        /// <summary>
+        /// Its hold on a soldier is over (the playtest log counts how), and with it, however it ended, it gives the camps up
+        /// for a while (<see cref="CampRest"/>; not when it is put away or dies, <paramref name="rest"/> false).
+        /// </summary>
+        void EndHold(Playtest.HoldEnd how, bool rest = true)
+        {
+            if (ReferenceEquals(_held, null)) return;
+            // Free at once: no longer dragged (a hold lapses by itself only after Unity's longest frame).
+            if (_held != null) _held.LetGoByCreature();
+            _held = null;
+            _heldPiece = -1;
+            if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.HoldOnSoldierEnded(this, how);
+            if (!rest) return;
+            _rest.HoldEnded(Time.time, CampFight.Rules);
+            Rested(true);
+        }
+
+        /// <summary>Its rest from the camps began (<see cref="CampRest"/>): its camp side gives them up until it ends.</summary>
+        void Rested(bool afterHold)
+        {
+            _camp.RestUntil = (float)_rest.Until;
+            if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.CampRest(this, afterHold, CampFight.Rules.campRestSeconds);
+        }
+
+        /// <summary>How high over the ground its jaws close (metres): round a standing person's shins.</summary>
+        const float JawsUp = 0.3f;
+
+        /// <summary>
+        /// Where its jaws will close (<see cref="AmbusherOrders.JawsAhead"/> along its heading) could reach the player's feet
+        /// where they stand, by its bite's own reach and <see cref="WarningAim.Margin"/>: for the visor, while it strikes at
+        /// one of the camps' soldiers.
+        /// </summary>
+        bool JawsReach(in AmbusherOrders orders, Vector3 feet)
+        {
+            Vector3 up = transform.up, at = transform.position + transform.forward * (float)orders.JawsAhead;
+            Vector3 apart = feet - at;
+            float high = Vector3.Dot(apart, up);
+            return WarningAim.BiteReaches((apart - up * high).magnitude, high, _rules.biteRadius, AmbusherBrain.TooHigh, AmbusherBrain.TooHigh);
         }
 
         /// <summary>How near the player must be (metres) for its hitboxes to be kept in step every frame while it comes up or lies spent.</summary>
@@ -490,7 +775,10 @@ namespace OrbitalAnte.Creatures
                 across = flat.magnitude;
                 gained = across > 1e-3f ? Vector3.Dot(moved, flat / across) : 0f;
             }
-            _reach.Step(hostile, Body.CanBite, Hunting, Brain.Answering, refused, _cannotCome, across, rise, gained, _rules.strikeRange, AmbusherBrain.TooHigh, dt);
+            // After a soldier (Ralph loop pass 15), its fight says nothing of the player: what was judged is kept, and a player
+            // where it could never come up and strike them is out of its reach at once.
+            if (hostile && !_camp.AfterPlayer) _reach.Busy(_cannotCome, across, rise, AmbusherBrain.TooHigh, Steepest);
+            else _reach.Step(hostile, Body.CanBite, Hunting, Brain.Answering, refused, _cannotCome, across, rise, gained, _rules.strikeRange, AmbusherBrain.TooHigh, dt);
         }
 
         /// <summary>
@@ -499,23 +787,71 @@ namespace OrbitalAnte.Creatures
         /// </summary>
         bool CannotCome(LandFooting land, Vector3 feet, Vector3 home)
         {
+            // Up on something (a rock, a crate, the rover) or held up on the jets, higher than its strike rises: out of its
+            // reach while they stay there. A jump's arc never counts.
+            OrbitalAnte.Ship.Astronaut suit = OrbitalAnte.Ship.Astronaut.Current;
+            bool standing = suit != null && suit.Mode == OrbitalAnte.Ship.AstronautMode.Outside && !suit.Airborne;
+            return CannotCome(land, feet, home, CombatWorld.PlayerOnJets, standing, BurrowGround.MostLooks, out _, out _);
+        }
+
+        /// <summary>Someone with their boots here, held up on jets or standing (on the ground or up on something), out of its strike.</summary>
+        /// <param name="mostLooks">Looks at the sand it may take (<see cref="BurrowGround.SandWithin(Vec3d,double,int,out int,out bool)"/>).</param>
+        /// <param name="looks">Looks it took.</param>
+        /// <param name="sure">False when it ran out of looks before it knew: the answer is then "cannot come" and is not kept.</param>
+        bool CannotCome(LandFooting land, Vector3 feet, Vector3 home, bool onJets, bool standing, int mostLooks, out int looks, out bool sure)
+        {
+            looks = 0;
+            sure = true;
             if (land.World == null) return false;
             Vector3 radial = land.Up(feet);
             float fromHome = Vector3.ProjectOnPlane(feet - home, radial).magnitude;
             double rear = AmbusherBrain.RearRange(_rules);
             if (BurrowGround.HeldBack(fromHome, _rules.roamRadius, rear)) return true;
             Vector3 ground = land.OnTheGround(feet);
-            // Up on something (a rock, a crate, the rover) or held up on the jets, higher than its strike rises: out of its
-            // reach while they stay there. A jump's arc never counts.
-            OrbitalAnte.Ship.Astronaut suit = OrbitalAnte.Ship.Astronaut.Current;
-            bool standing = suit != null && suit.Mode == OrbitalAnte.Ship.AstronautMode.Outside && !suit.Airborne;
-            if (BurrowGround.Perched(Vector3.Dot(feet - ground, radial), CombatWorld.PlayerOnJets, standing)) return true;
-            return Burrow != null && Burrow.CannotCome(D(land.World.InverseTransformPoint(ground)), fromHome, _rules.roamRadius, rear);
+            if (BurrowGround.Perched(Vector3.Dot(feet - ground, radial), onJets, standing)) return true;
+            return Burrow != null && Burrow.CannotCome(D(land.World.InverseTransformPoint(ground)), fromHome, _rules.roamRadius, rear, mostLooks, out looks, out sure);
         }
 
-        void Pose(float dt, in AmbusherOrders orders, in AmbusherSenses senses)
+        /// <summary>
+        /// Whether one of the camps' soldiers with their boots here stands where it could come up and strike them (Ralph loop
+        /// pass 15): the player's own test (<see cref="CannotCome"/>), a soldier taken as standing on whatever is under them
+        /// and never on jets. Only such a soldier is felt (<see cref="CampSide.HeardIn"/>), as only a soldier in the Blind
+        /// stalker's cave is heard: a squad on the rock beside its sand, or on its sand further off than it ever goes, never
+        /// draws it, and their shots never turn it on them, so it is never held in a fight it could only lose while they fire
+        /// at it from where it cannot come (pass 15: in the model it came up at its edge, was shot, ducked and came up again
+        /// for as long as they stood there). Anywhere in the practice range. Someone further off than it ever goes is a sum;
+        /// a place off its sand is kept (<see cref="_places"/>); the looks a frame are shared (<see cref="LooksAFrame"/>).
+        /// </summary>
+        bool CanComeTo(Vector3 feet)
         {
-            var input = new AmbusherAnimInput { Mode = orders.Mode, T = orders.T, Out = orders.Out, Feels = _felt, Player = senses.Player, Slack = orders.Slack };
+            if (!(Footing is LandFooting land) || land.World == null) return true;
+            Transform parent = transform.parent;
+            Vector3 home = parent != null ? parent.TransformPoint(_home) : _home;
+            if (BurrowGround.HeldBack(Vector3.ProjectOnPlane(feet - home, land.Up(feet)).magnitude, _rules.roamRadius, AmbusherBrain.RearRange(_rules)))
+                return false;
+            Vector3 at = land.World.InverseTransformPoint(feet);
+            for (int i = 0; i < _placesKept; i++)
+                if ((_places[i].At - at).sqrMagnitude < PlaceWithin * PlaceWithin) return _places[i].Can;
+            if (_lookedOn != Time.frameCount) { _lookedOn = Time.frameCount; _looked = 0; }
+            bool can, sure;
+            int looks;
+            using (ReachMarker.Auto())
+                can = !CannotCome(land, feet, home, onJets: false, standing: true, Mathf.Max(1, LooksAFrame - _looked), out looks, out sure);
+            _looked += looks;
+            if (!sure) return false;
+            if (looks > 1)
+            {
+                _places[_nextPlace] = new JudgedPlace { At = at, Can = can };
+                _nextPlace = (_nextPlace + 1) % _places.Length;
+                if (_placesKept < _places.Length) _placesKept++;
+            }
+            return can;
+        }
+
+        /// <param name="feels">It feels whoever it is after (the player, or a soldier): its feelers rise and follow them.</param>
+        void Pose(float dt, in AmbusherOrders orders, in AmbusherSenses senses, bool feels)
+        {
+            var input = new AmbusherAnimInput { Mode = orders.Mode, T = orders.T, Out = orders.Out, Feels = feels, Player = senses.Player, Slack = orders.Slack };
             _animator.Update(Body, input, dt, _pose);
             Mound();
             // Wholly under the ground nothing of it is drawn or can be hit: its pieces are left where they are.
@@ -555,6 +891,9 @@ namespace OrbitalAnte.Creatures
             if (!Alive || Brain.Buried || (Brain.Mode == AmbusherMode.Rise && _pose.NodePosition[0].Y < 0.0)) return outcome;
             outcome.Enemy = true;
             outcome.Target = this;
+            _hurtSinceWoke = true;
+            // A soldier's bullet turns it on that soldier; the player's, on the player (CampSide, Ralph loop pass 15).
+            _camp.HurtBy(hit.By, Time.time);
             AmbusherHit result;
             switch (part.Piece)
             {
@@ -605,6 +944,8 @@ namespace OrbitalAnte.Creatures
             if (killed)
             {
                 outcome.Killed = true;
+                // Killed by a soldier's bullet: still the player's kill if they hurt it lately (Tasks.TaskDirector).
+                CampFight.Died(this, hit);
                 Burst(hit);
             }
             // Hitstop and shake only when something came off or it died, as for people (Part B: on a limb popping): a hit
@@ -713,6 +1054,8 @@ namespace OrbitalAnte.Creatures
         /// </summary>
         void Burst(in HitInfo hit)
         {
+            // A soldier in its jaws goes free with it.
+            EndHold(Playtest.HoldEnd.Gone, false);
             Vector3 up = transform.up;
             int cut = Body.CutAt;
             Vector3 middle = cut >= 0 && _node[cut + 1] != null ? _node[cut + 1].position : HeadPoint();

@@ -23,6 +23,9 @@ namespace OrbitalAnte.Creatures
     /// - Out on a world all of it happens only near the player, where the ground is solid (<see cref="InPlay"/>).
     /// - A creature that hunts by ear (Ralph loop pass 13: the Blind stalker in its cave) notices a soldier by their shots,
     ///   not by sight, and goes after one only while it hears them (<see cref="CampEar"/>).
+    /// - One that feels footsteps (Ralph loop pass 15: the Ambusher in its sand) notices a soldier by their steps and their
+    ///   shots, as it feels the player's (<see cref="CampEar.Feet"/>), and takes one in its jaws as it takes the player
+    ///   (<see cref="jaws"/>, <see cref="chew"/>).
     /// </summary>
     [Serializable]
     public sealed class CampFightRules
@@ -93,6 +96,31 @@ namespace OrbitalAnte.Creatures
         /// bursts a head.
         /// </summary>
         public PersonBlow scream = new PersonBlow { damage = 3f, splash = 0f, radius = 0f, sever = false, shove = 0f, downSeconds = 0.8f };
+        /// <summary>
+        /// The Ambusher's jaws closing (Ralph loop pass 15): 20 to the piece they close on, which low along the ground is a
+        /// shin (50) or a foot (30); 30% (6) to every other piece within 0.45 m (the other leg). No cut: it seizes. The one it
+        /// struck at is then held (<see cref="chew"/>); anyone else in its jaws is only bitten and knocked off their feet.
+        /// </summary>
+        public PersonBlow jaws = new PersonBlow { damage = 20f, splash = 0.3f, radius = 0.45f, sever = false, shove = 1f, downSeconds = 0.8f };
+        /// <summary>
+        /// Each beat of the Ambusher's hold on a soldier (every <c>AmbusherRules.holdBeat</c>, 0.5 s): the piece it holds takes
+        /// this much and nothing else does. A shin it closed on comes off on the third beat (20 + 3 x 10 = 50), 1.5 s into the
+        /// hold, and with it the hold: a soldier taken by the leg loses it below the knee, as Part B's shot-off leg drops them,
+        /// unless their squad's fire makes it let go first (<c>AmbusherRules.letGoDamage</c>, 40: six of a rifle's rounds at
+        /// a fifth of their damage).
+        /// </summary>
+        public PersonBlow chew = new PersonBlow { damage = 10f, splash = 0f, radius = 0f, sever = false, shove = 0f, downSeconds = 0f };
+        /// <summary>
+        /// Seconds the Ambusher gives the camps up for (Ralph loop pass 15's squad model, <see cref="CampRest"/>): after its hold
+        /// on a soldier ends, however it ends, and after <see cref="campGoes"/> goes at soldiers that took nobody. Meanwhile it
+        /// feels no soldier and lies in wait for the player alone. In the squad model (never a playtest) a lone soldier was then
+        /// taken on its first ambush about half the time and a squad of three lost a man in about a third of its fights, with
+        /// no fight over 45 s; without it, the first figure was four in five, the second nearly nine in ten, and a lone
+        /// soldier's fight often went past a minute.
+        /// </summary>
+        public float campRestSeconds = 20f;
+        /// <summary>Goes at the camps' soldiers that took nobody (each time it goes back under at one) before the Ambusher gives the camps up for <see cref="campRestSeconds"/>.</summary>
+        public int campGoes = 8;
 
         /// <summary>
         /// Out on a world, the camps' fight with a creature happens only this near the player (metres): past it the ground is
@@ -325,6 +353,21 @@ namespace OrbitalAnte.Creatures
         }
     }
 
+    /// <summary>How a soldier is moving, to something that feels steps through the ground (Ralph loop pass 15).</summary>
+    public enum Gait : byte
+    {
+        /// <summary>On their feet and standing, knocked down or held: silent between shots, as the player keeping still.</summary>
+        Still,
+        /// <summary>On their feet and moving, walking or running: the player's walk.</summary>
+        Walking,
+        /// <summary>
+        /// Off their feet for good, moving or not: crawling on their arms or wriggling with a leg gone, or a head on its own
+        /// (pass 15's squad model). Something that hunts what walks leaves them alone, shots and all
+        /// (<see cref="CampEar.LeavesAlone"/>): a soldier who lost a leg in its jaws is done with, never fought to the end.
+        /// </summary>
+        Down,
+    }
+
     /// <summary>
     /// What a creature that hunts by ear makes of the camps' soldiers (Ralph loop pass 13, gap 12: the Blind stalker, so a
     /// player can plan to lure it into a camp). Plain C#; one per creature, its <see cref="Hearing"/> set each frame.
@@ -342,6 +385,11 @@ namespace OrbitalAnte.Creatures
     /// - Between a soldier and the player, rule 3 decides with "sees" read as "hears": the nearest sound, a new soldier only
     ///   when at least <see cref="CampFightRules.nearerBy"/> nearer than a player it hears, and always one it hears over a
     ///   player it does not. So a player who starts a gunfight and goes quiet leaves it the guns.
+    /// - A creature that feels footsteps through the ground (Ralph loop pass 15: the Ambusher in its sand, <see cref="Feet"/>)
+    ///   reads the same rules with "hears" as "feels": a soldier walking is as loud to it as the player walking, one standing
+    ///   still is silent unless within <see cref="Close"/>, and a shot is a shot. So a squad that walks into its sand is felt
+    ///   as the player is, and a squad standing to shoot it is felt by its shots. One off their feet for good
+    ///   (<see cref="Gait.Down"/>) is not felt at all (<see cref="LeavesAlone"/>).
     /// </summary>
     public sealed class CampEar
     {
@@ -355,21 +403,67 @@ namespace OrbitalAnte.Creatures
         public double LoudFor = 1.5;
         /// <summary>Seconds it goes on after a soldier it has stopped hearing (<see cref="CaveFieldRules.soldierMemory"/>).</summary>
         public double Memory = 6.0;
+        /// <summary>
+        /// It feels footsteps through the ground rather than hearing (Ralph loop pass 15: the Ambusher): a soldier is as loud
+        /// as <see cref="SoldierNoise"/> only while they walk (the player's walk), silent standing still, and a shot is
+        /// <see cref="ShotNoise"/> as ever. False (by ear, the Blind stalker): <see cref="SoldierNoise"/> walking or not.
+        /// </summary>
+        public bool Feet;
+        /// <summary>With <see cref="Feet"/>: anyone this near (metres) is felt however still they stand (the Ambusher's <c>closeRange</c>).</summary>
+        public double Close;
+
+        /// <summary>
+        /// By feel (<see cref="Feet"/>), a soldier off their feet for good (<see cref="Gait.Down"/>) is left alone: never felt,
+        /// however near, walking or firing (Ralph loop pass 15's squad model: a soldier who lost a shin in its jaws and crawled
+        /// on, or shot at it from the ground, kept it coming up at them over and over, a fight with no end). The player is
+        /// never left alone this way. By ear nothing is (the Blind stalker hears a crawling soldier as any other).
+        /// </summary>
+        public bool LeavesAlone(Gait gait) => Feet && gait == Gait.Down;
 
         /// <summary>They fired within <see cref="LoudFor"/> (<paramref name="sinceShot"/> seconds ago; negative is never).</summary>
         public bool FiredLately(double sinceShot) => sinceShot >= 0.0 && sinceShot <= LoudFor;
 
         /// <summary>How loud a soldier is to it now: a shot's loudness while it is heard, else a soldier's.</summary>
-        public double Loudness(double sinceShot) => FiredLately(sinceShot) ? Math.Max(SoldierNoise, ShotNoise) : SoldierNoise;
+        public double Loudness(double sinceShot) => Loudness(sinceShot, Gait.Walking);
 
-        /// <summary>The furthest it hears any soldier: how far it may notice one (<see cref="QuarryView.NoticeRange"/>).</summary>
-        public double Reach => Math.Max(0.0, Hearing) * Math.Max(0.0, Math.Max(SoldierNoise, ShotNoise));
+        /// <summary>
+        /// How loud a soldier is to it now: a shot's loudness while it is heard, else a soldier's; by feel
+        /// (<see cref="Feet"/>), between shots as loud as their <paramref name="gait"/>: <see cref="SoldierNoise"/> walking,
+        /// nothing standing still, and nothing at all, shots too, off their feet for good (<see cref="LeavesAlone"/>).
+        /// </summary>
+        public double Loudness(double sinceShot, Gait gait)
+        {
+            if (LeavesAlone(gait)) return 0.0;
+            double between = !Feet || gait == Gait.Walking ? SoldierNoise : 0.0;
+            return FiredLately(sinceShot) ? Math.Max(between, ShotNoise) : between;
+        }
+
+        /// <summary>The furthest it hears (or feels) any soldier: how far it may notice one (<see cref="QuarryView.NoticeRange"/>).</summary>
+        public double Reach => Math.Max(Math.Max(0.0, Close), Math.Max(0.0, Hearing) * Math.Max(0.0, Math.Max(SoldierNoise, ShotNoise)));
 
         /// <summary>
         /// Near enough to hear at how loud they are now, by its brain's own sum (strictly within, as
         /// <c>StalkerBrain.HearRange</c> is asked). Whether they are in the air it hears in is asked apart: it is the costly part.
         /// </summary>
-        public bool InEarshot(double distance, double sinceShot) => distance < Math.Max(0.0, Hearing) * Loudness(sinceShot);
+        public bool InEarshot(double distance, double sinceShot) => InEarshot(distance, sinceShot, Gait.Walking);
+
+        /// <summary>
+        /// As above, for a soldier moving as they are (<paramref name="gait"/>): by feel (<see cref="Feet"/>) one standing still
+        /// and not firing is felt only within <see cref="Close"/>, as its brain feels the player
+        /// (<c>AmbusherBrain.FeelRange</c>: at least its close range, else its range times the noise), and one off their feet
+        /// for good never (<see cref="LeavesAlone"/>).
+        /// </summary>
+        public bool InEarshot(double distance, double sinceShot, Gait gait)
+            => !LeavesAlone(gait) && distance < Math.Max(Math.Max(0.0, Close), Math.Max(0.0, Hearing) * Loudness(sinceShot, gait));
+
+        /// <summary>
+        /// Whether a soldier (other than the one it is after) may be picked out at all, before any sum of distance: by ear,
+        /// only one who fired within <see cref="LoudFor"/>; by feel also one who is moving, and anyone at all when it feels
+        /// the very near (<see cref="Close"/>), who is then picked out only within it (<see cref="InEarshot(double,double,Gait)"/>),
+        /// but never one off their feet for good (<see cref="LeavesAlone"/>).
+        /// </summary>
+        public bool Noticeable(double sinceShot, Gait gait)
+            => !LeavesAlone(gait) && (FiredLately(sinceShot) || Feet && (gait != Gait.Still || Close > 0.0));
 
         /// <summary>
         /// It still goes after the soldier it is after: it hears them now, or last heard them <paramref name="sinceHeard"/>
@@ -387,6 +481,55 @@ namespace OrbitalAnte.Creatures
         /// </summary>
         public static bool Lured(bool byEar, bool toPerson, bool byHurt, double sincePlayerHeard)
             => byEar && toPerson && !byHurt && sincePlayerHeard >= 0.0 && sincePlayerHeard <= LureWindow;
+    }
+
+    /// <summary>
+    /// When the Ambusher gives the camps up for a while (Ralph loop pass 15's squad model, a model of the game's own soldiers
+    /// on the real sand, never a playtest: without it the worm took a lone soldier on its first ambush four times in five, a
+    /// squad of three lost a man in nearly nine fights in ten, and a soldier it could not take kept it coming up at them for
+    /// over a minute). Plain C#; one per worm.
+    /// After its hold on a soldier ends, however it ends, it rests <see cref="CampFightRules.campRestSeconds"/>; and after
+    /// <see cref="CampFightRules.campGoes"/> goes at soldiers that took nobody (each time it goes back under at one), it rests
+    /// as long. While it rests it feels no soldier (<c>CampSide.RestUntil</c>) and lies in wait for the player alone, so one
+    /// bite is the price of walking into its sand, never a squad's end, and no squad's fight with it drags on. The player is
+    /// never rested from: anything the player does to it is felt as ever.
+    /// </summary>
+    public sealed class CampRest
+    {
+        /// <summary>Game time its rest ends: before it, it feels no soldier (negative infinity: it never rested).</summary>
+        public double Until { get; private set; } = double.NegativeInfinity;
+        /// <summary>Goes at soldiers that took nobody since it last rested or held one.</summary>
+        public int Goes { get; private set; }
+        /// <summary>Rests it has begun (for the playtest log).</summary>
+        public int Rests { get; private set; }
+
+        public bool Resting(double now) => now < Until;
+
+        /// <summary>Its hold on a soldier ended (the shin came off, the squad's fire made it let go, its time was up): it rests.</summary>
+        public void HoldEnded(double now, CampFightRules rules)
+        {
+            Goes = 0;
+            Begin(now, rules);
+        }
+
+        /// <summary>
+        /// It went back under at a soldier with nobody taken (after a miss, a duck, or a wait or a warning that came to
+        /// nothing). True when that was its last go before a rest, which then begins. Never counted while it rests.
+        /// </summary>
+        public bool WentUnder(double now, CampFightRules rules)
+        {
+            if (Resting(now)) return false;
+            if (++Goes < Math.Max(1, rules.campGoes)) return false;
+            Goes = 0;
+            Begin(now, rules);
+            return true;
+        }
+
+        void Begin(double now, CampFightRules rules)
+        {
+            Until = now + Math.Max(0.0, rules.campRestSeconds);
+            Rests++;
+        }
     }
 
     /// <summary>

@@ -193,11 +193,22 @@ namespace OrbitalAnte.Creatures
         /// player on the rock 4.3 to 5.6 m off the sand was judged in its reach and never struck). Thirty-three looks at
         /// most; one when they stand on sand.
         /// </summary>
-        public bool SandWithin(Vec3d feet, double rear)
+        public bool SandWithin(Vec3d feet, double rear) => SandWithin(feet, rear, MostLooks, out _, out _);
+
+        /// <param name="mostLooks">
+        /// The most places it may look at, never fewer than the one under them (Ralph loop pass 15: a caller that judges many
+        /// places, the camps' soldiers, keeps its sums to a number of looks a frame).
+        /// </param>
+        /// <param name="looks">How many places it looked at: 1 for someone on its sand, at most <see cref="MostLooks"/>.</param>
+        /// <param name="sure">False when it stopped at <paramref name="mostLooks"/> before it knew; the answer is then false.</param>
+        public bool SandWithin(Vec3d feet, double rear, int mostLooks, out int looks, out bool sure)
         {
+            looks = 0;
+            sure = true;
             double r = feet.Magnitude;
             if (_terrain == null || r < 1e-6) return false;
             Vec3d d = feet / r;
+            looks = 1;
             if (Sandy(d)) return true;
             Vec3d east = Vec3d.Cross(Math.Abs(d.Y) < 0.9 ? Vec3d.Up : Vec3d.Right, d).Normalized, north = Vec3d.Cross(d, east);
             rear = Math.Max(0.0, rear);
@@ -206,19 +217,38 @@ namespace OrbitalAnte.Creatures
                 double off = (ring == 0 ? rear * 0.5 : rear) / r;
                 for (int k = 0; k < LooksARing; k++)
                 {
+                    if (looks >= mostLooks)
+                    {
+                        sure = false;
+                        return false;
+                    }
                     double a = (k + ring * 0.5) * Math.PI * 2.0 / LooksARing;
+                    looks++;
                     if (Sandy((d + (east * Math.Cos(a) + north * Math.Sin(a)) * off).Normalized)) return true;
                 }
             }
             return false;
         }
 
+        /// <summary>The most places <see cref="SandWithin"/> looks at: under someone, and two rings round them.</summary>
+        public const int MostLooks = 1 + 2 * LooksARing;
+
         /// <summary>
         /// Someone it could never come up and strike: further from its hole than it ever tunnels and rears at someone from
         /// (<see cref="HeldBack"/>), or with none of its sand within its rear range of their feet (<see cref="SandWithin"/>).
         /// </summary>
         public bool CannotCome(Vec3d feet, double playerFromHome, double roam, double rear)
-            => HeldBack(playerFromHome, roam, rear) || !SandWithin(feet, rear);
+            => CannotCome(feet, playerFromHome, roam, rear, MostLooks, out _, out _);
+
+        /// <param name="mostLooks">The most places of sand it may look at (<see cref="SandWithin(Vec3d,double,int,out int,out bool)"/>).</param>
+        /// <param name="looks">How many it looked at (0 when they are beyond where it roams).</param>
+        /// <param name="sure">False when it ran out of looks before it knew; the answer is then "cannot come".</param>
+        public bool CannotCome(Vec3d feet, double playerFromHome, double roam, double rear, int mostLooks, out int looks, out bool sure)
+        {
+            looks = 0;
+            sure = true;
+            return HeldBack(playerFromHome, roam, rear) || !SandWithin(feet, rear, mostLooks, out looks, out sure);
+        }
 
         /// <summary>
         /// Someone it could never come to: further from its hole than it ever tunnels (<see cref="AmbusherRules.roamRadius"/>)
@@ -255,8 +285,13 @@ namespace OrbitalAnte.Creatures
 
         readonly LandReach _reach = new LandReach();
         double _sinceHunted = double.PositiveInfinity;
+        bool _busyOut;
 
-        public bool InReach => _reach.InReach;
+        /// <summary>
+        /// It could answer the player: not kept from them <see cref="LandReach.KeptSeconds"/>, and, while it is after one of
+        /// the camps' soldiers, they stand where it could come up and strike them (<see cref="Busy"/>).
+        /// </summary>
+        public bool InReach => _reach.InReach && !_busyOut;
         /// <summary>Seconds it has been kept from the player so far.</summary>
         public double KeptFor => _reach.KeptFor;
 
@@ -277,6 +312,7 @@ namespace OrbitalAnte.Creatures
         public void Step(bool hostile, bool canBite, bool aware, bool answering, bool refused, bool cannotCome, double across, double rise,
                          double gained, double reach, double climb, double dt)
         {
+            _busyOut = false;
             dt = Math.Max(0.0, dt);
             _sinceHunted = aware ? 0.0 : _sinceHunted + dt;
             // No player to be after, or it is rearing at, striking at or holding them: it answers them (the second is the
@@ -288,6 +324,20 @@ namespace OrbitalAnte.Creatures
             }
             bool after = canBite && _sinceHunted < HuntMemory;
             _reach.Step(after, refused, across, rise, gained, reach, climb, dt, cannotFollow: cannotCome, nearAnswers: false);
+        }
+
+        /// <summary>
+        /// A frame in which it is after one of the camps' soldiers (Ralph loop pass 15, as <see cref="LandReach.Busy"/> for the
+        /// land creatures): what was judged of the player is kept, its own strike at the soldier is no answer to them, and the
+        /// player is out of its reach outright while they stand where it could never come up and strike them
+        /// (<paramref name="cannotCome"/>: off its sand, beyond where it roams, perched) or higher above it than it could
+        /// tunnel up a slope of <paramref name="steepest"/> and strike (<paramref name="climb"/>). So a kill from a rock beside
+        /// its fight with a squad pays nothing, at once: the kept count, which needs it to be after the player, never would.
+        /// </summary>
+        public void Busy(bool cannotCome, double across, double rise, double climb, double steepest)
+        {
+            _busyOut = cannotCome;
+            _reach.Busy(across, rise, climb, steepest);
         }
     }
 }

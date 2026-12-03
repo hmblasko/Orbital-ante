@@ -16,7 +16,7 @@ namespace OrbitalAnte.Tests.EditMode
     /// its burrows on the real worlds; how it keeps to its sand, comes up at the sand's edge and strikes someone just off
     /// it; and its pay, which a worm shot from the rock out of its reach never gives.
     /// </summary>
-    public class AmbusherInTheSandTests
+    public partial class AmbusherInTheSandTests
     {
         const double Dt = 1.0 / 60.0;
         static readonly int[] Seeds = { 4242, 7, 1999 };
@@ -603,11 +603,13 @@ namespace OrbitalAnte.Tests.EditMode
             StringAssert.Contains("Body.CanBite", hunting, "aware only with the means to hurt");
             StringAssert.Contains("Brain.AfterPlayer", hunting, "never a worm that only comes up by itself");
             StringAssert.Contains("_reach.Step(hostile, Body.CanBite, Hunting, Brain.Answering,", worm, "rearing, striking and holding answer them");
-            string cannot = Body(worm, "bool CannotCome(");
+            // The player's test (and, since pass 15, a soldier's: Ambusher.CanComeTo) is one set of sums.
+            string player = Body(worm, "bool CannotCome(LandFooting land, Vector3 feet, Vector3 home)");
+            string cannot = Body(worm, "bool CannotCome(LandFooting land, Vector3 feet, Vector3 home, bool onJets, bool standing, int mostLooks, out int looks, out bool sure)");
             StringAssert.Contains("AmbusherBrain.RearRange(_rules)", cannot, "judged at the range it rears from, the brain's own number");
-            StringAssert.Contains("BurrowGround.Perched(", cannot, "up out of its strike");
-            StringAssert.Contains("!suit.Airborne", cannot, "standing on something there, never a jump");
-            StringAssert.Contains("CombatWorld.PlayerOnJets", cannot);
+            StringAssert.Contains("BurrowGround.Perched(Vector3.Dot(feet - ground, radial), onJets, standing)", cannot, "up out of its strike");
+            StringAssert.Contains("!suit.Airborne", player, "standing on something there, never a jump");
+            StringAssert.Contains("CombatWorld.PlayerOnJets", player);
             Assert.Less(cannot.IndexOf("BurrowGround.HeldBack(", Ordinal), cannot.IndexOf("Burrow.CannotCome(", Ordinal), "the cheap test first");
             StringAssert.Contains("Drag(CombatWorld.PlayerEye, _dragging)", worm, "a pause never drops the hold for a step");
             StringAssert.Contains("parent.InverseTransformPoint(feet)", worm, "the player's last place kept in its parent's space");

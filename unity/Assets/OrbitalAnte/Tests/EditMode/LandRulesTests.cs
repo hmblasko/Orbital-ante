@@ -24,6 +24,59 @@ namespace OrbitalAnte.Tests.EditMode
 
         static readonly LandMix Mixed = new LandMix(1, 1, 1, 1);
 
+        /// <summary>
+        /// Ralph loop pass 15 (pass 14's design review): with both places taken, a worm lying in wait after nobody gives its
+        /// place to a lived-in haunt nearer the player than it by <see cref="LandFieldRules.giveWayBy"/>, and only out of their
+        /// sight: past the corner of the view they have and a margin (pass 15's design review: a 32:9 screen's corner is 72
+        /// degrees off), never nearer than <see cref="LandField.OutOfSight"/>. With nobody looking it never gives way. None is
+        /// ever put away nearer the player than a haunt is ever woken plus that, so none is seen to go beside them, as none is
+        /// seen to appear.
+        /// </summary>
+        [Test]
+        public void AWormLyingInWaitFarOff_GivesItsPlaceToAHauntNearer_OnlyOutOfSight()
+        {
+            var rules = new LandFieldRules();
+            Assert.AreEqual(2, rules.liveCap, "two places among the land creatures, the Deck's limit");
+            Assert.Greater(rules.giveWayBy, 0f);
+            double haunt = rules.wakeNoNearer + 10.0, behind = 120.0, sight = LandField.OutOfSight;
+            Assert.IsTrue(LandField.GivesWay(rules, haunt + rules.giveWayBy, haunt, behind, sight), "further off by giveWayBy");
+            Assert.IsFalse(LandField.GivesWay(rules, haunt + rules.giveWayBy - 0.5, haunt, behind, sight), "not further off by enough");
+            Assert.IsFalse(LandField.GivesWay(rules, haunt, haunt + 5.0, behind, sight), "never for a haunt further than itself");
+            Assert.IsFalse(LandField.GivesWay(rules, 170.0, haunt, LandField.OutOfSight - 1.0, sight), "never where they could see it go");
+            Assert.IsTrue(LandField.GivesWay(rules, 170.0, haunt, LandField.OutOfSight + 1.0, sight));
+            Assert.IsFalse(LandField.GivesWay(rules, 170.0, haunt, -1.0, sight), "nobody looking: never");
+            Assert.IsFalse(LandField.GivesWay(null, 170.0, haunt, behind, sight));
+            Assert.IsFalse(LandField.GivesWay(rules, 170.0, haunt, LandField.OutOfSight - 1.0, 40.0), "never nearer to their look than OutOfSight, whatever is asked");
+            var none = new LandFieldRules { giveWayBy = -5f };
+            Assert.IsFalse(LandField.GivesWay(none, haunt - 1.0, haunt, behind, sight), "a dial below nothing is nothing");
+
+            // The corner of the view: the game's 80 degrees up and down (PlayerConfig, ShipConfig and TestCraftConfig all 80)
+            // is 57.7 degrees off on the Deck's 16:10 and 59.7 on 16:9, so OutOfSight holds there with the rover's 10 more and
+            // the margin to spare; a 32:9 screen's corner (72 degrees, 74.9 with the rover) is measured and kept clear of.
+            Assert.AreEqual(57.7, LandField.CornerAngle(80.0, 1.6), 0.05);
+            Assert.AreEqual(59.7, LandField.CornerAngle(80.0, 16.0 / 9.0), 0.05);
+            Assert.AreEqual(40.0, LandField.CornerAngle(80.0, 0.0), 1e-9, "no width: half the height");
+            foreach (double aspect in new[] { 1.6, 16.0 / 9.0 })
+            {
+                foreach (double fov in new[] { 80.0, 90.0 })
+                {
+                    double corner = LandField.CornerAngle(fov, aspect);
+                    Assert.Greater(LandField.OutOfSight, corner + LandField.SightMargin, $"the corner of the view at {fov} degrees on {aspect:0.00}");
+                    Assert.AreEqual(LandField.OutOfSight, LandField.OutOfSightFor(corner), 1e-9, "never less than OutOfSight");
+                }
+            }
+            double wide = LandField.CornerAngle(80.0, 32.0 / 9.0), wideRover = LandField.CornerAngle(90.0, 32.0 / 9.0);
+            Assert.AreEqual(72.0, wide, 0.5);
+            Assert.AreEqual(74.85, wideRover, 0.05);
+            Assert.Greater(wideRover + LandField.SightMargin, LandField.OutOfSight,
+                           "a 32:9 screen with the rover's widening comes within the margin of OutOfSight: the corner it has is kept clear of instead");
+            Assert.AreEqual(wideRover + LandField.SightMargin, LandField.OutOfSightFor(wideRover), 1e-9);
+            Assert.IsFalse(LandField.GivesWay(rules, 170.0, haunt, wideRover + 1.0, LandField.OutOfSightFor(wideRover)), "inside the margin of the corner it has");
+            Assert.IsTrue(LandField.GivesWay(rules, 170.0, haunt, wideRover + LandField.SightMargin + 1.0, LandField.OutOfSightFor(wideRover)));
+            // Never put away nearer than a haunt is ever woken plus giveWayBy.
+            Assert.GreaterOrEqual(rules.wakeNoNearer + rules.giveWayBy, 80.0);
+        }
+
         [Test]
         public void Haunts_AreOnGroundThatFits_WellApart_AndClearOfThePadAndTheCamps()
         {

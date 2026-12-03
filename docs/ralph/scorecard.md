@@ -179,6 +179,21 @@ check). The runtime compiles apart from the two known `excludeLayers` errors.
 The full rule tests ran after the pass's last fixes: 3,398 tests, 3,397 passed, 0 failed, 1 skipped (the cabin bake
 check). The runtime compiles apart from the two known `excludeLayers` errors.
 
+## Pass 15 (3 Dec 2026): after the Ambusher and the camps
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The worm's rule toward the camps is the player's own: whoever walks on its sand is felt by the same steps and shots, the nearest steps win, and the first turn to a soldier names the rule once over the crosshair (IT GOES FOR THE NEAREST SOUND · THEIRS TOO); its warning at a soldier reaches the visor only once its jaws could reach the player, so an amber arc still means "you"; soldiers turn their guns on it as the sand breaks, so their fire shows where it rises | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the pieces in gap 14 |
+| 4 | Enjoyable gameplay | 8 | +1 | The Ambusher fights the camps by feel (`docs/reports/ambusher-and-the-camps.md`, held by `AmbusherAndTheCampsTests` and `AmbusherAndASquadTests` on the real sand of four worlds): soldiers walking into its sand are taken as the player would be (128 of 128), it goes only for soldiers it could come up and strike, its hold costs a soldier a shin unless the squad shoots it loose, and then it gives the camps up for 20 s; in a model of the game's own soldiers (never a playtest) a lone soldier is taken on its first ambush about half the time and a squad of three loses a man in about a third of its fights, none longer than 45 s. A worm lying in wait far off gives its place to a nearer haunt, out of sight. Every land and cave creature now lives where the brief puts it and fights the camps (the swimmers never meet them), so a player can lead a squad into a worm's sand, a stalker's cave or a Strider's path. What is left for this line waits on the Deck or a playtest's answer: the Cave hunter's drop from a roof and the skitter of its legs (pass 12's design review), soldiers taking cover from a creature and a squad's voices (pass 10's), the sea's surface (gap 11) | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,418 tests, 3,417 passed, 0 failed, 1 skipped (the cabin bake
+check); one old wiring test was brought up to date on the way (its pinned line now waits out the worm's rest). The
+runtime compiles apart from the two known `excludeLayers` errors.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -203,9 +218,15 @@ check). The runtime compiles apart from the two known `excludeLayers` errors.
    fire (`docs/reports/stalker-hears-gunfire.md`: a plan to lure it into a camp, pass 11's design review). Soldiers
    taking cover from a creature, a creature hearing a soldier who is not firing and a squad's voices on meeting one
    wait for a playtest to ask for them.
-13. **Gameplay: the cave and burrow creatures on the worlds.** The Blind stalker is done in pass 11
-   (`docs/reports/cave-creatures.md`), the Cave hunter in pass 12 (`docs/reports/cave-hunter.md`) and the Ambusher in
+13. ~~**Gameplay: the cave and burrow creatures on the worlds.**~~ The Blind stalker is done in pass 11
+   (`docs/reports/cave-creatures.md`), the Cave hunter in pass 12 (`docs/reports/cave-hunter.md`), the Ambusher in
    pass 14 (`docs/reports/ambusher-in-the-sand.md`: it lives in the sand, which is where the dunes are drawn, and the
-   sand has a colour of its own). Still to do: the Ambusher and the camps (pass 10's rules; the first item of pass 15),
-   and the hunter's drop from a cave roof and the skitter of its legs (the brief; pass 12's design review), which want the
-   Deck to judge first. After pass 15 line 4 has nothing more that can be built in the cloud.
+   sand has a colour of its own) and the Ambusher and the camps, with giving way within the shared cap, in pass 15
+   (`docs/reports/ambusher-and-the-camps.md`). Left for the Deck to judge first: the hunter's drop from a cave roof and
+   the skitter of its legs (the brief; pass 12's design review). Line 4 has nothing more that can be built in the cloud.
+14. **Aesthetics in the cloud: line 3's pieces that need neither the Deck nor Matthew.** From passes 14 and 15's "not
+   built": the worm's tunnelling sound (it can be seen coming, by its heap, but not heard), its heap taking the ground's
+   colour (it keeps its model's colour on every world, Titan's dark sand too), the ground shader's stones left off the
+   sand (it needs a channel the ground mesh does not carry yet), and the worm's far copy brought down to about 4,800
+   triangles. The next pass picks the biggest of these, or of line 6, or reports that nothing more closes without the
+   Deck.

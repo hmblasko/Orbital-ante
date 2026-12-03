@@ -41,6 +41,13 @@ namespace OrbitalAnte.Creatures
         /// <summary>The most land creatures present at once. The Steam Deck's limit, not the design's.</summary>
         public int liveCap = 2;
         /// <summary>
+        /// With every place taken, an Ambusher lying in wait after nobody gives its place to a lived-in haunt nearer the
+        /// player than it by this (metres; Ralph loop pass 15, as a cave's animal gives way, <c>CaveFieldRules.giveWayBy</c>),
+        /// and only out of their sight (<see cref="LandField.GivesWay"/>): a worm far off with nothing to do never keeps a haunt
+        /// the player is walking toward empty.
+        /// </summary>
+        public float giveWayBy = 20f;
+        /// <summary>
         /// More of them each ante: this share of the haunts is lived in at the first ante, and every one from
         /// <see cref="allFromAnte"/>, in even steps between (a haunt lived in at one ante is lived in at every later one).
         /// </summary>
@@ -252,6 +259,44 @@ namespace OrbitalAnte.Creatures
 
         /// <summary>Whether a haunt's animal is there at an ante. Once it is, it is at every later ante.</summary>
         public static bool Inhabited(LandFieldRules rules, in LandHaunt haunt, int ante) => haunt.Lot < ShareAt(rules, ante);
+
+        /// <summary>
+        /// Out of the player's sight, for giving way: never nearer than this (degrees) to where they look. The corner of their
+        /// view is 57.7 degrees off it on the Deck's 16:10 screen and 59.7 on a 16:9 one at the game's 80 degrees up and down
+        /// (<c>PlayerConfig.fieldOfView</c>), and the rover's widening at speed adds a few more; a wider screen is measured
+        /// (<see cref="OutOfSightFor"/>).
+        /// </summary>
+        public const double OutOfSight = 75.0;
+
+        /// <summary>Degrees past the corner of the view a worm must be to give way (pass 15's design review).</summary>
+        public const double SightMargin = 5.0;
+
+        /// <summary>
+        /// Degrees from the middle of a view to its corner, for a camera <paramref name="verticalFov"/> degrees wide up and
+        /// down and <paramref name="aspect"/> times as wide as it is high.
+        /// </summary>
+        public static double CornerAngle(double verticalFov, double aspect)
+        {
+            double up = Math.Tan(Math.Max(0.0, Math.Min(179.0, verticalFov)) * 0.5 * Math.PI / 180.0), across = up * Math.Max(0.0, aspect);
+            return Math.Atan(Math.Sqrt(up * up + across * across)) * 180.0 / Math.PI;
+        }
+
+        /// <summary>
+        /// Out of the player's sight on the view they have now (pass 15's design review: a 32:9 screen's corner is 72 degrees
+        /// off, 75 with the rover's widening): its corner and <see cref="SightMargin"/>, never nearer than <see cref="OutOfSight"/>.
+        /// </summary>
+        public static double OutOfSightFor(double cornerAngle) => Math.Max(OutOfSight, cornerAngle + SightMargin);
+
+        /// <summary>
+        /// Whether one lying in wait after nobody, <paramref name="itsDistance"/> metres from the player, gives its place among
+        /// those awake to a haunt <paramref name="hauntDistance"/> metres from them (Ralph loop pass 15): further off than the
+        /// haunt by <see cref="LandFieldRules.giveWayBy"/>, and more than <paramref name="outOfSight"/> degrees
+        /// (<see cref="OutOfSightFor"/>) from where they look (<paramref name="fromLook"/>; negative when nobody looks, and then
+        /// it never gives way). A haunt is woken no nearer than <see cref="LandFieldRules.wakeNoNearer"/>, so one gives way only
+        /// from that and this further off: none is seen to go, as none is seen to appear.
+        /// </summary>
+        public static bool GivesWay(LandFieldRules rules, double itsDistance, double hauntDistance, double fromLook, double outOfSight)
+            => rules != null && fromLook > Math.Max(OutOfSight, outOfSight) && itsDistance >= hauntDistance + Math.Max(0.0, rules.giveWayBy);
 
         /// <summary>A haunt's lot from its seed, 0 to 1 (bits of the seed the kind does not use).</summary>
         public static double LotOf(int seed) => (((uint)seed >> 16) & 0x3FF) / 1024.0;

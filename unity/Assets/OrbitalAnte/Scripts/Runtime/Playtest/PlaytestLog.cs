@@ -55,6 +55,19 @@ namespace OrbitalAnte.Playtest
         Stopped = 5,
     }
 
+    /// <summary>How a creature's hold on a soldier ended (Ralph loop pass 15: the Ambusher's jaws).</summary>
+    public enum HoldEnd : byte
+    {
+        /// <summary>The piece it held came off (a leg below the knee, mostly): the soldier is down to crawling.</summary>
+        PieceOff = 0,
+        /// <summary>It let go when hurt: the squad's fire (or the player's) reached its let-go, or a jaw was shot off.</summary>
+        Hurt = 1,
+        /// <summary>It let go in its own time (its hold's length).</summary>
+        TimeUp = 2,
+        /// <summary>The soldier was gone (dead, out of the fight) or it was.</summary>
+        Gone = 3,
+    }
+
     /// <summary>What the player did across the line to a creature from its mark (pass 2's dodge; <see cref="DodgeRules"/>).</summary>
     public enum MoveOnMark : byte
     {
@@ -153,6 +166,19 @@ namespace OrbitalAnte.Playtest
         /// 13) to one it heard fire (the Blind stalker in its cave).
         /// </summary>
         public int TurnsOnPeople, TurnsByHurt, TurnsByEar;
+        /// <summary>Of the turns to a soldier, those to one it felt walk or fire (Ralph loop pass 15: the Ambusher in its sand).</summary>
+        public int TurnsByFeel;
+        /// <summary>
+        /// Soldiers it took in its jaws (pass 15, the Ambusher), and of them those a restless camp had sent to look for the
+        /// player (walking into its sand on their way); and how each hold ended (<see cref="HoldEnd"/> as the index).
+        /// </summary>
+        public int SoldiersHeld, HeldOnTheirWay;
+        public readonly int[] HoldEnds = new int[4];
+        /// <summary>
+        /// Times it gave the camps up for a while (pass 15's squad model, <c>CampRest</c>): after a hold on a soldier ended, and
+        /// after its goes at soldiers that took nobody.
+        /// </summary>
+        public int RestsAfterHold, RestsAfterGoes;
         /// <summary>
         /// Lures (pass 13's design review): turns by ear to a soldier it heard fire, made within <c>CampEar.LureWindow</c> of
         /// having the player in its ears; how many ended on a soldier (its blow landed on one) and how many came back for the
@@ -354,7 +380,7 @@ namespace OrbitalAnte.Playtest
         /// <summary>How a fight with the camps began.</summary>
         public const string BeganByShot = "a soldier shot it", BeganByNearest = "it went for the nearest soldier",
                             BeganByBlow = "its strike landed on a soldier", BeganByTurn = "it went for a soldier",
-                            BeganByEar = "it heard a soldier fire";
+                            BeganByEar = "it heard a soldier fire", BeganByFeel = "it felt a soldier's steps";
         /// <summary>How a fight with the camps ended.</summary>
         public const string EndedByYou = "killed by you", EndedBySoldier = "killed by a soldier", EndedApart = "apart (nothing for 10 s)",
                             EndedPutAway = "put away", EndedStillOn = "still on as the run ended";
@@ -1310,7 +1336,8 @@ namespace OrbitalAnte.Playtest
         /// A creature of the land turned on a soldier (<paramref name="toPerson"/>: one who had hurt it when
         /// <paramref name="byHurt"/>, else the nearest), or left the soldiers for the player again.
         /// </summary>
-        public void CampTurn(Moment t, object who, string kind, string world, int ante, bool toPerson, bool byHurt, bool byEar = false, bool lured = false)
+        public void CampTurn(Moment t, object who, string kind, string world, int ante, bool toPerson, bool byHurt, bool byEar = false, bool lured = false,
+                             bool byFeel = false)
         {
             AnimalRecord a = Meet(who, kind, world, ante, null);
             if (a == null || a.End != AnimalEnd.StillThere) return;
@@ -1333,19 +1360,72 @@ namespace OrbitalAnte.Playtest
             }
             a.AfterPerson = true;
             a.TurnsOnPeople++;
-            // A creature that hunts by ear picks out a soldier only by their shots (pass 13).
-            bool heard = byEar && !byHurt;
+            // A creature that hunts by ear picks out a soldier only by their shots (pass 13); one that feels steps (pass 15),
+            // by their steps or their shots.
+            bool heard = byEar && !byHurt, felt = byFeel && !byHurt;
             if (byHurt) a.TurnsByHurt++;
             if (heard) a.TurnsByEar++;
-            if (heard && lured)
+            if (felt) a.TurnsByFeel++;
+            if ((heard || felt) && lured)
             {
-                // Lured off the player by a gunfight it heard (pass 13's design review).
+                // Lured off the player by a gunfight it heard (pass 13's design review), or by a squad walking into its sand.
                 a.Lures++;
                 a.LureOpen = true;
                 a.LureGame = t.Game;
             }
-            Touch(a, t, byHurt ? BeganByShot : heard ? BeganByEar : BeganByNearest);
-            Line(t.Real, a.Name + " goes for a soldier (" + (byHurt ? "one who shot it" : heard ? (lured ? "one it heard fire, leaving you" : "one it heard fire") : "the nearest") + ")");
+            Touch(a, t, byHurt ? BeganByShot : heard ? BeganByEar : felt ? BeganByFeel : BeganByNearest);
+            Line(t.Real, a.Name + " goes for a soldier (" + (byHurt ? "one who shot it"
+                : heard ? (lured ? "one it heard fire, leaving you" : "one it heard fire")
+                : felt ? (lured ? "one it felt walk or fire, leaving you" : "one it felt walk or fire") : "the nearest") + ")");
+        }
+
+        /// <summary>
+        /// A creature took a soldier in its jaws (pass 15: the Ambusher's hold); <paramref name="onTheirWay"/> when a restless
+        /// camp had sent them to look for the player (<c>MannequinCombat.OnItsWay</c>): a squad that walked into its sand.
+        /// </summary>
+        public void SoldierHeld(Moment t, object who, string kind, string world, int ante, bool onTheirWay)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, null);
+            if (a == null || a.End != AnimalEnd.StillThere) return;
+            a.SoldiersHeld++;
+            if (onTheirWay) a.HeldOnTheirWay++;
+            Touch(a, t, BeganByBlow);
+            Line(t.Real, a.Name + " takes a soldier in its jaws" + (onTheirWay ? " (one sent to look for you)" : ""));
+        }
+
+        /// <summary>A creature's hold on a soldier ended, and how (pass 15).</summary>
+        public void HoldOnSoldierEnded(Moment t, object who, string kind, string world, int ante, HoldEnd how)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, null);
+            if (a == null) return;
+            int i = (int)how;
+            if (i >= 0 && i < a.HoldEnds.Length) a.HoldEnds[i]++;
+            Line(t.Real, a.Name + " lets go of a soldier (" + HoldEndWords(how) + ")");
+        }
+
+        /// <summary>
+        /// A creature gave the camps up for a while (pass 15's squad model: the Ambusher's rest, <c>CampRest</c>), after a hold on
+        /// a soldier ended (<paramref name="afterHold"/>) or after its goes at soldiers that took nobody.
+        /// </summary>
+        public void CampRest(Moment t, object who, string kind, string world, int ante, bool afterHold, float seconds)
+        {
+            AnimalRecord a = Meet(who, kind, world, ante, null);
+            if (a == null) return;
+            if (afterHold) a.RestsAfterHold++;
+            else a.RestsAfterGoes++;
+            Line(t.Real, a.Name + " gives the camps up for " + Seconds(seconds) + (afterHold ? " (after a hold)" : " (its goes at them took nobody)"));
+        }
+
+        /// <summary>How a hold on a soldier ended, in words (pass 15).</summary>
+        public static string HoldEndWords(HoldEnd how)
+        {
+            switch (how)
+            {
+                case HoldEnd.PieceOff: return "the piece it held came off";
+                case HoldEnd.Hurt: return "hurt enough to let go";
+                case HoldEnd.TimeUp: return "in its own time";
+                default: return "the soldier was gone";
+            }
         }
 
         /// <summary>The line naming the Blind stalker's rule showed over the crosshair (pass 13's design review).</summary>

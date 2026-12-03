@@ -280,14 +280,15 @@ namespace OrbitalAnte.Creatures
                     continue;
                 }
                 bool stay = here != null && l.Body == body && (here.InverseTransformPoint(l.Who.transform.position) - at).sqrMagnitude < rules.sleepRange * rules.sleepRange;
-                if (stay) continue;
-                if (_worlds.TryGetValue(l.Body, out World was) && was != null) was.Awake[l.Haunt] = false;
-                Playtest.PlaytestHooks.PutAway(l.Who);
-                Destroy(l.Who.gameObject);
-                _live.RemoveAt(i);
+                if (!stay) PutAway(i);
             }
             // The ground must be showing to stand on, as for the camps.
-            if (w == null || !surface.GroundShown || _live.Count >= Mathf.Max(0, rules.liveCap)) return;
+            int cap = Mathf.Max(0, rules.liveCap);
+            if (w == null || !surface.GroundShown || cap == 0) return;
+            // Every place taken: only a worm lying in wait after nobody can give its place up (Ralph loop pass 15). Asked
+            // first, so a full slot with nobody to give way costs nothing more.
+            bool full = _live.Count >= cap;
+            if (full && !AnyIdle(body)) return;
 
             // Wake the nearest haunt in range that is lived in at this ante, one a think; never one nearer than
             // wakeNoNearer, so none is seen to appear beside the player.
@@ -304,7 +305,56 @@ namespace OrbitalAnte.Creatures
                     best = h;
                 }
             }
-            if (best >= 0) Wake(w, surface, body, best);
+            if (best < 0) return;
+            if (full)
+            {
+                // The slot is the Deck's, not the design's: a worm lying in wait far off gives it up to a haunt nearer the
+                // player by giveWayBy, out of their sight, as a cave's animal does.
+                int idle = GiveWay(body, here, at, Mathf.Sqrt(nearest), rules);
+                if (idle < 0) return;
+                PutAway(idle);
+            }
+            Wake(w, surface, body, best);
+        }
+
+        void PutAway(int i)
+        {
+            Live l = _live[i];
+            if (_worlds.TryGetValue(l.Body, out World was) && was != null) was.Awake[l.Haunt] = false;
+            Playtest.PlaytestHooks.PutAway(l.Who);
+            Destroy(l.Who.gameObject);
+            _live.RemoveAt(i);
+        }
+
+        /// <summary>Whether a worm awake on this world lies in wait after nobody (<see cref="Ambusher.Idle"/>).</summary>
+        bool AnyIdle(int body)
+        {
+            for (int i = 0; i < _live.Count; i++)
+                if (_live[i].Body == body && _live[i].Who is Ambusher worm && worm != null && worm.Idle) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The one awake that may give up its place to a haunt <paramref name="nearer"/> metres from the player (Ralph loop
+        /// pass 15): an Ambusher lying in wait after nobody (<see cref="Ambusher.Idle"/>) on this world, further off than that
+        /// by <see cref="LandFieldRules.giveWayBy"/> and out of the player's sight (<see cref="LandField.GivesWay"/>). -1 if none.
+        /// </summary>
+        int GiveWay(int body, Transform here, Vector3 at, float nearer, LandFieldRules rules)
+        {
+            Transform eye = CombatWorld.PlayerPresent ? CombatWorld.PlayerEye : null;
+            // Out of sight on the screen they have (pass 15's design review): the corner of the live view, widened by the rover.
+            Camera view = eye != null ? eye.GetComponent<Camera>() : null;
+            double outOfSight = LandField.OutOfSightFor(view != null ? LandField.CornerAngle(view.fieldOfView, view.aspect) : 0.0);
+            for (int i = 0; i < _live.Count; i++)
+            {
+                Live l = _live[i];
+                if (l.Body != body || !(l.Who is Ambusher worm) || worm == null || !worm.Idle) continue;
+                Vector3 its = worm.transform.position;
+                float distance = (here.InverseTransformPoint(its) - at).magnitude;
+                double fromLook = eye != null ? Vector3.Angle(eye.forward, its - eye.position) : -1.0;
+                if (LandField.GivesWay(rules, distance, nearer, fromLook, outOfSight)) return i;
+            }
+            return -1;
         }
 
         void Wake(World w, PlanetSurface surface, int body, int index)
@@ -369,6 +419,12 @@ namespace OrbitalAnte.Creatures
                         ambusher.Footing = footing;
                         ambusher.Burrow = w.Burrow;
                         ambusher.Steepest = rules.burrowSlope;
+                        // A soldier's steps and shots are as loud to it as the player's own, from the one dial (Ralph loop pass
+                        // 15): a squad that walks into its sand is felt as the player is.
+                        Spacewalk.StanceRules stances = Spacewalk.SuitConfig.Load().stances ?? new Spacewalk.StanceRules();
+                        ambusher.SoldierNoise = stances.walkHeard;
+                        ambusher.ShotNoise = stances.shotHeard;
+                        ambusher.ShotLoudFor = stances.shotLoudFor;
                         ambusher.Credit = Credit(haunt, body, w.Id, hauntIndex);
                         ambusher.Died += _ => there.Gone[hauntIndex] = true;
                         // Woken under the ground, so it is never seen to appear: it comes up out of its burrow once settled.

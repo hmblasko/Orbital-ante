@@ -520,20 +520,60 @@ namespace OrbitalAnte.Dismemberment
             _anim.Startle(local.x, local.z);
         }
 
-        /// <summary>How far the shove carries the body this frame. Stops dead at a wall rather than going through it.</summary>
+        Vector3 _drag;
+        float _dragUntil = -1f;
+
+        /// <summary>
+        /// Seconds a <see cref="Drag"/> lasts once said: it is said every frame, and lapses soon after the last; never shorter
+        /// than Unity's longest frame and a little more (Ralph loop pass 15's Unity review), and ended at once by
+        /// <see cref="StopDrag"/> when the creature lets go.
+        /// </summary>
+        static float DragLapse => Mathf.Max(0.1f, Time.maximumDeltaTime + 0.05f);
+
+        /// <summary>
+        /// Held in a creature's jaws (Ralph loop pass 15: the Ambusher's hold on a soldier): carried along the ground at
+        /// <paramref name="velocity"/> (m/s) while it is said, every frame. No stumble or startle each time (the bite that took
+        /// hold gave those); it stops at a wall as a shove does, and nothing here changes the rules.
+        /// </summary>
+        public void Drag(Vector3 velocity)
+        {
+            Vector3 up = _owner != null ? _owner.Up : transform.up;
+            _drag = Vector3.ProjectOnPlane(velocity, up);
+            _dragUntil = Time.time + DragLapse;
+        }
+
+        /// <summary>The creature's hold is over: the body is no longer dragged from this frame.</summary>
+        public void StopDrag() => _dragUntil = -1f;
+
+        /// <summary>True while a creature's hold is dragging the body along.</summary>
+        public bool Dragged => Time.time < _dragUntil && _drag.sqrMagnitude > 1e-6f;
+
+        /// <summary>How far the shove (and a creature's drag) carries the body this frame. Stops dead at a wall rather than going through it.</summary>
         Vector3 Slide(float dt)
         {
-            if (!Shoved) { _shove = Vector3.zero; return Vector3.zero; }
+            Vector3 dragged = Dragging(dt);
+            if (!Shoved) { _shove = Vector3.zero; return dragged; }
             Vector3 move = _shove * dt;
             Vector3 up = _owner != null ? _owner.Up : transform.up;
             if (Physics.Raycast(transform.position + up * 0.6f, _shove.normalized, move.magnitude + 0.4f,
                     Core.Layers.WorldMask | (1 << Core.Layers.Vehicle), QueryTriggerInteraction.Ignore))
             {
                 _shove = Vector3.zero;
-                return Vector3.zero;
+                return dragged;
             }
             float speed = Melee.MeleeRules.SlideAfter(_shove.magnitude, dt, _shoveFriction);
             _shove = _shove.normalized * speed;
+            return move + dragged;
+        }
+
+        /// <summary>How far a creature's hold drags the body this frame (nothing once it lapses, or into a wall).</summary>
+        Vector3 Dragging(float dt)
+        {
+            if (!Dragged) return Vector3.zero;
+            Vector3 move = _drag * dt;
+            Vector3 up = _owner != null ? _owner.Up : transform.up;
+            if (Physics.Raycast(transform.position + up * 0.6f, _drag.normalized, move.magnitude + 0.4f,
+                    Core.Layers.WorldMask | (1 << Core.Layers.Vehicle), QueryTriggerInteraction.Ignore)) return Vector3.zero;
             return move;
         }
 

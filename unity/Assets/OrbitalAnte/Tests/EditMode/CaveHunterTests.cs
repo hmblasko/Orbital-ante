@@ -1730,7 +1730,8 @@ namespace OrbitalAnte.Tests.EditMode
             StringAssert.Contains("_footAt = Time.time + FootAfterLook;", hunter);
             StringAssert.Contains("if (!(_footDue && Time.time >= _footAt) && Time.time - _footLookedAt < 0.3f) return _playerFoot;", hunter);
             string camps = Runtime("Creatures", "CampFight.cs");
-            StringAssert.Contains("public bool LooksNow(float now) => InPlay && now >= _nextLook;", camps);
+            // (Pass 15: nor while it gives the camps up for a while, which only the Ambusher does.)
+            StringAssert.Contains("public bool LooksNow(float now) => InPlay && now >= RestUntil && now >= _nextLook;", camps);
             // Nobody to hunt: calmed.
             StringAssert.Contains("Brain.Calm(double.PositiveInfinity);", hunter);
             // Its hitboxes synced near the player on a frame it changed, as the stalker's.
