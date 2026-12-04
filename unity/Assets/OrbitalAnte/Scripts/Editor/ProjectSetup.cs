@@ -201,6 +201,7 @@ namespace OrbitalAnte.EditorTools
             Step("sky picture", problems, SkyTextureImportRules.Ensure);
             Step("planet pictures", problems, PlanetTextureImportRules.Ensure);
             Step("sun shadows", problems, SetUpSunShadows);
+            Step("heat shimmer copies", problems, SetUpSceneCopies);
             Step("test arena scene", problems, () => SetUpScene(interactive));
             Step("input system", problems, () => needsRestart = SetUpInputHandling());
 
@@ -643,6 +644,42 @@ namespace OrbitalAnte.EditorTools
             SetIfThere(serialized, "m_MainLightShadowmapResolution", p => p.intValue = OrbitalAnte.Planets.SunShadowRules.Resolution);
             SetIfThere(serialized, "m_SoftShadowQuality", p => p.intValue = OrbitalAnte.Planets.SunShadowRules.SoftQuality);
             if (serialized.ApplyModifiedPropertiesWithoutUndo()) EditorUtility.SetDirty(pipeline);
+        }
+
+        /// <summary>
+        /// The launch's heat shimmer reads URP's copies of the scene's colour and depth, asked for by one camera only
+        /// while it shows. It needs the colour copy full size (a smaller one would blur the whole bent picture) and the
+        /// depth copied before see-through things are drawn ("After Opaques"; a depth pre-pass also does). Nothing
+        /// else is switched on: the copies cost nothing while no shimmer shows. The game checks the same while it runs
+        /// (PostFx.SceneCopiesProblem) and draws no shimmer if they are wrong.
+        /// </summary>
+        static void SetUpSceneCopies()
+        {
+            RenderPipelineAsset pipeline = GraphicsSettings.defaultRenderPipeline;
+            if (pipeline == null) return;
+            var serialized = new SerializedObject(pipeline);
+            // Downsampling: 0 None, 1 2x Bilinear, 2 4x Box, 3 4x Bilinear.
+            SetIfThere(serialized, "m_OpaqueDownsampling", p => { if (p.propertyType == SerializedPropertyType.Enum) p.enumValueIndex = 0; else p.intValue = 0; });
+            if (serialized.ApplyModifiedPropertiesWithoutUndo()) EditorUtility.SetDirty(pipeline);
+
+            Type rendererType = UrpType("UniversalRendererData");
+            var rendererData = rendererType != null ? AssetDatabase.LoadAssetAtPath(RendererPath, rendererType) as ScriptableObject : null;
+            if (rendererData == null)
+            {
+                PropertyInfo dataProp = pipeline.GetType().GetProperty("scriptableRendererData",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                rendererData = dataProp != null ? dataProp.GetValue(pipeline) as ScriptableObject : null;
+            }
+            if (rendererData == null) return;
+            var renderer = new SerializedObject(rendererData);
+            SerializedProperty mode = renderer.FindProperty("m_CopyDepthMode");
+            // CopyDepthMode: 0 After Opaques, 1 After Transparents, 2 Force Prepass. Only "After Transparents" is moved.
+            const int AfterTransparents = 1, AfterOpaques = 0;
+            if (mode != null && mode.intValue == AfterTransparents)
+            {
+                mode.intValue = AfterOpaques;
+                if (renderer.ApplyModifiedPropertiesWithoutUndo()) EditorUtility.SetDirty(rendererData);
+            }
         }
 
         static void SetIfThere(SerializedObject serialized, string name, Action<SerializedProperty> set)

@@ -367,6 +367,36 @@ namespace OrbitalAnte.Playtest
     }
 
     /// <summary>
+    /// One showing of the launch's heat shimmer (Ralph loop pass 17): a lift-off, a landing or a hover over ground where
+    /// there is air. How long it showed and for whom, and the frames while it showed against the second before, for the
+    /// protocol that weighs its cost on the Deck (report <c>docs/reports/heat-shimmer.md</c>).
+    /// </summary>
+    public sealed class ShimmerRecord
+    {
+        /// <summary>Real seconds from the run's start when it began to show.</summary>
+        public float BeganAt;
+        public string World = "";
+        /// <summary>True when it began with the engines lighting on the ground (a lift-off or a hop), false for a landing or a hover.</summary>
+        public bool FromTheGround;
+        /// <summary>Whether the camera shook (pause > Feel) as it began.</summary>
+        public bool ShakeOn;
+        /// <summary>Game seconds it showed, and of them those drawn for the pilot's own eyes and for a pole camera filling the view.</summary>
+        public float Seconds, EyeSeconds, CameraSeconds;
+        /// <summary>Game seconds of it in which the hot air could move a pixel of the view by half a pixel or more (the game's estimate, which errs large).</summary>
+        public float HalfPixelSeconds;
+        /// <summary>The most heat it reached, 0 to 1, and the most it could move a pixel, in pixels.</summary>
+        public float MostHeat, MostPixels;
+        /// <summary>The middle frame of the second before it showed, and of the last frames while it showed (at most 64); -1 if not timed.</summary>
+        public float BeforeMs = -1f, WhileMs = -1f;
+        /// <summary>The worst of its first <see cref="PlaytestLog.FirstFrames"/> frames (where a shader or a copy made for the first time shows), and the worst of all; -1 if not timed.</summary>
+        public float FirstMs = -1f, WorstMs = -1f;
+        /// <summary>Frames timed while it showed, and of them those longer than 20 ms (a frame missed at 60 a second) and 34 ms (one missed at 30).</summary>
+        public int Frames, Over20, Over34;
+        /// <summary>False while it is still showing (the log was written during it).</summary>
+        public bool Ended;
+    }
+
+    /// <summary>
     /// What one run was like, kept in memory in the editor and development builds and written out when the run ends, so the
     /// Deck playtests the Ralph loop's reports ask for can be counted from a file instead of from a screen recording
     /// (Ralph loop pass 9, 28 Nov 2026; report <c>docs/reports/playtest-log.md</c>). Plain C#: the game hands it plain
@@ -1660,6 +1690,97 @@ namespace OrbitalAnte.Playtest
         {
             AnimalRecord a = Find(who);
             if (a != null) a.Tunnel = counts;
+        }
+
+        // ------------------------------------------------------------------ the heat shimmer (pass 17)
+
+        /// <summary>At most this many showings of the heat shimmer are kept; the rest are counted.</summary>
+        public const int MostShimmers = 200;
+        readonly List<ShimmerRecord> _shimmers = new List<ShimmerRecord>();
+        /// <summary>Every showing of the launch's heat shimmer, in order.</summary>
+        public IReadOnlyList<ShimmerRecord> Shimmers => _shimmers;
+        public int ShimmersDropped { get; private set; }
+        ShimmerRecord _shimmerOpen;
+
+        /// <summary>Frames at the start of a showing whose worst is kept on its own (<see cref="ShimmerRecord.FirstMs"/>).</summary>
+        public const int FirstFrames = 10;
+        /// <summary>The worst frame of the shimmer's warm-up before the first lift-off (and the frame after), and the middle of the second before; -1 if it was not warmed.</summary>
+        public float ShimmerWarmUpMs { get; private set; } = -1f;
+        public float ShimmerWarmUpBeforeMs { get; private set; } = -1f;
+        /// <summary>Times the player changed the heat shimmer's setting (pause > Feel) during the run, and what it was left at.</summary>
+        public int ShimmerSettingChanges { get; private set; }
+        public bool ShimmerSettingOn { get; private set; } = true;
+
+        /// <summary>
+        /// The heat shimmer began to show, over <paramref name="world"/>; <paramref name="beforeMs"/> is the middle frame of
+        /// the second before (-1 if not known); whether the engines lit on the ground, and whether the camera shook.
+        /// </summary>
+        public void ShimmerBegan(Moment t, string world, float beforeMs, bool fromTheGround = true, bool shakeOn = true)
+        {
+            if (_shimmerOpen != null) ShimmerEnded(t, -1f);
+            if (_shimmers.Count >= MostShimmers)
+            {
+                ShimmersDropped++;
+                return;
+            }
+            _shimmerOpen = new ShimmerRecord { BeganAt = t.Real, World = world ?? "", BeforeMs = beforeMs, FromTheGround = fromTheGround, ShakeOn = shakeOn };
+            _shimmers.Add(_shimmerOpen);
+            Line(t.Real, "the heat shimmer shows" + (string.IsNullOrEmpty(world) ? "" : " over " + world) + (fromTheGround ? " (a lift-off)" : " (a landing or a hover)"));
+        }
+
+        /// <summary>
+        /// A frame of it showing: <paramref name="dt"/> game seconds, drawn for a pole camera or the pilot's eyes, at this
+        /// heat, and the most it could move a pixel of that view (<paramref name="mostPixels"/>).
+        /// </summary>
+        public void ShimmerShowing(float dt, bool forShipCamera, float heat, float mostPixels = 0f)
+        {
+            ShimmerRecord r = _shimmerOpen;
+            if (r == null || dt <= 0f) return;
+            r.Seconds += dt;
+            if (forShipCamera) r.CameraSeconds += dt;
+            else r.EyeSeconds += dt;
+            if (mostPixels >= 0.5f) r.HalfPixelSeconds += dt;
+            if (heat > r.MostHeat) r.MostHeat = heat;
+            if (mostPixels > r.MostPixels) r.MostPixels = mostPixels;
+        }
+
+        /// <summary>One frame's length while it showed, in milliseconds (never a paused frame or one this log was written in).</summary>
+        public void ShimmerFrame(float ms)
+        {
+            ShimmerRecord r = _shimmerOpen;
+            if (r == null || ms <= 0f) return;
+            r.Frames++;
+            if (r.Frames <= FirstFrames && ms > r.FirstMs) r.FirstMs = ms;
+            if (ms > r.WorstMs) r.WorstMs = ms;
+            if (ms > 20f) r.Over20++;
+            if (ms > 34f) r.Over34++;
+        }
+
+        /// <summary>It stopped showing; <paramref name="whileMs"/> is the middle of its last frames (-1 if not timed).</summary>
+        public void ShimmerEnded(Moment t, float whileMs)
+        {
+            ShimmerRecord r = _shimmerOpen;
+            if (r == null) return;
+            _shimmerOpen = null;
+            r.WhileMs = whileMs;
+            r.Ended = true;
+            Line(t.Real, "the heat shimmer is gone after " + Seconds(r.Seconds));
+        }
+
+        /// <summary>It was drawn at no strength before the first lift-off (<c>HeatShimmerFx.WarmUp</c>): the worst of those frames and the one after, and the middle of the second before.</summary>
+        public void ShimmerWarmedUp(Moment t, float worstMs, float beforeMs)
+        {
+            ShimmerWarmUpMs = worstMs;
+            ShimmerWarmUpBeforeMs = beforeMs;
+            Line(t.Real, "the heat shimmer was warmed up before the first lift-off");
+        }
+
+        /// <summary>The player turned the heat shimmer on or off (pause > Feel).</summary>
+        public void ShimmerSetting(Moment t, bool on)
+        {
+            ShimmerSettingChanges++;
+            ShimmerSettingOn = on;
+            Line(t.Real, "the heat shimmer was turned " + (on ? "on" : "off") + " (pause > Feel)");
         }
 
         // ------------------------------------------------------------------ music

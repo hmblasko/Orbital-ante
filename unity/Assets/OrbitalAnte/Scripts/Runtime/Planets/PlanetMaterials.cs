@@ -75,7 +75,7 @@ namespace OrbitalAnte.Planets
 
         static bool _looked;
         static bool _simple;
-        static Shader _terrain, _body, _atmosphere, _water, _sky, _model, _stars, _air, _clouds, _rings;
+        static Shader _terrain, _body, _atmosphere, _water, _sky, _model, _stars, _air, _clouds, _rings, _shimmer;
         static bool _realPlanets;
         static Material _vertexLit, _vertexUnlit;
         static readonly Dictionary<long, Material> VertexCache = new Dictionary<long, Material>();
@@ -112,7 +112,7 @@ namespace OrbitalAnte.Planets
         {
             _simple = false;
             _looked = false;
-            _terrain = _body = _atmosphere = _water = _sky = _model = _stars = _air = _clouds = _rings = null;
+            _terrain = _body = _atmosphere = _water = _sky = _model = _stars = _air = _clouds = _rings = _shimmer = null;
             _realPlanets = false;
             _vertexLit = _vertexUnlit = null;
             ClearVertexCache();
@@ -163,6 +163,8 @@ namespace OrbitalAnte.Planets
             _air = _realPlanets ? Find("OA_Air", "OrbitalAnte/Air") : null;
             _clouds = _realPlanets ? Find("OA_Clouds", "OrbitalAnte/Clouds") : null;
             _rings = _realPlanets ? Find("OA_Rings", "OrbitalAnte/Rings") : null;
+            // The launch's heat shimmer has no stand-in: under simple shaders, or without its shader, there is none.
+            _shimmer = _simple ? null : Find("OA_Shimmer", "OrbitalAnte/Shimmer");
             // Models fall back to the ground's shader (no shine) if theirs cannot be used, and go back to it when
             // Shine is turned right down on the Look asset: the way out if the model shader misbehaves on a machine.
             bool shineOff = OrbitalAnte.Look.LookConfig.Load().shine <= 0f;
@@ -487,6 +489,17 @@ namespace OrbitalAnte.Planets
             m.SetFloat(BrightnessId, Mathf.Clamp(brightness, 0f, 4f));
             m.SetFloat(SunGlareId, Mathf.Clamp01(sunGlare));
             return m;
+        }
+
+        /// <summary>
+        /// A material for the heat shimmer over the ground under the engines (Launch/HeatShimmerFx), or null when its
+        /// shader cannot be used here or the simple shaders are in use: then there is no shimmer, and nothing stands in.
+        /// </summary>
+        public static Material Shimmer()
+        {
+            Look();
+            if (_shimmer == null) return null;
+            return new Material(_shimmer) { name = "OA_Shimmer (runtime)" };
         }
 
         public static void SetBackdrop(Material sky, Texture picture)

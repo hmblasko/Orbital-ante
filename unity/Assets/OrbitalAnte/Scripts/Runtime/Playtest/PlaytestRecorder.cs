@@ -404,6 +404,13 @@ namespace OrbitalAnte.Playtest
             log.CampRest(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, afterHold, seconds);
         }
 
+        /// <summary>The player turned the launch's heat shimmer on or off (pause > Feel; Ralph loop pass 17).</summary>
+        public static void ShimmerSetting(bool on)
+        {
+            PlaytestLog log = Log;
+            if (log != null) log.ShimmerSetting(At, on);
+        }
+
         /// <summary>The line naming the Blind stalker's rule showed over the crosshair (<c>UI.HitMarker</c>; Ralph loop pass 13).</summary>
         public static void LureLine()
         {
@@ -779,6 +786,7 @@ namespace OrbitalAnte.Playtest
             Antes(log, t);
             Dodges(log, t);
             WakeFrames(log);
+            ShimmerFrames(log, t);
             if (Time.unscaledTime >= _nextPoll)
             {
                 _nextPoll = Time.unscaledTime + PollEvery;
@@ -812,6 +820,63 @@ namespace OrbitalAnte.Playtest
             if (_wakeSpoilt || _lastWriteFrame >= _wokeFrame || _wakeOwn < 0f) log.WakeUntimed(_waking);
             else log.WakeFrame(_waking, _wakeOwn, _wakeWorst, _wakeBaseline, _wakeFirst);
             _waking = null;
+        }
+
+        // ------------------------------------------------------------------ the heat shimmer (pass 17)
+
+        // The frames while the launch's heat shimmer shows. Read the frame after it was drawn, as a frame's length shows in the next.
+        readonly FrameTimes _shimmerFrames = new FrameTimes();
+        bool _shimmering, _warming;
+        float _warmWorst = -1f, _warmBefore = -1f;
+        int _warmAfter;
+
+        void ShimmerFrames(PlaytestLog log, Moment t)
+        {
+            Launch.HeatShimmerFx fx = Launch.HeatShimmerFx.Current;
+            float ms = Time.unscaledDeltaTime * 1000f;
+            // A pause or a write of this log is no frame of the shimmer's.
+            bool timed = Time.deltaTime > 0f && _lastWriteFrame < Time.frameCount - 1;
+
+            // Its warm-up before the first lift-off: the worst of those frames and of the one after (a frame's length
+            // shows in the next frame's time).
+            bool warming = fx != null && fx.Warming && fx.DrawnFor != null;
+            if (warming && !_warming)
+            {
+                _warming = true;
+                _warmWorst = -1f;
+                _warmBefore = _frames.Count > 0 ? _frames.Median() : -1f;
+                _warmAfter = 1;
+            }
+            if (_warming)
+            {
+                if (timed && Time.frameCount > 1) _warmWorst = Mathf.Max(_warmWorst, ms);
+                if (!warming && _warmAfter-- <= 0)
+                {
+                    _warming = false;
+                    log.ShimmerWarmedUp(t, _warmWorst, _warmBefore);
+                }
+                if (warming) return;
+            }
+
+            bool showing = fx != null && fx.DrawnFor != null && !fx.Warming;
+            if (showing && !_shimmering)
+            {
+                _shimmering = true;
+                _shimmerFrames.Clear();
+                log.ShimmerBegan(t, fx.WorldName, _frames.Count > 0 ? _frames.Median() : -1f, fx.FromTheGround, fx.ShakeOn);
+            }
+            else if (!showing && _shimmering)
+            {
+                _shimmering = false;
+                log.ShimmerEnded(t, _shimmerFrames.Count > 0 ? _shimmerFrames.Median() : -1f);
+            }
+            if (!showing) return;
+            if (timed)
+            {
+                _shimmerFrames.Add(ms);
+                log.ShimmerFrame(ms);
+            }
+            log.ShimmerShowing(Time.deltaTime, fx.ForShipCamera, fx.Shimmer.Heat, fx.MostPixels);
         }
 
         // ------------------------------------------------------------------ the player

@@ -211,6 +211,21 @@ the engine's namespace, which the rules project takes as the mark of a Unity fil
 runtime compiles apart from the two known `excludeLayers` errors. `tools/audio/qa.py`: PASS, 0 failed, the eight older
 warnings.
 
+## Pass 17 (4 Dec 2026): after the launch's heat shimmer
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | Unchanged: the shimmer carries no meaning to learn, and never touches the cabin, the console, the readouts or the landing camera | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | The last of Part B Milestone 8's six launch pieces: the view through the air the engines heat over the pad swims and fades as the ship climbs (`Launch/HeatShimmer.cs`, `OA_Shimmer.shader`, the same sums step for step). At a real lift-off on Earth the seat sees about 2.6 px for two seconds and a pole camera 2.7 px for four, Mars less, the Moon nothing; it is drawn for a camera only while it can move a pixel half a pixel, and warmed up on the pad so the first lift-off makes nothing new. Held by 32 rule tests on the real ship's numbers and judged in offline pictures at the Deck's 1280 x 800, none of it seen in Unity (`docs/reports/heat-shimmer.md`) | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the pictures in gap 14 |
+| 4 | Enjoyable gameplay | 8 | = | Unchanged | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Every run's first moment now has all of the launch Part B asks for: smoke, grit, light, shake, the roar and the heat | Moves with the other five, and with a playtest |
+
+Line 3 stays at 6: what holds it there is the guns, the seat view and nothing of the realism passes seen in Unity, and
+the shimmer is one piece of one milestone, judged only offline. The full rule tests ran after the pass's last fixes:
+3,481 tests, 3,480 passed, 0 failed, 1 skipped (the cabin bake check). The runtime compiles apart from the two known `excludeLayers` errors. The offline shader check: no failures.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -246,7 +261,8 @@ warnings.
    the game named but never had), its heap taking the ground's colour (it keeps its model's colour on every world,
    Titan's dark sand too), the ground shader's stones left off the sand (it needs a channel the ground mesh does not
    carry yet), and the worm's far copy brought down to about 4,800 triangles. The next pass picks the biggest of these,
-   or of gap 15, or of line 6, or reports that nothing more closes without the Deck.
-15. **Aesthetics in the cloud: the launch's heat shimmer.** Part B Milestone 8 asks for heat shimmer at takeoff;
-   `LaunchModel` already works out how much each moment gets, and nothing draws it (Part A: "Heat shimmer is not built
-   yet"). A screen-space bend over the flame's light, small enough for the Deck's budget, made and judged offline.
+   or of line 6, or reports that nothing more closes without the Deck.
+15. ~~**Aesthetics in the cloud: the launch's heat shimmer.**~~ Done in pass 17 (`docs/reports/heat-shimmer.md`): drawn
+   from `LaunchModel.Shimmer`, for the camera filling the screen and only while it can be seen, judged offline at the
+   Deck's screen size over a real lift-off. Left for the Deck: whether it reads as heat, whether it makes landing
+   harder, and what it costs (the report's protocol; On Pole Cameras is the first dial to lower).

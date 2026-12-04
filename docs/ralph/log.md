@@ -1043,3 +1043,56 @@ blockers stand (the guns, the seat view, nothing of the realism passes seen in U
 **Left open:** nothing here has been heard, in Unity or on a Deck. Gap 14's pictures (the heap's colour, the stones off
 the sand, the far copy) and gap 15 (the launch's heat shimmer, which `LaunchModel.Shimmer` already works out) can still
 be built in the cloud, so the loop goes on. The eight older low-sound warnings wait for the Deck's speakers.
+
+## Pass 17 (4 Dec 2026): the launch's heat shimmer
+
+**Gap closed:** gap 15. Re-scored from the code first: 8/8/6/8/8/7, line 3 held at 6 by what the cloud cannot do. Of
+what the cloud can still do for line 3, the largest piece was Part B Milestone 8's heat shimmer: the last of the six
+launch pieces it names, worked out by `LaunchModel.Shimmer` since Milestone 8 and never drawn, in the first minute of
+every run. Weighed against the rest of gap 14 (each one creature on a few worlds).
+
+**Built** (report `docs/reports/heat-shimmer.md`):
+
+- `Launch/HeatShimmer.cs` (plain C#): the hot air (a layer over the ground and the exhaust column under the bells, in a
+  round bound, never inside the cabin), how far a line of sight is bent (six steps weighed by the lever, the column's
+  four only where the line passes it, the strength as a random walk through stirred air), which way (two sizes of rising
+  ripple read in the air near the eye, so neighbouring pixels swim together), never a colour from something nearer,
+  warming and cooling on game time, each showing's ripples from a place of their own, and the pixel gate: the most it
+  could move a pixel of a camera's picture (`MostPixels`), drawn from half a pixel until under a third (`Judge`).
+- `OA_Shimmer.shader`: the same sums step for step, as the first see-through draw, from URP's copies of the scene.
+- `HeatShimmerFx` on the ship: a column about the hot spot drawn from inside, only for the camera filling the screen
+  (the pilot's eyes or a pole camera; never the landing camera), the copies asked for once as it starts to show and
+  given back as it stops (`PostFx.SceneCopies`, both or neither), warmed up on the pad before the first lift-off.
+- The setting (pause > Feel, "Heat shimmer under the engines"), F3's words, the playtest log's HEAT SHIMMER section,
+  `ProjectSetup`'s "heat shimmer copies" step, the budget row, sign-off line E4.
+- `tools/terrain_view shimmer <view>`: the view at Earth's pad at the Deck's 1280 x 800, bent frame by frame by the
+  game's own C# (pictures in `/mnt/project-files/orbital-ante/ralph/pass17/`; not Unity screenshots).
+
+**Checked:** the full rule tests after the pass's last fixes: 3,481 tests, 3,480 passed, 0 failed, 1 skipped (the cabin bake check). New in this pass: `HeatShimmerTests` (32),
+on the real ship's numbers at the Deck's screen size, following a real lift-off from the pad (the seat on Earth 2.6 px
+at most, over 0.75 px for 1.9 s; a pole camera 2.7 px for 4.4 s; Mars 1.7 px; the Moon nothing; never visible and not
+drawn). The offline shader check: no failures. Offline Deck figures (RADV, Van Gogh): pixel shader 898 instructions,
+32 registers, no spills. The runtime compiles apart from the two known `excludeLayers` errors.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- game-designer: as first tuned the seat barely saw it (about a pixel for under a second at a real lift-off, inside the
+  heaviest shake), and the report's timings came from an 8 m/s climb. Applied: `mostAngle` 0.016 and `warmSeconds` 0.3
+  with the pole cameras held to 0.6 of it; a real lift-off in the rule tests; the pixel gate; `fineRise` 3.0 so the fine
+  ripples never step at 30 frames a second; every showing scattered; the setting renamed; principle 8, not 1. Scores: no
+  line moves.
+- unity-reviewer: no blockers. The first ignition would build the shader's program, URP's copy passes and a texture on
+  one frame (warmed up on the pad, and the log keeps each showing's worst early frames); a refused camera was asked
+  again every frame (kept); `SceneCopies` said yes when nothing was set (both or neither, with words); a "²" in the
+  shader (plain ASCII now).
+- deck-performance: no blockers. A pole camera filling the view is the dearest (1.2 to 1.9 ms with the copy): On Pole
+  Cameras is the first dial to lower; the seat paid full while the bend was under half a pixel (the pixel gate); the
+  first showing (the warm-up); per-frame reads and once-a-second conversions (gone); the log could not see the cost (it
+  keeps the worst frames and counts over 20 and 34 ms). Not applied: one noise call for both ripple directions (the
+  next lever), the copy's texture made afresh at each showing.
+
+**Scores after:** see `scorecard.md`, pass 17. No line moves: line 3 is held by the guns, the seat view and nothing of
+the realism passes seen in Unity, and the shimmer is judged only offline. Lines 8/8/6/8/8/7.
+
+**Left open:** nothing here has been seen in Unity or on a Deck. Gap 14's pictures (the heap's colour, the stones off
+the sand, the far copy) can still be built in the cloud, so the loop goes on.

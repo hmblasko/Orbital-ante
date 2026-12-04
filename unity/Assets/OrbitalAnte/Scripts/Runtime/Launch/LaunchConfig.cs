@@ -33,6 +33,10 @@ namespace OrbitalAnte.Launch
         [Tooltip("Most flying bits of grit alive at once.")]
         public int maxDebris = 60;
 
+        [Header("Heat shimmer")]
+        [Tooltip("The air the engines heat over the ground bends the view a few pixels (lift-offs, landings and hovers where there is air). Off draws none and asks the cameras for no copies of the scene.")]
+        public ShimmerRules shimmer = new ShimmerRules();
+
         [Header("Sound")]
         [Range(0f, 1f)] public float roarVolume = 0.85f;
         [Range(0f, 1f)] public float crackleVolume = 0.55f;

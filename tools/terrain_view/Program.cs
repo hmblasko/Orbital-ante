@@ -4,6 +4,7 @@
 //   dotnet run -c Release -- globe <body> <latitude> <longitude> <out.ppm> [seed]
 //   dotnet run -c Release -- bench            (time to build ground tiles on every world)
 //   dotnet run -c Release -- stats <body>     (how steep and how high the ground is)
+//   dotnet run -c Release -- shimmer <seat|down|left|right|foot> <out folder> [seed] [frames]   (the launch's heat shimmer)
 //
 // A ray is walked from the eye through every dot of the picture until it meets the ground, which is then
 // coloured by PlanetTerrain.ColorAt and lit by a plain sun, sky light, shadow and haze. It is NOT the game's
@@ -17,14 +18,18 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using OrbitalAnte.Cockpit;
 using OrbitalAnte.Core;
+using OrbitalAnte.Launch;
 using OrbitalAnte.Look;
 using OrbitalAnte.Planets;
+using OrbitalAnte.Ship;
 using OrbitalAnte.Space;
 
 static class TerrainView
 {
-    const int W = 960, H = 540;
+    // The size of a picture (the shimmer's pictures are the Deck's 1280 x 800).
+    static int W = 960, H = 540;
 
     static PlanetTerrain Make(string body, int seed)
     {
@@ -272,6 +277,7 @@ static class TerrainView
                 }
                 return 0;
             }
+            case "shimmer": return Shimmer(args);
             case "bench": Bench(); return 0;
             case "cost": foreach (string body in new[] { "Earth", "Mars", "Moon", "Titan" }) Cost(Make(body, 1)); return 0;
             case "stats": Stats(Make(args[1], 1)); return 0;
@@ -383,6 +389,15 @@ static class TerrainView
             {
                 double px = (2.0 * (x + 0.5) / W - 1) * tan * W / H, py = (1 - 2.0 * (y + 0.5) / H) * tan;
                 Vec3d dir = (forward + right * px + up * py).Normalized;
+                int at = y * W + x;
+                if (Indoors != null && Indoors(dir, out double wall, out float[] tone))
+                {
+                    // Inside the lander's cabin: a flat colour a surface, a little darker further off (a stand-in).
+                    double shade = 1 - Math.Min(0.35, wall * 0.09);
+                    bytes[at * 3] = (byte)(tone[0] * shade * 255); bytes[at * 3 + 1] = (byte)(tone[1] * shade * 255); bytes[at * 3 + 2] = (byte)(tone[2] * shade * 255);
+                    if (Depths != null) Depths[at] = (float)wall;
+                    continue;
+                }
                 double r, g, b;
                 Vec3d eyeUp = eye.Normalized;
                 double lift = Vec3d.Dot(dir, eyeUp);
@@ -488,6 +503,7 @@ static class TerrainView
                     g = Srgb(lg + (Lin(haze[1]) * day - lg) * fog);
                     b = Srgb(lb + (Lin(haze[2]) * day - lb) * fog);
                 }
+                if (Depths != null) Depths[at] = ground || prop ? (float)dist : SkyDistance;
                 int o = (y * W + x) * 3;
                 bytes[o] = (byte)(Math.Min(1, Math.Max(0, r)) * 255); bytes[o + 1] = (byte)(Math.Min(1, Math.Max(0, g)) * 255); bytes[o + 2] = (byte)(Math.Min(1, Math.Max(0, b)) * 255);
             }
@@ -506,13 +522,225 @@ static class TerrainView
                     }
             bytes = small; W = w; H = h;
         }
+        Picture = bytes;
+        WritePpm(path, bytes, W, H);
+        Console.WriteLine($"wrote {path} in {clock.Elapsed.TotalSeconds:F0} s");
+    }
+
+    static void WritePpm(string path, byte[] bytes, int w, int h)
+    {
         using (var file = File.Create(path))
         {
-            byte[] head = System.Text.Encoding.ASCII.GetBytes($"P6\n{W} {H}\n255\n");
+            byte[] head = System.Text.Encoding.ASCII.GetBytes($"P6\n{w} {h}\n255\n");
             file.Write(head, 0, head.Length);
             file.Write(bytes, 0, bytes.Length);
         }
-        Console.WriteLine($"wrote {path} in {clock.Elapsed.TotalSeconds:F0} s");
+    }
+
+    // ------------------------------------------------------------------ the launch's heat shimmer (Ralph loop pass 17)
+    // shimmer <view> <out folder> [seed] [frames]: the lander on the pad at Earth's launch site with the air under it at
+    // full heat (on foot, what a landing leaves), at the Deck's 1280 x 800. <view> is seat (the pilot's eyes front), down (the seat, looking out and down),
+    // left or right (a pole camera's picture filling the view) or foot (14 m off on foot, looking under the ship: on foot
+    // it is seen only as the air cools after a landing, since the engines blast only with someone in the seat). The view
+    // is drawn once (the ground; stand-ins for the pad, its tower and the lander; the cabin as flat colours), then bent
+    // frame by frame by HeatShimmer.Bend, the shader's own sums in C#: each pixel takes its colour from where its bent line
+    // lands, blended between pixels as the scene's colour copy is read, and never from something nearer (TakesFrom, against
+    // the nearest pixel's depth, as the depth copy is read). Writes <view>_plain.ppm, the frames <view>_f000.ppm ... 1/15 s
+    // apart, and <view>_bend.ppm (where it bends: the most each pixel moved over the frames, over the picture dimmed), and
+    // prints how far pixels moved and the 640 x 400 box that moved most. Flames, smoke, grit and the launch's light are not
+    // drawn: this shows only what the shimmer does to the picture. It is not a Unity screenshot.
+    delegate bool IndoorsHit(Vec3d dir, out double distance, out float[] tone);
+    static IndoorsHit Indoors;
+    static float[] Depths;
+    static byte[] Picture;
+    /// <summary>What the sky's depth reads as: the eye camera's far plane (SolarSystem.FarClip), as in HeatShimmerTests.</summary>
+    const float SkyDistance = 300000f;
+
+    static int Shimmer(string[] args)
+    {
+        string view = args.Length > 1 ? args[1] : "seat";
+        string folder = args.Length > 2 ? args[2] : ".";
+        int seed = args.Length > 3 ? int.Parse(args[3]) : 1;
+        int frames = args.Length > 4 ? int.Parse(args[4]) : 30;
+        P3 seat = ShipLayout.SeatedEye;
+        P3 eye, lookAt;
+        float fov, near;
+        bool inCabin;
+        switch (view)
+        {
+            // The same views as HeatShimmerTests: the pilot's field of view is ShipConfig's, the pole cameras' CockpitConfig's.
+            case "seat": eye = seat; lookAt = seat + new P3(0f, 0f, 10f); fov = 80f; near = 0.12f; inCabin = true; break;
+            case "down": eye = seat; lookAt = seat + new P3(0f, -4f, 10f); fov = 80f; near = 0.12f; inCabin = true; break;
+            case "left":
+            case "right":
+            {
+                CameraSpot camera = CameraRig.Spot(view == "left" ? 1 : 2);
+                eye = camera.Lens; lookAt = camera.LookAt; fov = 66f; near = 0.1f; inCabin = false;
+                break;
+            }
+            case "foot":
+                eye = new P3(0f, ShipLayout.GroundY + ShipLayout.EyeHeight, -14f); lookAt = new P3(0f, eye.Y, 0f); fov = 80f; near = 0.12f; inCabin = false;
+                break;
+            default:
+                Console.WriteLine("shimmer <seat|down|left|right|foot> <out folder> [seed] [frames]");
+                return 1;
+        }
+        Directory.CreateDirectory(folder);
+        string FileFor(string name) => System.IO.Path.Combine(folder, view + "_" + name + ".ppm");
+        W = 1280; H = 800; SS = 1;
+        PlanetTerrain t = Make(LaunchSite.BodyId, seed);
+        LaunchSpot spot = LaunchSite.Find(t);
+        // Ship space to the world: the ship stands on the pad facing north (LaunchBase), +X east, +Y up, +Z north.
+        Vec3d World(P3 p) => spot.ToBody(p.X, p.Y + LaunchLayout.ShipHeightOnPad, p.Z);
+        Vec3d Way(P3 d) => spot.East * d.X + spot.Up * d.Y + spot.North * d.Z;
+        P3 Local(Vec3d d) => new P3(Vec3d.Dot(d, spot.East), Vec3d.Dot(d, spot.Up), Vec3d.Dot(d, spot.North));
+
+        Props.Clear();
+        float[] hull = { 0.74f, 0.72f, 0.68f }, foil = { 0.62f, 0.50f, 0.27f }, strut = { 0.5f, 0.5f, 0.52f }, bell = { 0.2f, 0.2f, 0.21f };
+        float[] concrete = { 0.56f, 0.55f, 0.52f }, scorch = { 0.16f, 0.15f, 0.14f }, steel = { 0.42f, 0.43f, 0.45f };
+        void Ball(Vec3d centre, double rx, double ry, double rz, float[] c) =>
+            Props.Add(new Prim { A = centre, E = spot.East, U = spot.Up, N = spot.North, Rx = rx, Ry = ry, Rz = rz, Color = c });
+        void Rod(Vec3d a, Vec3d b, double r, float[] c) => Props.Add(new Prim { Capsule = true, A = a, B = b, Rx = r, Color = c });
+        // The pad on its mound (one low dome whose top is the pad's), the scorched dish under the engines, the tower.
+        double mound = Math.Max(1.0, spot.MoundHeight + 1.0);
+        Ball(spot.ToBody(0, -mound, 0), LaunchSite.Footprint, mound, LaunchSite.Footprint, concrete);
+        Ball(spot.ToBody(0, 0, 0), LaunchLayout.DishRadius, 0.04, LaunchLayout.DishRadius, scorch);
+        Vec3d towerFoot = spot.ToBody(LaunchLayout.TowerFoot.X, 0, LaunchLayout.TowerFoot.Z);
+        Rod(towerFoot, towerFoot + spot.Up * LaunchLayout.TowerHeight, LaunchLayout.TowerHalf, steel);
+        // The lander: its cabin over its base, four engines, four legs on their footpads.
+        float hullOut = ShipLayout.CabinRadius + ShipLayout.HullThickness;
+        Ball(World(new P3(0f, 0.9f, 0f)), hullOut, 1.85, hullOut, hull);
+        Ball(World(new P3(0f, (ShipLayout.BellyY + ShipLayout.BaseTop) * 0.5f, 0f)), ShipLayout.BaseInradius * 1.08, (ShipLayout.BaseTop - ShipLayout.BellyY) * 0.55, ShipLayout.BaseInradius * 1.08, foil);
+        for (int i = 0; i < ShipLayout.Legs; i++)
+        {
+            P3 engine = ShipLayout.Engine(i);
+            Rod(World(engine), World(new P3(engine.X, ShipLayout.EngineExitY + ShipLayout.EngineExitRadius, engine.Z)), ShipLayout.EngineExitRadius, bell);
+            P3 foot = ShipLayout.Footpad(i);
+            Rod(World(ShipLayout.LegRoot(i)), World(foot + new P3(0f, 0.12f, 0f)), 0.1, strut);
+            Ball(World(foot + new P3(0f, 0.04f, 0f)), ShipLayout.FootpadRadius, 0.09, ShipLayout.FootpadRadius, strut);
+        }
+        // From the seat the cabin is drawn as flat colours (floor, walls, the lift's well): what matters lies outside.
+        Indoors = null;
+        if (inCabin)
+        {
+            float[] floorTone = { 0.30f, 0.22f, 0.16f }, wallTone = { 0.20f, 0.23f, 0.30f }, wellTone = { 0.08f, 0.08f, 0.09f };
+            Indoors = (Vec3d dir, out double distance, out float[] tone) =>
+            {
+                P3 d = Local(dir);
+                distance = 0;
+                tone = null;
+                if (!ShipLayout.CabinExit(eye, d, out float wall, out _, out ShipLayout.CabinExitKind kind, out _)) return false;
+                if (kind == ShipLayout.CabinExitKind.Window) return false;
+                distance = kind == ShipLayout.CabinExitKind.Shaft ? ShaftEnd(eye, d) : wall;
+                tone = kind == ShipLayout.CabinExitKind.Floor ? floorTone : kind == ShipLayout.CabinExitKind.Shaft ? wellTone : wallTone;
+                return true;
+            };
+        }
+        double sunBearing = 115 * Math.PI / 180, sunUp = 32 * Math.PI / 180;
+        Vec3d sun = ((spot.North * Math.Cos(sunBearing) + spot.East * Math.Sin(sunBearing)) * Math.Cos(sunUp) + spot.Up * Math.Sin(sunUp)).Normalized;
+        Depths = new float[W * H];
+        Render(t, World(eye), Way(lookAt - eye).Normalized, spot.Up, sun, fov, FileFor("plain"));
+        byte[] plain = Picture;
+        float[] depth = Depths;
+        Indoors = null;
+        Depths = null;
+
+        // Each pixel's line of sight in ship space, exactly as Render made it in the world's.
+        P3 forward = (lookAt - eye).Unit(), right = P3.Cross(P3.Up, forward).Unit(), upward = P3.Cross(forward, right);
+        float tan = (float)Math.Tan(fov * Math.PI / 360.0);
+        P3 Ray(int px, int py) => (forward + right * (((px + 0.5f) / W * 2f - 1f) * tan * W / H) + upward * ((1f - (py + 0.5f) / H * 2f) * tan)).Unit();
+        float Colour(int px, int py, int c) => plain[(Math.Max(0, Math.Min(H - 1, py)) * W + Math.Max(0, Math.Min(W - 1, px))) * 3 + c];
+
+        // Full heat, as the ship's own views can see it; on foot only what a landing leaves by the time someone can be
+        // down the lift (as HeatShimmerTests' OnFootHeat: 2.2 s of cooling).
+        var heat = new HeatShimmer(null);
+        float hold = view == "foot" ? (float)Math.Exp(-2.2 / heat.Rules.coolSeconds) : 1f;
+        for (int i = 0; i < 600; i++) heat.Tick(0.02f, hold);
+        var hotSpot = new P3(0f, ShipLayout.GroundY, 0f);
+        var bells = new P3(0f, ShipLayout.EngineExitY, 0f);
+        var most = new float[W * H];
+        int kept = 0;
+        for (int f = 0; f < frames; f++)
+        {
+            heat.Tick(1f / 15f, hold);
+            ShimmerUniforms u = heat.Uniforms(hotSpot, P3.Up, bells, HeatShimmer.CabinMiddle, eye);
+            var bent = (byte[])plain.Clone();
+            int keptHere = 0;
+            Parallel.For(0, H, y =>
+            {
+                int keptRow = 0;
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    P3 dir = Ray(x, y);
+                    if (!HeatShimmer.Bend(u, eye, dir, near, depth[i], out float across, out float rise)) continue;
+                    float sx = HeatShimmer.Pixels(across, fov, H), sy = HeatShimmer.Pixels(rise, fov, H);
+                    most[i] = Math.Max(most[i], (float)Math.Sqrt(sx * sx + sy * sy));
+                    // Up the screen is down the picture's rows.
+                    float fx = x + sx, fy = y - sy;
+                    int nx = Math.Max(0, Math.Min(W - 1, (int)Math.Floor(fx + 0.5f))), ny = Math.Max(0, Math.Min(H - 1, (int)Math.Floor(fy + 0.5f)));
+                    float here = depth[i] * P3.Dot(dir, forward), there = depth[ny * W + nx] * P3.Dot(Ray(nx, ny), forward);
+                    if (!HeatShimmer.TakesFrom(here, there)) { keptRow++; continue; }
+                    int x0 = (int)Math.Floor(fx), y0 = (int)Math.Floor(fy);
+                    float wx = fx - x0, wy = fy - y0;
+                    for (int c = 0; c < 3; c++)
+                    {
+                        float top = Colour(x0, y0, c) + (Colour(x0 + 1, y0, c) - Colour(x0, y0, c)) * wx;
+                        float bottom = Colour(x0, y0 + 1, c) + (Colour(x0 + 1, y0 + 1, c) - Colour(x0, y0 + 1, c)) * wx;
+                        bent[i * 3 + c] = (byte)Math.Max(0, Math.Min(255, Math.Round(top + (bottom - top) * wy)));
+                    }
+                }
+                System.Threading.Interlocked.Add(ref keptHere, keptRow);
+            });
+            kept = Math.Max(kept, keptHere);
+            WritePpm(FileFor("f" + f.ToString("000")), bent, W, H);
+        }
+
+        // Where it bends: the most each pixel moved, from deep red (a twentieth of a pixel) to pale yellow (3 px and over).
+        var map = new byte[W * H * 3];
+        double largest = 0, sumX = 0, sumY = 0, sumW = 0;
+        int[] over = new int[4];
+        float[] marks = { 0.05f, 0.5f, 1f, 2f };
+        for (int i = 0; i < W * H; i++)
+        {
+            float m = most[i];
+            largest = Math.Max(largest, m);
+            for (int k = 0; k < marks.Length; k++) if (m > marks[k]) over[k]++;
+            sumX += (i % W) * m * m; sumY += (i / W) * m * m; sumW += m * m;
+            float r = plain[i * 3] * 0.28f, g = plain[i * 3 + 1] * 0.28f, b = plain[i * 3 + 2] * 0.28f;
+            if (m > 0.05f)
+            {
+                float a = Math.Min(1f, m / 0.5f) * 0.9f, k = Math.Min(1f, m / 3f);
+                float rr = k < 0.5f ? 140 + 230 * k : 255;
+                float gg = k < 0.5f ? 20 + 160 * k : 100 + 150 * (k - 0.5f) * 2f;
+                float bb = k < 0.5f ? 40 : 40 + 160 * (k - 0.5f) * 2f;
+                r += (rr - r) * a; g += (gg - g) * a; b += (bb - b) * a;
+            }
+            map[i * 3] = (byte)Math.Min(255, r); map[i * 3 + 1] = (byte)Math.Min(255, g); map[i * 3 + 2] = (byte)Math.Min(255, b);
+        }
+        WritePpm(FileFor("bend"), map, W, H);
+        double share(int k) => 100.0 * over[k] / (W * H);
+        int boxX = 0, boxY = 0;
+        if (sumW > 0)
+        {
+            boxX = Math.Max(0, Math.Min(W - 640, (int)(sumX / sumW) - 320));
+            boxY = Math.Max(0, Math.Min(H - 400, (int)(sumY / sumW) - 200));
+        }
+        Console.WriteLine($"{view}: {W} x {H}, {fov:F0} degrees top to bottom, {frames} frames 1/15 s apart at {(hold >= 1f ? "full heat" : hold.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " of full heat (what a landing leaves)")}. Most a pixel moved: {largest:F2} px. " +
+            $"Moved at all (over 0.05 px): {share(0):F1}% of the picture; over 0.5 px {share(1):F1}%; over 1 px {share(2):F1}%; over 2 px {share(3):F2}%. " +
+            $"Kept their own colour for a nearer edge at most {kept} pixels a frame. Box that moved most: 640x400+{boxX}+{boxY}");
+        return 0;
+    }
+
+    /// <summary>Down the lift's well from the cabin: to the well's wall or to the shut hatch in the belly, whichever is first (as in HeatShimmerTests).</summary>
+    static float ShaftEnd(P3 eye, P3 dir)
+    {
+        float toHatch = (ShipLayout.BellyY - eye.Y) / dir.Y;
+        float a = dir.X * dir.X + dir.Z * dir.Z, b = eye.X * dir.X + eye.Z * dir.Z;
+        float c = eye.X * eye.X + eye.Z * eye.Z - ShipLayout.ShaftRadius * ShipLayout.ShaftRadius;
+        float disc = b * b - a * c;
+        if (a < 1e-8f || disc <= 0f) return toHatch;
+        return Math.Min(toHatch, (-b + (float)Math.Sqrt(disc)) / a);
     }
 
     // ------------------------------------------------------------------ light and shadow trials (stage 3)

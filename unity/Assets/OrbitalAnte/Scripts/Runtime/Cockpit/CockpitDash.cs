@@ -51,6 +51,10 @@ namespace OrbitalAnte.Cockpit
     {
         /// <summary>True while a ship camera's picture fills the view (so other screens can keep out of the way).</summary>
         public static bool WatchingScreen { get; private set; }
+        /// <summary>The ship camera whose picture fills the view, or null while none does (the heat shimmer is drawn for it).</summary>
+        public static Camera FullScreen { get; private set; }
+        /// <summary>True while the camera filling the view is the landing camera (the heat shimmer keeps off its picture).</summary>
+        public static bool FullScreenIsLanding { get; private set; }
 
         public CockpitConfig Config { get; private set; }
         public DashModel Model { get; private set; }
@@ -481,6 +485,8 @@ namespace OrbitalAnte.Cockpit
             bool seated = inCabin && _crew.Mode == AstronautMode.Seated;
             bool watching = View.Watching;
             WatchingScreen = watching;
+            FullScreen = watching ? Cameras[View.Camera] : null;
+            FullScreenIsLanding = watching && CameraRig.Spot(View.Camera).Landing;
             Camera eye = _crew.Eye;
             if (eye != null && eye.enabled == watching) eye.enabled = !watching;
 
@@ -535,6 +541,8 @@ namespace OrbitalAnte.Cockpit
         void OnDestroy()
         {
             WatchingScreen = false;
+            FullScreen = null;
+            FullScreenIsLanding = false;
             if (_crew != null && _crew.Eye != null) _crew.Eye.enabled = true;
             if (Cameras != null)
             {

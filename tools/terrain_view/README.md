@@ -50,3 +50,29 @@ If `OA_Ground` in the shader changes, change `Ground` in `Program.cs` to match.
 
 The shadow's soft edge here comes from four looks toward the Sun; the game's comes from URP's shadow picture, so
 edges, reach (70 m in the game) and crispness will differ.
+
+## The launch's heat shimmer
+
+    dotnet run -c Release -- shimmer seat pics 1 30
+    ffmpeg -framerate 15 -i pics/seat_f%03d.ppm -c:v libx264 -crf 12 -pix_fmt yuv420p seat.mp4
+
+- `shimmer <seat|down|left|right|foot> <out folder> [seed] [frames]` stands the lander on the pad at Earth's
+  launch site (`LaunchSite.Find`, facing north as `LaunchBase` stands it) with the air under it at full heat, and
+  draws it at the Deck's 1280 x 800 from the pilot's seat (`seat`, eyes front; `down`, looking out and down), from
+  a pole camera whose picture fills the view (`left`, `right`) or 14 m off on foot (`foot`). The views and fields
+  of view are `HeatShimmerTests`' own, and so is each view's share of the bend (`HeatShimmer.Uniforms` with the
+  eye: from outside the cabin `outsideShare` of it). On foot the air is as a landing leaves it by the time
+  someone can be down the lift (about a quarter of full heat, the tests' `OnFootHeat`): the engines never blast
+  with nobody aboard. Full heat is more than a real lift-off reaches (the rule test
+  `AtARealLiftOff_TheSeatSeesItAsTheShipLeaves_...` follows one): these are the most it can do.
+- The view is drawn once (the ground; balls and rods standing in for the pad, its tower and the lander; the cabin
+  as flat colours), then bent frame by frame by `HeatShimmer.Bend`, the shader's own sums in C#: each pixel takes
+  its colour from where its bent line lands, blended between pixels as the scene's colour copy is read, and never
+  from something nearer (`HeatShimmer.TakesFrom`, against the nearest pixel's depth, as the depth copy is read).
+  Frames are 1/15 s apart and the ripples rise as `HeatShimmer.Tick` scrolls them.
+- It writes `<view>_plain.ppm`, the frames `<view>_f000.ppm` on, and `<view>_bend.ppm` (where it bends: the most
+  each pixel moved over the frames, from deep red at a twentieth of a pixel to pale yellow at 3 px and more, over
+  the picture dimmed), and prints how far pixels moved and the 640 x 400 box that moved most (for a cropped GIF).
+
+Flames, smoke, grit, the launch's light and the shake are not drawn, so this shows only what the shimmer does to
+the picture. It is not a Unity screenshot either: the game bends whatever its cameras really drew.

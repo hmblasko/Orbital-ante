@@ -258,6 +258,100 @@ namespace OrbitalAnte.Look
             }
         }
 
+        // ------------------------------------------------------------------ the scene's copies (the heat shimmer)
+
+        RenderPipelineAsset _copiesPipeline;
+        string _copiesProblem;
+        float _copiesCheckAt;
+
+        /// <summary>
+        /// Asks one camera for URP's copies of the scene's colour and depth, which the heat shimmer reads
+        /// (<paramref name="on"/>), or gives the request back. Null when the copies can be had as the shimmer needs them;
+        /// otherwise why not, in words for the F3 readout (and then nothing is asked). The request belongs to the caller:
+        /// switching the picture finish off never takes it back. Call it once as a camera starts to show the shimmer and
+        /// as it stops, not every frame (a call that changes something boxes a value or two).
+        /// </summary>
+        public string SceneCopies(Camera cam, bool on)
+        {
+            if (cam == null) return "no camera";
+            string problem = on ? SceneCopiesProblem() : null;
+            if (_cameraDataType == null)
+                _cameraDataType = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, " + UrpAssembly);
+            if (_cameraDataType == null) return "render pipeline parts not found";
+            CameraState state = GetCamera(cam);
+            try
+            {
+                state.Prepare(_cameraDataType);
+                if (on && problem == null)
+                {
+                    // Both or neither: a camera with only one copy, or none, would hand the shimmer another camera's
+                    // picture, or nothing, to bend (a missing name in a later URP lands here, not on the screen).
+                    bool colour = state.Colour.Set("On");
+                    bool depth = state.Depth.Set("On");
+                    if (!colour || !depth)
+                    {
+                        state.Colour.Restore();
+                        state.Depth.Restore();
+                        return "the camera could not be asked for the scene's copies (URP's requiresColorOption or requiresDepthOption)";
+                    }
+                }
+                else
+                {
+                    state.Colour.Restore();
+                    state.Depth.Restore();
+                }
+            }
+            catch (Exception e)
+            {
+                return "could not ask the camera for copies: " + e.Message;
+            }
+            return problem;
+        }
+
+        /// <summary>
+        /// Why the pipeline cannot give the shimmer what it needs, or null: a full-size copy of the scene's colour (a
+        /// half-size one would blur the whole bent picture) and a copy of its depth made before see-through things are
+        /// drawn. <c>ProjectSetup</c> saves both into the pipeline; this checks a machine that was not set up. Looked
+        /// at again every two seconds, by name, so nothing is boxed in between.
+        /// </summary>
+        public string SceneCopiesProblem()
+        {
+            RenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline;
+            if (pipeline == _copiesPipeline && Time.unscaledTime < _copiesCheckAt) return _copiesProblem;
+            _copiesPipeline = pipeline;
+            _copiesCheckAt = Time.unscaledTime + 2f;
+            _copiesProblem = ReadCopiesProblem(pipeline);
+            return _copiesProblem;
+        }
+
+        static string ReadCopiesProblem(RenderPipelineAsset pipeline)
+        {
+            if (pipeline == null) return "no render pipeline (run Orbital Ante > Set Up Project)";
+            try
+            {
+                PropertyInfo downsampling = FindProperty(pipeline.GetType(), "opaqueDownsampling");
+                object down = downsampling != null ? downsampling.GetValue(pipeline) : null;
+                if (down != null && down.ToString() != "None")
+                    return "the pipeline makes its copy of the scene smaller (Opaque Downsampling " + down + "): run Orbital Ante > Set Up Project";
+                FieldInfo list = pipeline.GetType().GetField("m_RendererDataList", BindingFlags.NonPublic | BindingFlags.Instance);
+                FieldInfo index = pipeline.GetType().GetField("m_DefaultRendererIndex", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (list != null && list.GetValue(pipeline) is Array renderers && renderers.Length > 0)
+                {
+                    int i = index != null && index.GetValue(pipeline) is int n && n >= 0 && n < renderers.Length ? n : 0;
+                    object renderer = renderers.GetValue(i);
+                    PropertyInfo mode = renderer != null ? FindProperty(renderer.GetType(), "copyDepthMode") : null;
+                    object depthMode = mode != null ? mode.GetValue(renderer) : null;
+                    if (depthMode != null && depthMode.ToString() == "AfterTransparents")
+                        return "the renderer copies the depth after see-through things (Depth Texture Mode): run Orbital Ante > Set Up Project";
+                }
+            }
+            catch (Exception e)
+            {
+                return "could not read the pipeline: " + e.Message;
+            }
+            return null;
+        }
+
         /// <summary>Records the cockpit's full-screen/PIP choice even while the master finish is off.</summary>
         public void SetFinish(Camera cam, bool on)
         {
@@ -314,6 +408,8 @@ namespace OrbitalAnte.Look
             public readonly Camera Camera;
             public readonly MemberOverride Hdr, Msaa;
             public MemberOverride Post, StopNaN, Dithering, Antialiasing, Shadows;
+            /// <summary>The heat shimmer's request for the scene's colour and depth copies. Its own: <see cref="Restore"/> leaves it.</summary>
+            public MemberOverride Colour, Depth;
             public bool Finish = true, ControlShadows;
             public CameraState(PostFx owner, Camera camera)
             {
@@ -331,6 +427,8 @@ namespace OrbitalAnte.Look
                 Dithering = new MemberOverride(_owner, _data, "dithering");
                 Antialiasing = new MemberOverride(_owner, _data, "antialiasing");
                 Shadows = new MemberOverride(_owner, _data, "renderShadows");
+                Colour = new MemberOverride(_owner, _data, "requiresColorOption");
+                Depth = new MemberOverride(_owner, _data, "requiresDepthOption");
             }
             public void Restore()
             {
@@ -348,6 +446,8 @@ namespace OrbitalAnte.Look
             readonly FieldInfo _field;
             readonly string _name;
             object _before, _written;
+            // The last value asked for and what it became, so asking for the same one again parses nothing.
+            object _askedFor, _asked;
             bool _changed;
             public MemberOverride(PostFx owner, object target, string name)
             {
@@ -363,19 +463,30 @@ namespace OrbitalAnte.Look
                 if (_property != null) _property.SetValue(_target, value);
                 else _field.SetValue(_target, value);
             }
-            public void Set(object value)
+            /// <summary>Sets the member to <paramref name="value"/>; false when it is not there or would not take it.</summary>
+            public bool Set(object value)
             {
-                if (!Alive || (_property == null && _field == null)) return;
+                if (!Alive || (_property == null && _field == null)) return false;
                 try
                 {
-                    object wanted = Convert(value, _property != null ? _property.PropertyType : _field.FieldType);
+                    if (!ReferenceEquals(value, _askedFor) || _askedFor == null)
+                    {
+                        _asked = Convert(value, _property != null ? _property.PropertyType : _field.FieldType);
+                        _askedFor = value;
+                    }
+                    object wanted = _asked;
                     object current = Read();
-                    if (Equals(current, wanted)) return;
+                    if (Equals(current, wanted)) return true;
                     object before = _changed ? _before : current;
                     Write(wanted);
                     _before = before; _written = wanted; _changed = true;
+                    return true;
                 }
-                catch (Exception) { _owner.RecordMissing(_name); }
+                catch (Exception)
+                {
+                    _owner.RecordMissing(_name);
+                    return false;
+                }
             }
             public void Restore()
             {
