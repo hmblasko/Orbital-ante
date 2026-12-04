@@ -248,12 +248,14 @@ static class TerrainView
             case "sand":
             {
                 // Where the Ambusher's sand ends on a world (Ralph loop pass 14): places just inside its edge, and the heading
-                // across it, to point a camera at (shot <body> <lat> <lon> 6 <heading> -28 out.ppm <seed>).
+                // across it, to point a camera at (shot <body> <lat> <lon> 6 <heading> -28 out.ppm <seed>). A fourth number
+                // starts the search at that latitude (from the south) instead of 60 degrees south.
                 string body = args[1];
                 int seed = args.Length > 2 ? int.Parse(args[2]) : 1;
                 PlanetTerrain t = Make(body, seed);
                 int found = 0;
-                for (int lat = -60; lat <= 60 && found < 6; lat += 3)
+                int fromLatitude = args.Length > 3 ? int.Parse(args[3]) : -60;
+                for (int lat = fromLatitude; lat <= 60 && found < 6; lat += 3)
                 {
                     for (int lon = -180; lon < 180 && found < 6; lon += 3)
                     {
@@ -424,6 +426,7 @@ static class TerrainView
                     double step = Math.Max(1.7, dist * 0.006);
                     Vec3d normal;
                     float cr, cg, cb;
+                    double sandHere = 0;
                     if (prop)
                     {
                         normal = propNormal;
@@ -455,25 +458,29 @@ static class TerrainView
                         double around = (t.Height(d1, minW) + t.Height(d2, minW) + t.Height(d3, minW) + t.Height(d4, minW)) * 0.25;
                         double hollow = Math.Max(-1, Math.Min(1, (around - here.Height) / (step * step) * TerrainMesher.HollowGain));
                         t.ColorAt(n, here, slope, out cr, out cg, out cb, hollow);
+                        // OA_SAND=0 draws the ground as it was before the sand had a look of its own (for before and after).
+                        sandHere = NoSand ? 0 : GroundRelief.Shown(here.Sand);
                     }
                     if (!prop && !water && Relief > 0)
                     {
-                        // The ground shader's fine relief and break-up of colour, copied sum for sum (OA_Ground in
-                        // OA_Terrain.shader), so the picture shows what it adds. Its slope is taken by stepping
-                        // a little way each side, where the shader uses the difference between neighbouring dots.
+                        // The ground shader's fine relief and break-up of colour (OA_Ground in OA_Terrain.shader), from
+                        // GroundRelief, which holds its sums, so the picture shows what it adds: stones off the sand,
+                        // ripples on it. Its slope is taken by stepping a little way each side, where the shader uses
+                        // the difference between neighbouring dots. How much ground one dot covers stands in for the
+                        // shader's length(fwidth(place)): one dot's angle at the game's own picture size, stretched by
+                        // how slantwise the ground is seen.
                         double e = Math.Max(0.02, dist * 0.0012);
                         Vec3d tu = n.AnyPerpendicular(), tv = Vec3d.Cross(n, tu);
-                        double h0 = Ground(p, dist, out double broad, out double mid, out double fine, out double stone, out double nearMid, out double nearFine);
-                        double hu = Ground(p + tu * e, dist, out _, out _, out _, out _, out _, out _);
-                        double hv = Ground(p + tv * e, dist, out _, out _, out _, out _, out _, out _);
+                        double slant = Math.Max(0.05, Math.Abs(Vec3d.Dot(dir, normal)));
+                        double footprint = dist * (2 * tan / TerrainView.H) * Math.Sqrt(1 + 1 / (slant * slant));
+                        double flat = Vec3d.Dot(normal, n);
+                        double h0 = GroundRelief.Relief(p, n, sandHere, flat, dist, footprint, Relief, out GroundRelief.Layers layers);
+                        double hu = GroundRelief.Relief(p + tu * e, n, sandHere, flat, dist, footprint, Relief, out _);
+                        double hv = GroundRelief.Relief(p + tv * e, n, sandHere, flat, dist, footprint, Relief, out _);
                         normal = (normal - tu * ((hu - h0) / e) - tv * ((hv - h0) / e)).Normalized;
-                        double value = (broad - 0.5) * 0.12 + (mid - 0.5) * 0.11 * nearMid + (fine - 0.5) * 0.10 * nearFine;
-                        double grey = cr * 0.3 + cg * 0.5 + cb * 0.2;
-                        double sr = cr + (cr * 1.05 - cr) * broad, sg = cg, sb = cb + (cb * 0.93 - cb) * broad;
-                        double k = stone * nearFine * 0.45;
-                        sr += (grey * 1.12 - sr) * k; sg += (grey * 1.1 - sg) * k; sb += (grey * 1.06 - sb) * k;
-                        double amount = Math.Min(1, Relief);
-                        cr = (float)(cr + (sr * (1 + value) - cr) * amount); cg = (float)(cg + (sg * (1 + value) - cg) * amount); cb = (float)(cb + (sb * (1 + value) - cb) * amount);
+                        double rr = cr, rg = cg, rb = cb;
+                        GroundRelief.Colour(layers, Relief, ref rr, ref rg, ref rb);
+                        cr = (float)rr; cg = (float)rg; cb = (float)rb;
                     }
                     double day = Noise3.Smooth(-0.1, 0.25, Vec3d.Dot(n, sun));
                     double lr, lg, lb;
@@ -949,6 +956,7 @@ static class TerrainView
 
     /// <summary>How strongly the ground shader's fine relief is drawn (the Ground Relief dial). 0 shows the bare mesh colours.</summary>
     static double Relief = 1;
+    static readonly bool NoSand = Environment.GetEnvironmentVariable("OA_SAND") == "0";
 
     static double Frac(double x) => x - Math.Floor(x);
 
@@ -968,20 +976,6 @@ static class TerrainView
         double c = Noise3.Lerp(ShaderHash(ix, iy, iz + 1), ShaderHash(ix + 1, iy, iz + 1), fx);
         double d = Noise3.Lerp(ShaderHash(ix, iy + 1, iz + 1), ShaderHash(ix + 1, iy + 1, iz + 1), fx);
         return Noise3.Lerp(Noise3.Lerp(a, b, fy), Noise3.Lerp(c, d, fy), fz);
-    }
-
-    static double Ground(Vec3d place, double range, out double broad, out double mid, out double fine, out double stone, out double nearMid, out double nearFine)
-    {
-        nearMid = Noise3.Clamp01(1 - range / 150);
-        nearFine = Noise3.Clamp01(1 - range / 42);
-        nearFine *= nearFine;
-        broad = ShaderNoise(place.X * 0.043, place.Y * 0.043, place.Z * 0.043);
-        mid = ShaderNoise(place.X * 0.62 + 7, place.Y * 0.62 + 7, place.Z * 0.62 + 7);
-        double tx = place.X * 0.36 + place.Y * 0.48 - place.Z * 0.8, ty = -place.X * 0.8 + place.Y * 0.6, tz = place.X * 0.48 + place.Y * 0.64 + place.Z * 0.6;
-        fine = ShaderNoise(tx * 3.4 + 23, ty * 3.4 + 23, tz * 3.4 + 23);
-        stone = Noise3.Clamp01(fine * 1.6 - 0.55);
-        stone *= stone;
-        return ((mid - 0.5) * 0.16 * nearMid + stone * 0.05 * nearFine) * Relief;
     }
 
     static double Lin(double c) => Math.Pow(c, 2.2);

@@ -74,6 +74,16 @@ namespace OrbitalAnte.Creatures
         /// <summary>The point of the ground straight below (or above) a point, both in world space.</summary>
         public Vector3 OnTheGround(Vector3 at) => _body.TransformPoint(SpaceConvert.ToVector3(GroundPoint(SpaceConvert.ToVec3d(_body.InverseTransformPoint(at)))));
 
+        /// <summary>
+        /// The colour of the ground under a point (world space), linear as the ground's mesh carries it
+        /// (<see cref="PlanetSurface.GroundColour"/>): false where the world's ground is not known.
+        /// </summary>
+        public bool GroundColour(Vector3 at, out float r, out float g, out float b)
+        {
+            r = g = b = 1f;
+            return _surface != null && _surface.GroundColour(SpaceConvert.ToVec3d(_body.InverseTransformPoint(at)), out r, out g, out b);
+        }
+
         /// <summary>The same in the world's own space, metres from its middle.</summary>
         public Vec3d GroundPoint(Vec3d inBody)
         {

@@ -552,7 +552,8 @@ namespace OrbitalAnte.Playtest
             if (a.Tunnel.Runs > 0)
             {
                 TunnelCounts t = a.Tunnel;
-                parts.Add("tunnelled after you " + Count(t.Runs, "time", "times") + (t.Heard ? " (heard)" : " (tunnelling sound off)")
+                parts.Add("tunnelled after you " + Count(t.Runs, "time", "times") + (t.Heard ? " (heard" : " (tunnelling sound off")
+                          + (t.HeapOwnPaint ? ", its heap in its own paint)" : ")")
                           + ": came up at you in " + PlaytestLog.N(t.CameUp) + " (then bit you " + Count(t.Bit, "time", "times")
                           + ", missed " + PlaytestLog.N(t.Missed) + "), lost you in " + PlaytestLog.N(t.Runs - t.CameUp)
                           + ", you looked its way first in " + PlaytestLog.N(t.Faced));

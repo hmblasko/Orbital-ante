@@ -144,7 +144,8 @@ namespace OrbitalAnte.Planets
         // Reused every time a tile is filled, so building ground makes no garbage.
         static readonly List<Vector3> VertexBuffer = new List<Vector3>(1400);
         static readonly List<Vector3> NormalBuffer = new List<Vector3>(1400);
-        static readonly List<Vector3> DirectionBuffer = new List<Vector3>(1400);
+        /// <summary>The world's up at each corner, and in w how much of the ground there is not sand (<see cref="GroundRelief.Packed"/>).</summary>
+        static readonly List<Vector4> DirectionBuffer = new List<Vector4>(1400);
         static readonly List<Color> ColorBuffer = new List<Color>(1400);
         static Mesh _disc;
 
@@ -998,7 +999,8 @@ namespace OrbitalAnte.Planets
                 var p = new Vector3(chunk.Positions[o], chunk.Positions[o + 1], chunk.Positions[o + 2]);
                 VertexBuffer.Add(p);
                 NormalBuffer.Add(new Vector3(chunk.Normals[o], chunk.Normals[o + 1], chunk.Normals[o + 2]));
-                DirectionBuffer.Add(p.normalized);
+                Vector3 up = p.normalized;
+                DirectionBuffer.Add(new Vector4(up.x, up.y, up.z, GroundRelief.Packed(chunk.Sand != null ? chunk.Sand[i] : 0f)));
                 ColorBuffer.Add(new Color(chunk.Colors[o], chunk.Colors[o + 1], chunk.Colors[o + 2], 1f));
             }
             n.Mesh.Clear();
@@ -1318,6 +1320,26 @@ namespace OrbitalAnte.Planets
             Node n = SupportingNode(direction);
             if (n == null || !n.Shown || !n.HasMesh || _built == null) return IdealGroundRadius(direction);
             return _built.Radius(n.Face, n.Level, n.X, n.Y, direction);
+        }
+
+        /// <summary>
+        /// The colour the ground's mesh gives level ground in a direction (<see cref="PlanetTerrain.ColorAt"/> with no slope
+        /// or hollow, at the detail of the tile showing there, linear where the game draws in linear colour, as the tiles'
+        /// corners are): what something made of the ground, like the Ambusher's heap (<see cref="Creatures.HeapLook"/>),
+        /// should look like there. False while the world's terrain is not known.
+        /// </summary>
+        public bool GroundColour(Vec3d direction, out float r, out float g, out float b)
+        {
+            r = g = b = 1f;
+            PlanetTerrain terrain = Terrain;
+            if (terrain == null || direction.SqrMagnitude < 1e-12) return false;
+            Vec3d dir = direction.Normalized;
+            Node n = SupportingNode(dir);
+            // The same fineness a tile's corners are worked out at (TerrainMesher.Build), or every layer where none shows.
+            double minWavelength = n != null ? TerrainMesher.CellSize(terrain.Radius, n.Level) * 1.6 : 0.0;
+            terrain.ColorAt(dir, terrain.Sample(dir, minWavelength), 0.0, out r, out g, out b);
+            if (_linear) { r = SkyGlobals.ToLinear(r); g = SkyGlobals.ToLinear(g); b = SkyGlobals.ToLinear(b); }
+            return true;
         }
 
         /// <summary>

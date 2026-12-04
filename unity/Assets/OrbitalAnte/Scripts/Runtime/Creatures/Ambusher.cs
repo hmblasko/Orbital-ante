@@ -174,14 +174,17 @@ namespace OrbitalAnte.Creatures
         const int LooksAFrame = 2 * BurrowGround.MostLooks;
         static int _lookedOn = -1, _looked;
         static readonly ProfilerMarker ReachMarker = new ProfilerMarker("OA.Sand.Reach");
+        // The heap's look at the colour of the ground under it (TintHeap).
+        static readonly ProfilerMarker TintMarker = new ProfilerMarker("OA.Sand.Tint");
         /// <summary>Some of it is out of the ground, drawn and able to be hit.</summary>
         public bool Showing => Alive && _solid;
         /// <summary>On a world: times it came up at its sand's edge, stopped there by the end of the sand, for the playtest log.</summary>
         public int EdgeStops { get; private set; }
         /// <summary>
-        /// For the playtest log (Ralph loop pass 16): its runs tunnelling after the player and what came of them, and whether
-        /// its tunnelling is heard (<see cref="AmbusherRules.tunnelHeard"/>, the dial the protocol turns off and on). Counted
-        /// only while the log is kept.
+        /// For the playtest log (Ralph loop pass 16): its runs tunnelling after the player and what came of them, whether
+        /// its tunnelling is heard (<see cref="AmbusherRules.tunnelHeard"/>, the dial the protocol turns off and on), and
+        /// (pass 18) whether its heap is drawn in its own paint, not the ground's colour (<see cref="AmbusherRules.heapTakesGround"/>
+        /// off, a material that cannot take the tint, or the practice range). Counted only while the log is kept.
         /// </summary>
         public Playtest.TunnelCounts Tunnelled
         {
@@ -189,6 +192,7 @@ namespace OrbitalAnte.Creatures
             {
                 Playtest.TunnelCounts counts = _tunnel;
                 counts.Heard = _rules != null && _rules.tunnelHeard;
+                counts.HeapOwnPaint = (_rules != null && !_rules.heapTakesGround) || _heapPaint == HeapPaint.None || !(Footing is LandFooting);
                 return counts;
             }
         }
@@ -241,6 +245,15 @@ namespace OrbitalAnte.Creatures
         readonly MeshRenderer[] _nodeDrawn = new MeshRenderer[AmbusherLayout.Nodes];
         bool _lookedForWalker;
         Transform _rim;
+        // The heap takes the colour of the ground under it (HeapLook): the paint it is drawn with, its renderer, the block
+        // its tint goes in, and where (in the world's space) and when the ground under it was last looked at.
+        HeapPaint _heapPaint;
+        MeshRenderer _rimDrawn;
+        MaterialPropertyBlock _rimTint;
+        Vector3 _rimTintAt;
+        float _rimTintTime;
+        bool _rimTinted;
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         Vector3 _home, _playerWas;
         bool _playerKnown, _clearLine, _clearAbove, _solid = true, _felt, _hostile, _blocked, _cannotCome;
         // How the player was last dragged (world, metres a second), said again while the game is paused so the hold holds.
@@ -342,6 +355,8 @@ namespace OrbitalAnte.Creatures
             // The ring of ground round its hole is only drawn.
             foreach (MeshRenderer renderer in GetComponentsInChildren<MeshRenderer>()) _drawn.Add(renderer);
             _rim = Mesh(AmbusherLayout.RimPiece, transform, false);
+            _rimDrawn = _rim.GetComponent<MeshRenderer>();
+            _heapPaint = PaintOf(_material);
             ModelDetail.Attach(gameObject, AmbusherLayout.Model, DetailRule.BodyRange, true);
             Everyone.Add(this);
             Pose(0.0001f, new AmbusherOrders(), new AmbusherSenses(), false);
@@ -1009,8 +1024,66 @@ namespace OrbitalAnte.Creatures
                 float mound = Mathf.Clamp01((float)_pose.Mound);
                 bool shown = mound > 0.02f;
                 if (_rim.gameObject.activeSelf != shown) _rim.gameObject.SetActive(shown);
-                if (shown) _rim.localScale = new Vector3(0.75f + 0.25f * mound, mound, 0.75f + 0.25f * mound);
+                if (shown)
+                {
+                    _rim.localScale = new Vector3(0.75f + 0.25f * mound, mound, 0.75f + 0.25f * mound);
+                    TintHeap();
+                }
             }
+        }
+
+        /// <summary>
+        /// Which paint the heap is drawn with (<see cref="HeapLook"/>): the game's model shader with its pictures or
+        /// without, the game's ground shader (Shine at 0), or a shader of someone else's. Only in linear colour: the
+        /// paint's numbers are linear light, and in a project set to gamma colour the tint would turn the heap near white.
+        /// </summary>
+        static HeapPaint PaintOf(Material material)
+        {
+            if (material == null || material.shader == null || QualitySettings.activeColorSpace != ColorSpace.Linear) return HeapPaint.None;
+            string name = material.shader.name;
+            if (name == "OrbitalAnte/Model") return material.IsKeywordEnabled(OrbitalAnte.Planets.PlanetMaterials.TexturedKeyword) ? HeapPaint.Pictures : HeapPaint.Corners;
+            return name == "OrbitalAnte/Terrain" ? HeapPaint.Corners : HeapPaint.None;
+        }
+
+        /// <summary>
+        /// Out on a world, the heap takes the colour of the ground under it (<see cref="HeapLook"/>), looked at again as it
+        /// moves and now and then while it lies still; in the practice range (no world's ground to take the colour of), or drawn with a shader of someone else's,
+        /// it keeps its paint, and so it does with the dial <see cref="AmbusherRules.heapTakesGround"/> off (to compare on
+        /// the Deck; turned off while a heap is tinted, the tint is taken off). Called the frames it shows, before it is
+        /// drawn, so it is never seen in its paint first.
+        /// </summary>
+        void TintHeap()
+        {
+            if (_rimDrawn == null) return;
+            if (_rules != null && !_rules.heapTakesGround)
+            {
+                if (_rimTinted)
+                {
+                    _rimDrawn.SetPropertyBlock(null);
+                    _rimTinted = false;
+                }
+                return;
+            }
+            if (_heapPaint == HeapPaint.None || !(Footing is LandFooting land)) return;
+            Vector3 at = _rim.position;
+            // Kept in the world's space, so a re-centre of the solar system is not taken for the heap moving.
+            Vector3 held = land.Hold(at);
+            float now = Time.time;
+            if (!HeapLook.LookAgain(_rimTinted, (held - _rimTintAt).magnitude, now - _rimTintTime)) return;
+            float r, g, b;
+            using (TintMarker.Auto())
+            {
+                if (!land.GroundColour(at, out float gr, out float gg, out float gb)) return;
+                HeapLook.Tint(gr, gg, gb, _heapPaint, out r, out g, out b);
+            }
+            if (_rimTint == null) _rimTint = new MaterialPropertyBlock();
+            // A multiplier worked out in linear colour: SetVector hands it over as it is (SetColor would take it for sRGB
+            // and turn it linear again in a linear project).
+            _rimTint.SetVector(BaseColorId, new Vector4(r, g, b, 1f));
+            _rimDrawn.SetPropertyBlock(_rimTint);
+            _rimTinted = true;
+            _rimTintAt = held;
+            _rimTintTime = now;
         }
 
         // ------------------------------------------------------------------ being hit

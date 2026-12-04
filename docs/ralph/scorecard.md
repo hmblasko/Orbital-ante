@@ -226,6 +226,23 @@ Line 3 stays at 6: what holds it there is the guns, the seat view and nothing of
 the shimmer is one piece of one milestone, judged only offline. The full rule tests ran after the pass's last fixes:
 3,481 tests, 3,480 passed, 0 failed, 1 skipped (the cabin bake check). The runtime compiles apart from the two known `excludeLayers` errors. The offline shader check: no failures.
 
+## Pass 18 (4 Dec 2026): after sand that looks like sand
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | Where the worm can be is now seen underfoot as well as in the ground's colour: on its sand no stones and the wind's ripples, changing over a few metres where the colour does and where its world ends (8.8 m across half of the edges measured on Mars and Titan, against 46.5 m had the relief followed the share of sand). Its heap stays a shade darker than the sand it is made of, and can be turned back to its old paint to compare | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Gap 14's three pictures (`docs/reports/sand-look.md`): sand drawn as sand near the eye (`GroundRelief`, the shader's sums in C# step for step: no stones, lower hummocks, lopsided ripples that wander, turn and break, never finer than four dots of the Deck's picture); the worm's heap in the colour of the ground it is thrown up from, a shade darker, on Mars, Titan, Saturn and Earth alike (it was two to five and a half times off the sand's brightness); the worm's far copy cut evenly, 4,656 triangles as drawn (was 6,395) and within a few millimetres of the full model where the old one was a box and tubes. Judged only offline (`tools/terrain_view`, Blender with the game's pictures, the Deck's shader compiler) | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the other creatures' far copies (gap 16) |
+| 4 | Enjoyable gameplay | 8 | = | Unchanged | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+Line 3 stays at 6: gap 14 closes, but what holds the line is the guns, the seat view and nothing of the realism passes
+seen in Unity, and the design review found gap 16 open. The full rule tests ran after the pass's last fixes:
+3,505 tests, 3,504 passed, 0 failed, 1 skipped (the cabin bake check). The runtime compiles apart from the two known `excludeLayers` errors. The offline
+shader check: no failures. The ground shader on the Deck's GPU (offline): 56 vector registers and 18 waves, unchanged,
+2.4% more estimated work a pixel.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -256,13 +273,28 @@ the shimmer is one piece of one milestone, judged only offline. The full rule te
    sand has a colour of its own) and the Ambusher and the camps, with giving way within the shared cap, in pass 15
    (`docs/reports/ambusher-and-the-camps.md`). Left for the Deck to judge first: the hunter's drop from a cave roof and
    the skitter of its legs (the brief; pass 12's design review). Line 4 has nothing more that can be built in the cloud.
-14. **Aesthetics in the cloud: line 3's pieces that need neither the Deck nor Matthew.** From passes 14 and 15's "not
-   built": ~~the worm's tunnelling sound~~ (done in pass 16, `docs/reports/missing-sounds.md`, with every other sound
-   the game named but never had), its heap taking the ground's colour (it keeps its model's colour on every world,
-   Titan's dark sand too), the ground shader's stones left off the sand (it needs a channel the ground mesh does not
-   carry yet), and the worm's far copy brought down to about 4,800 triangles. The next pass picks the biggest of these,
-   or of line 6, or reports that nothing more closes without the Deck.
+14. ~~**Aesthetics in the cloud: line 3's pieces that need neither the Deck nor Matthew.**~~ The worm's tunnelling
+   sound was done in pass 16 (`docs/reports/missing-sounds.md`), and the rest in pass 18 (`docs/reports/sand-look.md`):
+   the ground's mesh carries the sand, the ground shader leaves its stones off it and draws the wind's ripples on it,
+   the worm's heap takes the colour of the ground under it, and the worm's far copy is cut evenly to 4,656 triangles
+   as drawn. Left for the Deck: whether the ripples hold still at 1280 x 800, and whether the heap is still seen coming.
 15. ~~**Aesthetics in the cloud: the launch's heat shimmer.**~~ Done in pass 17 (`docs/reports/heat-shimmer.md`): drawn
    from `LaunchModel.Shimmer`, for the camera filling the screen and only while it can be seen, judged offline at the
    Deck's screen size over a real lift-off. Left for the Deck: whether it reads as heat, whether it makes landing
    harder, and what it costs (the report's protocol; On Pole Cameras is the first dial to lower).
+16. **Aesthetics in the cloud: the other creatures' far copies.** Found in pass 18: building every kind's far copy
+   again, the Sprinter's and the Roller's cut bottoms out at its least share (0.010) as the worm's did, because the
+   shapes kept whole take their budget (both come out over it: 1,434 triangles for 1,276 asked, 1,244 for 987). The
+   Sprinter's abdomen goes from 704 triangles to 40 and its jaws from 380 to 40, and the Roller's tail from 944 to 102,
+   with its pictures stretched in zigzags across its head's rim and plates
+   (`/mnt/project-files/orbital-ante/ralph/pass18/sprinter.png`, `roller.png`). Every creature's far copy should be
+   measured as the worm's is (`CreatureFarCopyTests`: its triangles as drawn and its surface within a tenth of each
+   piece's half-width of the full model's) and cut again where it fails. A far copy is what a creature is first seen
+   as. The design review's survey (the 95th per cent of the surface's distance, far copy to full and full to far): the
+   Roller's segments 50 and 49 mm, head 41 and 35, tail 35 and 36 (0.14 to 0.17 of a half-width, the worst); the
+   Sprinter's jaw 13 and 40 mm (0.22), its abdomen about a tenth, so a tenth of a half-width alone would pass a
+   40-triangle abdomen; the Strider's limbs 0.11 to 0.20; the Cave hunter's fangs and feelers at 16 triangles (0.21 and
+   0.33); the rest 0.07 or less, though small shapes are dropped from 6 to 8% of the Screamer's body and the Stalker's
+   leg lengths. Add two checks: facets (the angles between neighbouring faces against the full model's) and picture
+   stretch (the Roller's zigzags). After this gap, the design review says to stop and ask for the Deck playtest and
+   Matthew's two line-3 decisions (the gun packs and PR 72).

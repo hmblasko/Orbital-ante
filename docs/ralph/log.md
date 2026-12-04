@@ -1096,3 +1096,60 @@ the realism passes seen in Unity, and the shimmer is judged only offline. Lines 
 
 **Left open:** nothing here has been seen in Unity or on a Deck. Gap 14's pictures (the heap's colour, the stones off
 the sand, the far copy) can still be built in the cloud, so the loop goes on.
+
+## Pass 18 (4 Dec 2026): sand that looks like sand
+
+**Gap closed:** gap 14. Re-scored from the code first: 8/8/6/8/8/7, line 3 held at 6 by what the cloud cannot do. Of
+what the cloud could still build for line 3, gap 14's three pieces were left (the stones off the sand, the worm's heap
+in the ground's colour, the worm's far copy), all from passes 14 and 15, and one piece of work: the sand where the worm
+lives, and its mark on it, drawn as sand. Line 6 had nothing larger.
+
+**Built** (report `docs/reports/sand-look.md`):
+
+- The ground's mesh carries the sand: `TerrainMesher` keeps each corner's `TerrainPoint.Sand` (`ChunkData.Sand`; a skirt
+  corner its edge's) and `PlanetSurface` hands it to the shader as UV0's fourth number, written as how much is not sand
+  (`GroundRelief.Packed`), so a mesh without it is no sand.
+- `OA_Ground` in `OA_Terrain.shader` and its C# twin `Planets/GroundRelief.cs` (the same sums, held together by the rule
+  tests; `tools/terrain_view` now draws with it instead of its own drifted copy): sand drawn as sand over a narrow band
+  of its share round the worm's sand and the colour's edge (`Shown`); on it no stones, lower hummocks and the wind's
+  ripples (0.7 m apart, 4 cm high, lopsided while a wave spans enough dots, wandering, turning, stronger in patches,
+  broken in the hummocks' hollows, off slip faces and the poles, gone before they could shimmer), behind a branch so
+  ground with no sand pays nothing for them.
+- `Creatures/HeapLook.cs` and `Ambusher.TintHeap`: the heap takes the colour of the ground under it, a shade darker,
+  over its paint as measured from the model's own files, held under the palest ground the realism rule allows, looked
+  at again as it moves and while it lies still (`OA.Sand.Tint`), only in linear colour; the dial
+  `AmbusherRules.heapTakesGround` and the playtest log's "its heap in its own paint".
+- The worm's far copy: `FAR_HOW` in `build_creatures.py` thins its small shapes too; 4,656 triangles as drawn (was
+  6,395), within a few millimetres of the full model both ways (`CreatureFarCopyTests`).
+- Pictures in `/mnt/project-files/orbital-ante/ralph/pass18/` (terrain_view and Blender, not Unity screenshots).
+
+**Checked:** the full rule tests after the pass's last fixes: 3,505 tests, 3,504 passed, 0 failed, 1 skipped (the cabin bake check). New in this pass: `GroundReliefTests` (13),
+`HeapLookTests` (5), `CreatureFarCopyTests` (6) and a `PlaytestLogTests` case, confirmed to run in the cloud. Across 12
+edges of Mars's and Titan's sand the stones give way to ripples over 8.8 m (half of them), against 46.5 m had they
+followed the share; nothing of a ripple finer than four dots is drawn at more than 0.054 of its height (0.391 before
+the review); 13% of the sand has no ripples and 56% full ones; the heap is the ground's hue at 0.7 of its brightness on
+Mars, Titan and Saturn (0.68 on Earth). The offline shader check: no failures. Offline Deck figures (RADV, Van Gogh,
+the matrix swizzle written out in a scratch copy): 56 registers and 18 waves before and after, 2.4% more estimated work
+a pixel. The runtime compiles apart from the two known `excludeLayers` errors.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- unity-reviewer: nothing that must be fixed. In gamma colour the heap would turn near white (only in linear colour
+  now); a heap lying still was never looked at again (every 2 s); the look on the main thread is safe (a profiler
+  marker and a budget line); one draw outside the SRP Batcher (noted).
+- game-designer: the edge was in the wrong place, ripples up to 70 m outside the worm's sand (the band); the heap is
+  right for realism but too faint at range, and serves realism, not rule 7 (`Fresh` 0.7, `MostLight` 0.71, the dial,
+  the protocol's absolute bar); the steep side would shimmer first (eased out from 12 to 8 dots); the crests never
+  ended (breaks); CLAUDE.md drift (fixed). Scores: no line moves; next is gap 16, then the Deck playtest.
+- deck-performance: the first offline figures were wrong (glslang turned the matrix swizzle into nonsense and the
+  ground's noise was dropped: 56 registers and 18 waves, not 40 and 24; `OA_Model` and `OA_Water` use the same swizzle,
+  so pass 6's figures for `OA_Model` are suspect); ground with no sand paid for the ripples (the branch); 1.5 MB more
+  vertex memory (in the budget; the colour's alpha not used, see the report).
+
+**Scores after:** see `scorecard.md`, pass 18. No line moves: line 3 is held by the guns, the seat view and nothing of
+the realism passes seen in Unity, and the design review found the other creatures' far copies (gap 16) open. Lines
+8/8/6/8/8/7.
+
+**Left open:** nothing here has been seen in Unity or on a Deck. Gap 16 (every creature's far copy measured as the
+worm's is, with checks for facets and picture stretch, the Roller and the Sprinter cut again) can be built in the cloud,
+so the loop goes on; after it, the design review says to ask for the Deck playtest and Matthew's two line-3 decisions.

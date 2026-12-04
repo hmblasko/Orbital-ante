@@ -2553,6 +2553,10 @@ FAR_LEAVE_OUT = {"Sprinter": ("bristle", "claw")}
 # rounded shapes that are thinned like the big ones). The Sprinter's head is many small shapes, which would all be
 # kept whole and leave its abdomen and legs sixteen triangles each.
 FAR_HOW = {"Roller": (0.20, 16, ()),
+           # The worm's lengths are a tube with four feet, four fingers and eight bristles each, all small shapes that would be
+           # kept whole while the tube took the cut (it came out a 16-triangle box); they are thinned with it. Its middle
+           # length (Seg) is drawn twelve times: 4,656 triangles as drawn (Ralph loop pass 18), not 6,395.
+           "Ambusher": (0.365, 6, ("lobe", "finger", "bristle", "tooth", "jaw tooth")),
            "Stalker": (0.30, 8, ("filament", "toe", "girdle", "hip", "knee", "stalk")),
            "Sprinter": (0.40, 40, ("hip", "back plate", "eye knob", "beak", "joint", "jaw hinge", "head plate", "pad", "tooth", "eye"))}
 # Shapes too many and too thin to be given their own places on the pictures (each would take a patch and its margin,

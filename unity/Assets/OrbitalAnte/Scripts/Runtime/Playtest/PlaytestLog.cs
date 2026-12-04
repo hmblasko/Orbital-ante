@@ -48,6 +48,12 @@ namespace OrbitalAnte.Playtest
     {
         /// <summary>Its tunnelling sound was on when the counts were written.</summary>
         public bool Heard;
+        /// <summary>
+        /// Its heap was drawn in its own dark earth paint, not the colour of the ground under it, when the counts were written
+        /// (Ralph loop pass 18: <c>AmbusherRules.heapTakesGround</c> off, a material that cannot take the tint, or the practice
+        /// range), for the protocol that compares how often a worm is seen coming with its heap in each.
+        /// </summary>
+        public bool HeapOwnPaint;
         /// <summary>Times it tunnelled after the player.</summary>
         public int Runs;
         /// <summary>Of the runs, those in which the player looked its way along the ground before the run ended (Creatures.TunnelSound.Faces).</summary>
