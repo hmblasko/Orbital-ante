@@ -357,7 +357,7 @@ namespace OrbitalAnte.Creatures
             _rim = Mesh(AmbusherLayout.RimPiece, transform, false);
             _rimDrawn = _rim.GetComponent<MeshRenderer>();
             _heapPaint = PaintOf(_material);
-            ModelDetail.Attach(gameObject, AmbusherLayout.Model, DetailRule.BodyRange, true);
+            ModelDetail.Attach(gameObject, AmbusherLayout.Model, CreatureDetail.RangeOf(AmbusherLayout.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new AmbusherOrders(), new AmbusherSenses(), false);
         }

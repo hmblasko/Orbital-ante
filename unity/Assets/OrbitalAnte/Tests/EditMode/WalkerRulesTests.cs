@@ -709,7 +709,9 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.LessOrEqual(full, 22000, "an enemy body's allowance (the trooper's)");
             ModelFile far = Load(k.Model + ModelFile.FarSuffix);
             Assert.AreEqual(model.TextureSet, far.TextureSet);
-            Assert.AreEqual(model.Parts.Length, far.Parts.Length);
+            // Every piece but the wound and the meat, which are always drawn from the full model.
+            Assert.AreEqual(model.Parts.Length - 1 - k.Meat.Length, far.Parts.Length);
+            Assert.IsNull(far.Part(k.Stump), "the wound is drawn from the full model, so the far copy leaves it out");
             Assert.LessOrEqual(Drawn(far), full * 0.45, "the far copy is not much lighter than the full model");
             // Every piece is modelled from its own joint, along +Z.
             foreach (string piece in new[] { k.LegPieces[0], k.LegPieces[1], k.LegPieces[2], k.ArmPieces[0], k.ArmPieces[1], k.ArmPieces[2], k.FingerPiece })

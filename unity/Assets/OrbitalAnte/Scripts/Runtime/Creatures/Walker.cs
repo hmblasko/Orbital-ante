@@ -321,7 +321,7 @@ namespace OrbitalAnte.Creatures
                     _finger[WalkerLayout.SideOf(limb)] = finger;
                 }
             }
-            ModelDetail.Attach(gameObject, kind.Model, DetailRule.BodyRange * (kind == WalkerLayout.Strider ? 1.6f : 1.1f), true);
+            ModelDetail.Attach(gameObject, kind.Model, CreatureDetail.RangeOf(kind.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new WalkerOrders { StrikeSide = -1 }, Vector3.zero);
         }

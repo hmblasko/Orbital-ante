@@ -1153,3 +1153,56 @@ the realism passes seen in Unity, and the design review found the other creature
 **Left open:** nothing here has been seen in Unity or on a Deck. Gap 16 (every creature's far copy measured as the
 worm's is, with checks for facets and picture stretch, the Roller and the Sprinter cut again) can be built in the cloud,
 so the loop goes on; after it, the design review says to ask for the Deck playtest and Matthew's two line-3 decisions.
+
+## Pass 19 (4 Dec 2026): every creature's far copy
+
+**Gap closed:** gap 16. Re-scored from the code first: 8/8/6/8/8/7, line 3 held at 6 by what the cloud cannot do. Gap
+16 was the last piece of line 3 the cloud could build, and pass 18's design review said to stop after it.
+
+**Built** (report `docs/reports/creature-far-copies.md`):
+
+- `CreatureFarCopyTests` grew from the worm's 6 checks to 56 cases over all nine kinds, each judged from where the game
+  first shows the far copy and at the size each piece is drawn (`PixelIn`): triangles and corners as drawn, no wound
+  piece; the surface both ways within the lesser of a tenth of a piece's half-width and half a pixel; no more hard
+  lines of light than the full model plus 0.5 m a square metre (the facet check, as it is seen); each side of a thin
+  shape lit as that side; pictures at the full model's size (the stretch check); colours as the Deck sees them (95th
+  per cent and average); every creature class changing where the tests judge it; the Pack biter's turn.
+- `oa.thin(..., fit=True)` in `oa_blender.py`: every shape cut to the fewest triangles that keep it within one error,
+  the same share of its piece's half-width for every shape, found by halving to fit `FAR_SHARE` 0.30 of the full
+  model as drawn; what is left over goes to the shape furthest off; shading carried from the full model a stretch of
+  faces at a time; places on the pictures from the full model's file (`oa.pictures_from`). `FAR_HOW` is empty. All nine
+  far copies cut again (far copies only); the wound pieces are out of them.
+- `Creatures/CreatureDetail.cs`: one function for each kind's range, which the eight creature classes and the tests
+  share. The Pack biter's range is 0.6 of a body's, so it is drawn in full before it can ask for its turn
+  (`BiterBrain.BidWithin`).
+- `DetailRule.Pick`: full places go nearest for its size (distance over range), not nearest.
+- `Tests/EditMode/TestPicture.cs`: the PNG reading shared with `HeapLookTests`.
+- Pictures in `/mnt/project-files/orbital-ante/ralph/pass19/` (Blender with the game's pictures, not Unity screenshots).
+
+**Checked:** the full rule tests after the pass's last fixes: 3,556 tests, 3,555 passed, 0 failed, 1 skipped (the cabin
+bake check); the 51 new ones (50 far copy cases and a `DetailRuleTests` case) confirmed to run in the cloud. Pass 18's
+far copies fail 31 of the 56. The new ones: 27 to 30% of the full models' triangles as drawn, 19 to 43% of their
+corners; within 0.32 of a pixel where they change; no piece draws more hard lines than its full model; at most 0.2%
+lit from another side; pictures stretched on at most 1.6%; colours within 0.141 (0.036 on average); seen from inside
+0.00%; 1,017 KB on disk (1,360 before). The runtime compiles apart from the two known `excludeLayers` errors.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- deck-performance: neutral on the Deck. The far files kept the wound pieces, never drawn (left out now, and tested);
+  the tests' garbage and cache in Unity's runner (one stack a thread, structs, the cache let go).
+- game-designer: the Screamer's far wings lit from their rims, 38% and 52% (shading carried a stretch of faces at a
+  time, and a test); the belly and the hunter's head thinnest (declined as a rule: the same error for every shape, and
+  both are within a third of a pixel; the head took the leftover); bars a player would not see (pixels at the drawn
+  size, an average colour bar, hard lines 0.5); full places by size; the Pack biter's turn on its far copy; the stretch
+  bar (3%). Line 3 stays 6; nothing for it left in the cloud.
+- unity-reviewer: the Cave hunter's far legs drew 5.4 m of hard lines a square metre (fixed by the same shading); the
+  docs' old figures (updated); pixels in the model's metres (`PixelIn`); the crowd putting a far copy closer (the
+  protocol); `AssetsFolder` (kept); the run time under Mono (not measured).
+
+**Scores after:** see `scorecard.md`, pass 19. No line moves: line 3 is held by the guns, the seat view and nothing of
+the realism passes seen in Unity. Lines 8/8/6/8/8/7.
+
+**Left open:** nothing here has been seen in Unity or on a Deck. **The loop stops**: nothing more that matters closes
+in the cloud. It asks Matthew for a Deck playtest (the protocols of passes 8 to 19's reports) and his two line-3
+decisions (the gun packs, PR 72). The one cloud step left, the people's far copies measured the creatures' way, is
+gap 17.

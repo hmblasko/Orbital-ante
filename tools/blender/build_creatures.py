@@ -2549,25 +2549,44 @@ CREATURES = {"Strider": (strider, strider_sockets, 2048), "Sprinter": (sprinter,
              "Biter": (biter, biter_sockets, 1024)}
 # Shapes a far copy does without: from where it is seen they are thinner than a pixel.
 FAR_LEAVE_OUT = {"Sprinter": ("bristle", "claw")}
-# How a far copy is cut when the usual way starves it: (share of the triangles, fewest a shape may keep, small
-# rounded shapes that are thinned like the big ones). The Sprinter's head is many small shapes, which would all be
-# kept whole and leave its abdomen and legs sixteen triangles each.
-FAR_HOW = {"Roller": (0.20, 16, ()),
-           # The worm's lengths are a tube with four feet, four fingers and eight bristles each, all small shapes that would be
-           # kept whole while the tube took the cut (it came out a 16-triangle box); they are thinned with it. Its middle
-           # length (Seg) is drawn twelve times: 4,656 triangles as drawn (Ralph loop pass 18), not 6,395.
-           "Ambusher": (0.365, 6, ("lobe", "finger", "bristle", "tooth", "jaw tooth")),
-           "Stalker": (0.30, 8, ("filament", "toe", "girdle", "hip", "knee", "stalk")),
-           "Sprinter": (0.40, 40, ("hip", "back plate", "eye knob", "beak", "joint", "jaw hinge", "head plate", "pad", "tooth", "eye"))}
-# Shapes too many and too thin to be given their own places on the pictures (each would take a patch and its margin,
-# and hundreds of them took half the picture from the body): they all share one small patch, baked from a swatch
-# of the named material.
+# How many times the game draws each piece of a kind (a piece not named is drawn once): a far copy is held to its
+# triangles as drawn (docs/performance_budget.md). The wound is drawn only where something has come off, and the
+# meat only when the body bursts, both always from the full model (the creature classes ask for them by its name), so
+# they count for nothing here and the far copy leaves them out, as a person's does. CreatureFarCopyTests counts the same
+# from the game's layouts.
+WOUND = {"Stump": 0, "Meat0": 0, "Meat1": 0}
+DRAWN = {"Strider": dict(WOUND, LegUpper=8, LegLower=8, LegTip=8, ArmUpper=2, ArmLower=2, Claw=2, ClawFinger=2),
+         "Sprinter": dict(WOUND, LegUpper=8, LegLower=8, LegTip=8, PalpUpper=2, PalpLower=2, PalpTip=2, Jaw=2, JawFinger=2),
+         "Roller": dict(WOUND, Seg=7, Plate=7, Leg=14),
+         "Hunter": dict(WOUND, Seg=16, Leg=32, Fang=2, Feeler=2, TailLeg=2),
+         "Screamer": dict(WOUND, Drum=2, ForeWing=2, HindWing=2, Leg=6, Shin=6),
+         "Ambusher": dict(WOUND, Seg=12, Jaw=2, Feeler=5),
+         "Stalker": dict(WOUND, Gill=2, Leg=4, Shin=4),
+         "Maw": dict(WOUND, Fin=2),
+         "Biter": dict(WOUND, Fin=2)}
+# A far copy is cut shape by shape, each shape to the fewest triangles that keep it within the same share of its
+# piece's half-width of itself (oa.thin's fit, Ralph loop pass 19; the rule tests hold every piece to a tenth of
+# it), and that share as small as the far copy's allowance lets it be: FAR_SHARE of the full model's triangles as
+# drawn, never more than FAR_MOST (docs/performance_budget.md). Every shape is cut (a thinned shape's shading is the
+# full one's, so a small one no longer crumples into dark creases), none below `least` triangles.
+FAR_SHARE = 0.30
+FAR_MOST = 4800
+FAR_LEAST = 8
+# A kind whose far copy needs more than that share: (its share, its fewest triangles a shape keeps).
+FAR_HOW = {}
+# Fittings smaller than this across are left out of a far copy: about a pixel where it is first drawn (DetailRule's
+# 24 m, about 50 mm a pixel on the Deck). A kind drawn small changes over sooner: the Pack biter at half the range,
+# where its teeth (40 to 52 mm) are two pixels long, so only what is under half the size goes.
+FAR_DROP = {"Biter": 0.025}
+FAR_DROP_DEFAULT = 0.05
 # Shapes whose far copy is the shape itself: a thinned arch crumples and opens.
 FAR_KEEP = {"Ambusher": ("heap",)}
 # Regular nets too fine to keep whole in a far copy: every other row and column is taken out (oa._halved).
 FAR_HALVE = {"Roller": ("plate", "brow"), "Hunter": ("plate",)}
+# Shapes too many and too thin to be given their own places on the pictures (each would take a patch and its margin,
+# and hundreds of them took half the picture from the body): they all share one small patch, baked from a swatch
+# of the named material.
 FINE = {"Sprinter": (("bristle",), "hair"), "Stalker": (("filament",), "gill")}
-FAR_SHARE = 0.30
 ROW = 1.6        # pieces are stood this far apart in a row for the bake (each is modelled round its own joint)
 
 
@@ -2631,8 +2650,11 @@ def build(name, folder, previews=None, draft=False, poses=None, reuse=False, far
             for loop in uv.data:
                 loop.uv = spot
     if reuse:
-        # The pictures on disk were baked for these same shapes: nothing is baked or written again.
+        # The pictures on disk were baked for these same shapes: nothing is baked or written again. Unwrapping does
+        # not lay the patches out the same way every run, so the places on the pictures are those of the model file
+        # the pictures were baked with (oa.pictures_from), never the fresh unwrap's.
         shift(low.parts, -1)
+        oa.pictures_from(os.path.join(folder, name + ".bytes"), low_parts)
         print("OA %s: using the pictures already in %s" % (name, textures))
     else:
         high = maker(True)
@@ -2659,10 +2681,13 @@ def build(name, folder, previews=None, draft=False, poses=None, reuse=False, far
     if not reuse:
         oa.export(os.path.join(folder, name + ".bytes"), low_parts, sockets, textures=name)
     if not (reuse and poses):
-        share, least, thin_too = FAR_HOW.get(name, (FAR_SHARE, 16, ()))
-        left_out = FAR_LEAVE_OUT.get(name, ())
-        counted = sum(oa._triangle_count(o) for o in low_objects if o.name.split(".")[0] not in left_out)
-        far = oa.thin(low_parts, int(counted * share), drop_below=0.05, least=least, leave_out=left_out, thin_too=thin_too, keep=FAR_KEEP.get(name, ()), halve=FAR_HALVE.get(name, ()))
+        share, least = FAR_HOW.get(name, (FAR_SHARE, FAR_LEAST))
+        drawn = DRAWN[name]
+        body = [(piece, objects) for piece, objects in low_parts if piece not in WOUND]
+        as_drawn = sum(drawn.get(piece, 1) * sum(oa._triangle_count(o) for o in objects) for piece, objects in body)
+        far = oa.thin(body, min(FAR_MOST, int(as_drawn * share)), drop_below=FAR_DROP.get(name, FAR_DROP_DEFAULT),
+                      whole=0, least=least, leave_out=FAR_LEAVE_OUT.get(name, ()), keep=FAR_KEEP.get(name, ()),
+                      halve=FAR_HALVE.get(name, ()), drawn=drawn, fit=True, shading=True)
     if not reuse or far_only:
         oa.export(os.path.join(folder, name + oa.FAR + ".bytes"), far, sockets, textures=name)
         print("OA %s: written at %.0f s" % (name, time.time() - started))

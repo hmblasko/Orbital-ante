@@ -239,7 +239,7 @@ namespace OrbitalAnte.Creatures
                 _feeler[side] = Mesh(HunterLayout.FeelerPiece, transform, false);
                 _tail[side] = Mesh(HunterLayout.TailPiece, transform, false);
             }
-            ModelDetail.Attach(gameObject, HunterLayout.Model, DetailRule.BodyRange * 1.1f, true);
+            ModelDetail.Attach(gameObject, HunterLayout.Model, CreatureDetail.RangeOf(HunterLayout.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new HunterOrders(), Vector3.zero);
         }

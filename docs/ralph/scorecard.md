@@ -243,6 +243,26 @@ seen in Unity, and the design review found gap 16 open. The full rule tests ran 
 shader check: no failures. The ground shader on the Deck's GPU (offline): 56 vector registers and 18 waves, unchanged,
 2.4% more estimated work a pixel.
 
+## Pass 19 (4 Dec 2026): after every creature's far copy
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | A creature now reads as the same animal where it changes to its far copy (its armour, its weak place, which way it faces), and the Pack biter's warning is always shown on its full model, as every creature's already was | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Gap 16 (`docs/reports/creature-far-copies.md`): every creature's far copy measured six ways from where the game first shows it, at the size each piece is drawn (`CreatureFarCopyTests`, 56 cases: the surface both ways within half a pixel, no hard lines of light the full model does not draw, each side of a thin shape lit as that side, the pictures at the full model's size, the colours as the Deck sees them), and all nine cut again by one method that gives every shape the same error (`oa.thin(..., fit=True)`). Pass 18's far copies fail 31 of the 56 (nine for carrying wound pieces never drawn) and the new ones none: within 0.32 of a pixel where they change, no hard line the full model does not draw (was up to 6.2 m a square metre), pictures stretched on at most 1.6% (was 48.6% of the Roller's plates), colours within 0.141 (was 0.40), the same triangles, 9% fewer corners, a quarter less on disk. In a crowd the full places now go to what is drawn largest. Judged only offline, in Blender with the game's pictures | Unchanged and not the cloud's: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. Nothing left for line 3 in the cloud |
+| 4 | Enjoyable gameplay | 8 | = | Unchanged | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+Line 3 stays at 6: gap 16 closes, but what holds the line is the guns, the seat view and nothing of the realism passes
+seen in Unity (the design review agrees, and says nothing for line 3 is left in the cloud). The full rule tests ran
+after the pass's last fixes: 3,556 tests, 3,555 passed, 0 failed, 1 skipped (the cabin bake check), the 51 new ones
+confirmed to run in the cloud. The runtime compiles apart from the two known `excludeLayers` errors.
+
+**The loop stops here.** Every line that the cloud can move is at 8; line 3 waits on Matthew's two decisions (the gun
+packs, PR 72) and, with line 6, on a Deck playtest. The one cloud step left is small next to those: measuring the
+people's far copies the creatures' way (gap 17).
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -282,19 +302,16 @@ shader check: no failures. The ground shader on the Deck's GPU (offline): 56 vec
    from `LaunchModel.Shimmer`, for the camera filling the screen and only while it can be seen, judged offline at the
    Deck's screen size over a real lift-off. Left for the Deck: whether it reads as heat, whether it makes landing
    harder, and what it costs (the report's protocol; On Pole Cameras is the first dial to lower).
-16. **Aesthetics in the cloud: the other creatures' far copies.** Found in pass 18: building every kind's far copy
-   again, the Sprinter's and the Roller's cut bottoms out at its least share (0.010) as the worm's did, because the
-   shapes kept whole take their budget (both come out over it: 1,434 triangles for 1,276 asked, 1,244 for 987). The
-   Sprinter's abdomen goes from 704 triangles to 40 and its jaws from 380 to 40, and the Roller's tail from 944 to 102,
-   with its pictures stretched in zigzags across its head's rim and plates
-   (`/mnt/project-files/orbital-ante/ralph/pass18/sprinter.png`, `roller.png`). Every creature's far copy should be
-   measured as the worm's is (`CreatureFarCopyTests`: its triangles as drawn and its surface within a tenth of each
-   piece's half-width of the full model's) and cut again where it fails. A far copy is what a creature is first seen
-   as. The design review's survey (the 95th per cent of the surface's distance, far copy to full and full to far): the
-   Roller's segments 50 and 49 mm, head 41 and 35, tail 35 and 36 (0.14 to 0.17 of a half-width, the worst); the
-   Sprinter's jaw 13 and 40 mm (0.22), its abdomen about a tenth, so a tenth of a half-width alone would pass a
-   40-triangle abdomen; the Strider's limbs 0.11 to 0.20; the Cave hunter's fangs and feelers at 16 triangles (0.21 and
-   0.33); the rest 0.07 or less, though small shapes are dropped from 6 to 8% of the Screamer's body and the Stalker's
-   leg lengths. Add two checks: facets (the angles between neighbouring faces against the full model's) and picture
-   stretch (the Roller's zigzags). After this gap, the design review says to stop and ask for the Deck playtest and
-   Matthew's two line-3 decisions (the gun packs and PR 72).
+16. ~~**Aesthetics in the cloud: the other creatures' far copies.**~~ Done in pass 19
+   (`docs/reports/creature-far-copies.md`): every creature's far copy measured six ways from where it is first shown
+   (the surface both ways in pixels at the size it is drawn, hard lines of light, each side of a thin shape lit as
+   that side, picture stretch, colours as the Deck sees them; `CreatureFarCopyTests`) and all nine cut again by a fit
+   that gives every shape the same error, the wounds left out and the shading carried a stretch of faces at a time.
+   The Pack biter is drawn in full before it can take its turn, and full places in a crowd go to what is drawn largest.
+   Left for the Deck: whether any creature pops where it changes (the report's protocol).
+17. **Aesthetics in the cloud: the people's far copies measured the creatures' way.** The four soldiers' far copies
+   (`EnemyFar` and the others; Matthew's Tripo trooper and the three script-built kinds) are cut by the old method and
+   held only to their triangles, corners and holes (`ModelFileTests`). Measuring them as the creatures' are needs their
+   own scales (0.85 to 1.3), ranges (20 to 31 m) and, for the three untextured kinds, corner colours in place of the
+   pictures. Small next to the playtest: worth doing if the Deck shows far copies popping, or if the loop goes on while
+   the playtest waits.

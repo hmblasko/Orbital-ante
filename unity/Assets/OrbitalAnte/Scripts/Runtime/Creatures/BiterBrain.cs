@@ -192,6 +192,12 @@ namespace OrbitalAnte.Creatures
         public const double LockAt = 0.6;
         /// <summary>How far round the ring one member's place is from the next's, radians.</summary>
         public const double SlotSpread = 1.4;
+        /// <summary>
+        /// A member asks for its turn only within this many times the ring's radius of the player (11.25 m), so a warning
+        /// is never given from too far to reach. Inside where its full model is drawn (<see cref="CreatureDetail"/>), so
+        /// the warning is never shown on the far copy.
+        /// </summary>
+        public const double BidWithin = 1.5;
 
         readonly BiterRules _rules;
         readonly BiterPack _pack;
@@ -323,7 +329,7 @@ namespace OrbitalAnte.Creatures
                     Steer(RingWay(toPlayer, radius), _rules.ringPace, body, ref orders);
                     // Ask for the turn: best placed is near the ring and already facing in.
                     // Only from near the ring: a warning given from too far to reach would teach that warnings lie.
-                    if (_pack != null && body.CanStrike && far < _rules.ringRadius * 1.5)
+                    if (_pack != null && body.CanStrike && far < _rules.ringRadius * BidWithin)
                     {
                         // Whoever went last waits longest: every fish of the pack gets its turn.
                         double facing = Math.Abs(Math.Atan2(toPlayer.X, toPlayer.Z));

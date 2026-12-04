@@ -534,6 +534,12 @@ namespace OrbitalAnte.Tests.EditMode
             int full = 0, far = 0;
             foreach (string piece in pieces)
             {
+                // The wound and the meat are always drawn from the full model.
+                if (piece == MawLayout.Stump || piece == MawLayout.Meat[0] || piece == MawLayout.Meat[1])
+                {
+                    Assert.IsNull(farCopy.Part(piece), "the far copy leaves out " + piece);
+                    continue;
+                }
                 Assert.IsNotNull(farCopy.Part(piece), "the far copy is missing " + piece);
                 full += model.Part(piece).TriangleCount;
                 far += farCopy.Part(piece).TriangleCount;

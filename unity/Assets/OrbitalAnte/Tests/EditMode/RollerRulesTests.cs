@@ -571,8 +571,10 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.LessOrEqual(full, 16000, "an enemy body's allowance");
             ModelFile far = Load(RollerLayout.Model + ModelFile.FarSuffix);
             Assert.AreEqual(model.TextureSet, far.TextureSet);
-            Assert.AreEqual(model.Parts.Length, far.Parts.Length);
-            Assert.LessOrEqual(Drawn(far), 4000, "the far copy");
+            // Every piece but the wound and the meat, which are always drawn from the full model.
+            Assert.AreEqual(model.Parts.Length - 1 - RollerLayout.Meat.Length, far.Parts.Length);
+            Assert.IsNull(far.Part(RollerLayout.Stump), "the wound is drawn from the full model, so the far copy leaves it out");
+            Assert.LessOrEqual(Drawn(far), 4800, "the far copy (a creature's far copy as drawn; CreatureFarCopyTests holds its shape)");
             Assert.LessOrEqual(Drawn(far), full * 0.65, "the far copy is not much lighter than the full model");
         }
     }
