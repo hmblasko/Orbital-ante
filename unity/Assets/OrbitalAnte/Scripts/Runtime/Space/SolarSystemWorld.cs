@@ -47,6 +47,7 @@ namespace OrbitalAnte.Space
         public OrbitalAnte.Enemies.EnemySpawner Enemies { get; private set; }
         public OrbitalAnte.Creatures.SeaCreatures Seas { get; private set; }
         public OrbitalAnte.Creatures.LandCreatures Land { get; private set; }
+        public OrbitalAnte.Creatures.CaveCreatures Caves { get; private set; }
         public OrbitalAnte.Bases.PlanetBases Bases { get; private set; }
 
         public void Build(int seed, StartPlace place = StartPlace.FromConfig)
@@ -137,6 +138,8 @@ namespace OrbitalAnte.Space
             Seas = OrbitalAnte.Creatures.SeaCreatures.Build(this, OrbitalAnte.Creatures.CreatureConfig.Load());
             // And the creatures of the land, which keep clear of the enemies' camps.
             Land = OrbitalAnte.Creatures.LandCreatures.Build(this, OrbitalAnte.Creatures.CreatureConfig.Load());
+            // And the creatures of the cave networks, in rooms of their own away from the camps' rooms.
+            Caves = OrbitalAnte.Creatures.CaveCreatures.Build(this, OrbitalAnte.Creatures.CreatureConfig.Load());
             Dash = OrbitalAnte.Cockpit.CockpitDash.Create(this, OrbitalAnte.Cockpit.CockpitConfig.Load());
             // Works out the cabin's soft light now if no ready-made bake came with the build.
             Ship.BakeLightIfNeeded();

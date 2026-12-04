@@ -125,6 +125,18 @@ namespace OrbitalAnte.Audio
     {
         public const string ResourcePath = "Audio/audio_manifest";
 
+        /// <summary>
+        /// Whether the start-up warm-up loads this event's files. Everything is, but the prize envelope's reveals and kinds of
+        /// prize, which are loaded only when a show is about to play them (Ralph loop pass 16's Deck review): a show plays one
+        /// reveal of six and one kind of five, and the six reveals alone are 3.5 MB unpacked, so the envelope screen loads its
+        /// own two as it opens, seconds before they play (<c>AudioDirector.Warm</c>).
+        /// </summary>
+        public static bool WarmsAtStart(string eventId)
+        {
+            if (eventId == null) return false;
+            return !eventId.StartsWith("envelope.reveal.", StringComparison.Ordinal) && !eventId.StartsWith("envelope.kind.", StringComparison.Ordinal);
+        }
+
         public readonly Dictionary<string, AudioEventDef> Events = new Dictionary<string, AudioEventDef>();
         public readonly Dictionary<string, MusicTrackDef> Tracks = new Dictionary<string, MusicTrackDef>();
         public readonly Dictionary<string, CueDef> Cues = new Dictionary<string, CueDef>();

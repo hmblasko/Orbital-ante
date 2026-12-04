@@ -325,6 +325,55 @@ def ambusher_rise(rng, v):
     return finish(x, -5, 0.08, hp=40)
 
 
+# Its tunnelling is heard from about where it starts after someone (it follows footsteps from 26 m), and grows as it comes.
+# Ralph loop pass 16's design review: from a near distance of 4 m and -6 dB it was about -46 LUFS where a run starts, under
+# the surface music, so it was heard only in its last few metres, when the rise's heave already warns. Full level within
+# 10 m now, about -32 LUFS at 26 m; a first guess, for the Deck playtest to judge with the dial (tunnelHeard).
+AMBUSHER_TUNNEL = dict(AMBUSHER, minDist=10, maxDist=60, maxVoices=1)
+# Six heaves of its body over the loop, so the loop's seam falls in step with them.
+TUNNEL_LOOP, TUNNEL_HEAVES = 2.4, 6
+
+
+@sfx("creature.ambusher.tunnel", "creature", variants=1, volumeDb=0, loop=True, **AMBUSHER_TUNNEL)
+def ambusher_tunnel(rng, v):
+    """It tunnels (Ralph loop pass 16: so it is heard coming, not only seen by its heap): the sand churning over its
+    back as it pushes through, a loop for as long as it goes. A seethe of grains, sand pouring off its back, the ground
+    giving in small crunches, and a slow heave two and a half times a second (the waves of its body), with a low rumble
+    under it. Grit and crunch, never a ring: it is the ground, not wood or a tone, and most of it is between 250 Hz and
+    2 kHz, so thin air (Mars) and the Deck's own speakers both keep it. The game sets its level by how fast the heap
+    moves and pitches it a little higher the faster it goes (Creatures/TunnelSound)."""
+    cross, trim = 0.5, 0.25
+    n = secs(TUNNEL_LOOP + 2 * cross + trim)
+    t = np.arange(n) / SR
+    rate = TUNNEL_HEAVES / TUNNEL_LOOP
+    heave = np.sin(np.pi * rate * t) ** 2
+    swell = 0.45 + 0.55 * heave
+    # Grains: tiny impacts, thickest on each heave, through a wide band (noise, so nothing in them rings).
+    grains = (rng.random(n) < 2400.0 * swell / SR) * rng.uniform(0.15, 1.0, n) ** 2 * np.sign(rng.uniform(-1.0, 1.0, n))
+    seethe = dsp.bandpass(grains, 320.0, 1900.0) * 9.0
+    # Sand pouring off its back: a band of noise that wanders.
+    pour = dsp.svf(dsp.pink(n, rng), 720.0 * (1.0 + 0.3 * dsp.smooth_noise(n, 2.0, rng)), 0.8, "bp") * (0.6 + 0.4 * heave)
+    # The ground giving way ahead of it: short crunches, most of them on the heaves.
+    crunch = np.zeros(n)
+    m = secs(0.03)
+    tt = np.arange(m) / SR
+    at = 0.0
+    while True:
+        at += rng.exponential(1.0 / 9.0)
+        k = secs(at)
+        if k >= n - m:
+            break
+        if rng.random() > 0.25 + 0.75 * heave[k]:
+            continue
+        burst = dsp.bandpass(dsp.white(m, rng), 280.0, 1500.0) * np.exp(-tt / rng.uniform(0.004, 0.009)) * np.minimum(tt / 0.0008, 1.0)
+        dsp.place(crunch, burst, k, rng.uniform(0.3, 1.0))
+    # Felt through the ground: a rumble that heaves with it (headphones; the speakers keep the grit above).
+    rumble = dsp.lowpass(dsp.brown(n, rng), 150.0) * (0.35 + 0.65 * heave)
+    rumble /= np.max(np.abs(rumble)) + 1e-9
+    x = seethe * 1.0 + pour * 0.5 + crunch * 1.6 + rumble * 1.1
+    return finish_loop(x, -8, cross, hp=45)
+
+
 # ------------------------------------------------------------------ the Blind stalker (the olm)
 
 STALKER = dict(bus="CombatImpacts", spatial=1.0, minDist=3, maxDist=70, priority=55, vacuum="air", maxVoices=2)
@@ -601,6 +650,27 @@ def hunter_aim(rng, v):
     coming down, gone where it lands. After the click, stepping aside is a miss."""
     pre, post = _hunter()
     return _halves(pre, post, HUNTER_LOCK, 0.0, -4, 220, 0.01, "aim")
+
+
+@sfx("creature.hunter.spot", "creature", variants=2, pitchVar=0.12, volumeDb=-8, cooldownMs=500, **WALKER)
+def hunter_spot(rng, v):
+    """It has seen you, 0.32 s (Ralph loop pass 12's design review: the sight hunter was silent from seeing someone
+    until it reared within reach, and could not be told from the Blind stalker by ear): a dry chitter of its jaws and
+    many feet, quickening, that comes up softly (no hard front: only its aim is a mark) and is gone before it is on
+    its way. It means: it knows where you are, and it is coming. Played once each time it sees you after not seeing
+    you for three seconds."""
+    length = 0.32
+    n = secs(length)
+    t = np.arange(n) / SR
+    rate = 70.0 + 90.0 * np.clip(t / 0.22, 0, 1)
+    clicks = _clicks(rate, rng, 0.35)
+    chitter = _ring(clicks, (2300.0 + 150.0 * v, 3700.0, 5400.0), (0.0018, 0.0012, 0.0008), (1.0, 0.7, 0.4))
+    # Its jaws working, about 22 times a second.
+    flutter = 0.55 + 0.45 * np.sin(2.0 * np.pi * 22.0 * t) ** 2
+    breath = dsp.bandpass(dsp.white(n, rng), 1800, 5200) * 0.12
+    # Up over 70 ms (soft), held, away over the last 80 ms.
+    env = np.sin(0.5 * np.pi * np.clip(t / 0.07, 0, 1)) ** 2 * np.clip((length - t) / 0.08, 0, 1)
+    return finish((chitter * flutter + breath) * env, -6, 0.02, hp=300)
 
 
 def _maw():

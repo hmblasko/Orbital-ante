@@ -46,7 +46,7 @@ namespace OrbitalAnte.Creatures
     /// - Its scream hurts whoever the rules say is in front of it and in range, unless something solid is between
     ///   them. The rings that race out of it show where that is.
     /// </summary>
-    public sealed class Screamer : MonoBehaviour, IWindup, ICreature
+    public sealed class Screamer : MonoBehaviour, IWindup, ICreature, ICampFoe
     {
         /// <summary>Who pays for it, given by whatever woke it; null in the practice range.</summary>
         public CreatureCredit Credit { get; set; }
@@ -65,7 +65,11 @@ namespace OrbitalAnte.Creatures
         public ScreamerBrain Brain { get; private set; }
         /// <summary>Where its strike comes from, for the visor (UI/WindupCues): its body, in the air or on the ground.</summary>
         public Vector3 WindupPoint => Chest();
-        public WindupStage Windup => isActiveAndEnabled && Alive ? _windup.Stage : WindupStage.None;
+        /// <summary>
+        /// A scream at one of the camps' soldiers is no warning to the player until the player stands in its cone
+        /// (<see cref="WarningAim.ConeReaches"/>): the visor shows only one at them (its sounds always play).
+        /// </summary>
+        public WindupStage Windup => isActiveAndEnabled && Alive && _aim.AtPlayer ? _windup.Stage : WindupStage.None;
         public float WindupProgress => _windup.Progress;
         /// <summary>While it screams: its last beat reached the player. Out of its cone or behind cover, it no longer threatens.</summary>
         public bool Threatens => _threatens;
@@ -76,7 +80,16 @@ namespace OrbitalAnte.Creatures
         /// True while it sees the player or, hurt, still knows where they are, and can still hurt them: for the music and
         /// the readout, as a creature after them (one with no drums left, silent, is not).
         /// </summary>
-        public bool AwareOfPlayer => Alive && (_sees || Brain != null && Brain.Alerted) && Body.CanScream;
+        public bool AwareOfPlayer => Alive && _camp.AfterPlayer && (_sees || Brain != null && Brain.Alerted) && Body.CanScream;
+        /// <summary>Whom it is after, the player or one of the camps' soldiers, and whom its scream last landed on (Ralph loop pass 10).</summary>
+        public CampSide Camp => _camp;
+        readonly CampSide _camp = new CampSide();
+        /// <summary>Whether the warning under way is one at the player (it is after them, or they stand in its cone).</summary>
+        readonly WarningAim _aim = new WarningAim();
+        /// <summary>The soldiers this scream has knocked down already: a scream floors each one once, on the first beat that reaches them.</summary>
+        readonly List<MannequinCombat> _screamedAt = new List<MannequinCombat>(4);
+        /// <summary>Where a soldier aims at it: its body, in the air or on the ground.</summary>
+        public Vector3 AimPoint => Chest();
         public event System.Action<Screamer> Died;
 
         /// <summary>
@@ -213,7 +226,7 @@ namespace OrbitalAnte.Creatures
         Transform Mesh(string piece)
         {
             var go = new GameObject(piece);
-            go.layer = Layers.Hitbox;
+            go.layer = Layers.Creature;
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = ModelLibrary.PartMesh(ScreamerLayout.Model, piece);
             Quiet(go.AddComponent<MeshRenderer>());
@@ -242,6 +255,9 @@ namespace OrbitalAnte.Creatures
             Quieten();
             Everyone.Remove(this);
         }
+
+        void OnEnable() => CampFight.Join(this);
+        void OnDisable() => CampFight.Leave(this);
 
         static Vector3 V(Vec3d v) => new Vector3((float)v.X, (float)v.Y, (float)v.Z);
         static Quaternion Q(QuatD q) => new Quaternion((float)q.X, (float)q.Y, (float)q.Z, (float)q.W);
@@ -298,6 +314,19 @@ namespace OrbitalAnte.Creatures
                 _sees = false;
                 _playerKnown = false;
             }
+            // Whom it is after (Ralph loop pass 10): whoever hurt it last, else out on a world a soldier of the camps
+            // nearer than the player, else the player, as before. Never changed in the middle of a warning or a scream.
+            MannequinCombat person = hostile
+                ? _camp.Think(this, Chest(), _rules.sightRange, _windup.Stage != WindupStage.None, _sees, Vector3.Distance(Chest(), eye.position), Footing is LandFooting, Time.time)
+                : null;
+            // Back from the soldiers: their bullets told its brain where they were, never where the player is.
+            if (_camp.LeftPeople) Brain.Calm(Time.time - _camp.PlayerHurtAt);
+            if (person != null)
+            {
+                senses.Player = D(transform.InverseTransformPoint(CampFight.FeetOf(person)));
+                senses.PlayerVelocity = D(transform.InverseTransformDirection(person.Owner.Velocity));
+                senses.SeesPlayer = _camp.SeesPerson;
+            }
 
             ScreamerOrders orders = Brain.Think(Body, senses, dt);
             if (orders.Mode != _lastMode)
@@ -306,13 +335,23 @@ namespace OrbitalAnte.Creatures
                 {
                     Loud(true);
                     _threatens = true;
+                    _screamedAt.Clear();
                 }
                 else if (_lastMode == ScreamerMode.Scream) Loud(false);
                 _lastMode = orders.Mode;
             }
             // Its warning is heard and seen (UI/WindupCues) until the scream is over: its own wind-up as it lifts its
             // abdomen, and its mark (both jerking to full height) the very frame it takes aim.
-            WindupTell.Tell(this, _windup.Step(Windups.Screamer(orders)), WarnSound, AimSound, Chest());
+            WindupChange change = _windup.Step(Windups.Screamer(orders));
+            // One at a soldier becomes one at the player the moment they stand in the cone it will scream down.
+            bool reaches = false;
+            if (hostile && !_camp.AfterPlayer && _windup.Stage != WindupStage.None)
+            {
+                Vector3 toChest = transform.InverseTransformDirection(eye.position - up * 0.4f - RingsFrom());
+                reaches = WarningAim.ConeReaches(toChest.x, toChest.y, toChest.z, ScreamerBrain.Range(_rules, Body), _rules.coneHalfAngle);
+            }
+            _aim.Step(_windup.Stage, _camp.AfterPlayer, reaches);
+            WindupTell.Tell(this, change, WarnSound, AimSound, Chest(), _aim);
             if (orders.Crashed)
             {
                 Audio.AudioDirector.Play("impact.dirt", transform.position, 1f, 0.7f);
@@ -332,7 +371,38 @@ namespace OrbitalAnte.Creatures
             // While the player can see it, its hitboxes must be where it is drawn when their shot is traced.
             if (_sees) Physics.SyncTransforms();
             if (_rings != null) _rings.Run(orders.Mode == ScreamerMode.Scream, orders.Pulse, RingsFrom(), transform.forward, up, (float)ScreamerBrain.Range(_rules, Body), _rules.coneHalfAngle, dt);
-            if (orders.Pulse && hostile) Hurt(eye, feet);
+            if (orders.Pulse && hostile)
+            {
+                // Every soldier in its cone is screamed at too, whomever it was aimed at (Ralph loop pass 10).
+                ScreamAtPeople();
+                Hurt(eye, feet);
+            }
+        }
+
+        /// <summary>One beat of the scream on every soldier of the camps in its cone, in range and in plain sight: the same cone that hurts the player.</summary>
+        void ScreamAtPeople()
+        {
+            // Every soldier's hitboxes where they are drawn this frame (they may have moved since the last physics step).
+            Physics.SyncTransforms();
+            Vector3 mouth = RingsFrom(), from = Chest();
+            float range = (float)ScreamerBrain.Range(_rules, Body);
+            IReadOnlyList<MannequinCombat> all = MannequinCombat.All;
+            for (int k = all.Count - 1; k >= 0; k--)
+            {
+                if (k >= all.Count) continue;
+                MannequinCombat c = all[k];
+                if (!CampFight.Fighter(c)) continue;
+                Vector3 chest = CampFight.ChestOf(c);
+                if ((chest - mouth).sqrMagnitude > range * range) continue;
+                double rate = ScreamerBrain.DamageRate(_rules, Body, D(transform.InverseTransformDirection(chest - mouth)));
+                if (rate <= 0.0) continue;
+                // Anything solid between them stops it, as for the player.
+                if (!CampFight.ClearLine(from, CampFight.HeadOf(c))) continue;
+                // Floored on the first beat that reaches them, then left to shoot back or get out of the cone.
+                bool first = !_screamedAt.Contains(c);
+                if (first) _screamedAt.Add(c);
+                CampFight.ScreamBeat(this, _camp, c, rate, _rules.pulseSeconds, from, first);
+            }
         }
 
         /// <summary>Whether it is kept from the player (on a world): how far off they are along the ground and above it, whether its step was refused, and whether it gained on them.</summary>
@@ -348,8 +418,11 @@ namespace OrbitalAnte.Creatures
             Vector3 flat = to - up * rise;
             float across = flat.magnitude;
             float gained = across > 1e-3f ? Vector3.Dot(moved, flat / across) : 0f;
-            // Its scream reaches along the ground and, from where it perches, some way up a slope.
-            _reach.Step(AwareOfPlayer, refused, across, rise, gained, _rules.screamRange, 6.0, dt);
+            // After a soldier, its steps say nothing about the player: its judgement is kept, and a player high above it
+            // is out of its reach unless it can fly up to them. Its scream reaches along the ground and, from where it
+            // perches, some way up a slope.
+            if (!_camp.AfterPlayer) _reach.Busy(across, rise, 6.0, Body.CanFly ? double.PositiveInfinity : Steepest);
+            else _reach.Step(AwareOfPlayer, refused, across, rise, gained, _rules.screamRange, 6.0, dt);
         }
 
         Vector3 Chest() => _body != null ? _body.position : transform.position + transform.up * 0.5f;
@@ -501,7 +574,10 @@ namespace OrbitalAnte.Creatures
             // A one-hit-kill gun kills wherever it lands, after the struck piece has taken its hit.
             if (hit.Lethal && !killed) killed = Body.HitBody(0, lethal: true).Killed;
             bool armour = outcome.Zone == HitZone.Armour;
-            Brain.Alert();
+            // A soldier's bullet turns it on that soldier; the player's, on the player (CampSide). Only the player's hit
+            // tells its brain where they are.
+            if (hit.By == null) Brain.Alert();
+            _camp.HurtBy(hit.By, Time.time);
             Vector3 push = transform.InverseTransformDirection(hit.Direction);
             _animator.Flinch(new Vec3d(push.x, 0.3, push.z) * (outcome.Severed ? 1.5 : 0.5));
             GoreFx gore = GoreFx.Instance;
@@ -511,6 +587,8 @@ namespace OrbitalAnte.Creatures
             if (killed)
             {
                 outcome.Killed = true;
+                // Killed by a soldier's bullet: still the player's kill if they hurt it lately (Tasks.TaskDirector).
+                CampFight.Died(this, hit);
                 Burst(hit);
             }
             // Hitstop and shake only when something came off or it died, as for people (Part B: on a limb popping): a hit

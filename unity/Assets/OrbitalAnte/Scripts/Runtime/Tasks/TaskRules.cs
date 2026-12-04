@@ -28,6 +28,20 @@ namespace OrbitalAnte.Tasks
         /// half way, so a kill in the tail of the ease out after letting go does not count (a goal unlock, never a feat).
         /// </summary>
         public const float FocusKillAt = 0.5f;
+        /// <summary>
+        /// A kill someone else makes is the player's assist if they hurt it within this many seconds (Ralph loop pass 10):
+        /// a soldier finished by a creature's blow, or a creature finished by a soldier's bullet after a hit of the
+        /// player's that did more than glance off its armour. It pays the kill's tier, the streak and a bounty, labelled
+        /// <see cref="AssistLabel"/>, never a feat. (A kill of the player's own is always theirs.) Ten seconds, from pass
+        /// 10's design review: twenty let one round and a long wait take a squad's kill.
+        /// </summary>
+        public const float AssistSeconds = 10f;
+
+        /// <summary>What an assist says on the readout.</summary>
+        public const string AssistLabel = "ASSIST";
+
+        /// <summary>Whether a kill made by someone else is still the player's, this long after their last hit on it.</summary>
+        public static bool KillIsYours(float sincePlayerHit) => sincePlayerHit >= 0f && sincePlayerHit <= AssistSeconds;
 
         // ---------------------------------------------------------------- signal masts
         /// <summary>Share of bases that have a signal mast standing near them.</summary>
@@ -495,8 +509,15 @@ namespace OrbitalAnte.Tasks
         /// </summary>
         public const string KeptAway = "KILLS PAY ONLY WHEN IT CAN GET AT YOU";
 
+        /// <summary>
+        /// The note when the Ambusher is killed after it was kept from the player out on a world (off its sand, beyond where
+        /// it comes up to strike, or above it): it says why it could not answer them as well as that it pays nothing
+        /// (Ralph loop pass 14, from its design review).
+        /// </summary>
+        public const string SandBound = "IT CANNOT LEAVE ITS SAND · NO PAY OUT OF REACH";
+
         /// <summary>The note for a kill that pays nothing because the creature could not reach the player.</summary>
-        public static string NoPayNote(string kind) => Swims(kind) ? OutOfReach : KeptAway;
+        public static string NoPayNote(string kind) => Swims(kind) ? OutOfReach : kind == "Ambusher" ? SandBound : KeptAway;
 
         /// <summary>The creatures of the seas (<see cref="Creatures.SeaCreatures"/>): the Drifting maw and the Pack biter.</summary>
         public static bool Swims(string kind) => kind == "Maw" || kind == "Biter";
@@ -552,6 +573,8 @@ namespace OrbitalAnte.Tasks
         public static string Creature(string body, int haunt, int place) => "creature:" + body + ".h" + haunt + ".p" + place;
         /// <summary>A creature of the land (<see cref="Creatures.LandCreatures"/>): its world and its haunt there, a claim apart from the seas'.</summary>
         public static string LandCreature(string body, int haunt) => "creature:" + body + ".land" + haunt;
+        /// <summary>A creature of a cave network (<see cref="Creatures.CaveCreatures"/>): its world and its network there, one animal to a network.</summary>
+        public static string CaveCreature(string body, int network) => "creature:" + body + ".cave" + network;
         public static string Mast(string body, int baseIndex) => "mast:" + body + "." + baseIndex;
         public static string Salvage(string body, int n) => "salvage:" + body + "." + n;
         public static string Drop(int ante, int n) => "drop:a" + ante + "." + n;

@@ -295,6 +295,324 @@ namespace OrbitalAnte.Tests
             Assert.AreEqual(0, log.Guns["Pistol"].Kills, "a creature is killed once");
         }
 
+        // ------------------------------------------------------------------ the creatures and the camps (pass 10)
+
+        [Test]
+        public void ACreatureFightingSoldiers_IsCounted_AndItsStrikeAtThemThatHurtYou_IsAnUnwarnedHurt()
+        {
+            PlaytestLog log = NewLog();
+            var strider = new Thing("strider");
+            log.Woke(1f, strider, "Strider", "Moon", 1, 60f, false);
+            log.CampTurn(2f, strider, "Strider", "Moon", 1, true, false);
+            log.CampTurn(3f, strider, "Strider", "Moon", 1, true, true);
+            log.StruckPerson(4f, strider, "Strider", "Moon", 1, 2, false);
+            log.StruckPerson(5f, strider, "Strider", "Moon", 1, 0, true);
+            log.SoldierShotCreature(5.5f, strider, "Strider", "Moon", 1, null);
+            log.SoldierShotCreature(5.6f, strider, "Strider", "Moon", 1, null);
+            log.Hurt(6f, 20f, StrikeWords.Claw);
+
+            AnimalRecord a = log.Animals[0];
+            Assert.AreEqual(2, a.TurnsOnPeople);
+            Assert.AreEqual(1, a.TurnsByHurt);
+            Assert.IsTrue(a.AfterPerson);
+            Assert.AreEqual(2, a.StrikesOnPeople);
+            Assert.AreEqual(2, a.PeoplePiecesOff);
+            Assert.AreEqual(1, a.PeopleKilled);
+            Assert.AreEqual(2, a.ShotBySoldiers);
+            Assert.AreEqual(1, log.HurtsAtOthers);
+            Assert.AreEqual(1, log.UnwarnedHurts, "a strike at a soldier that hurt the player with no warning on their visor is unwarned (pass 10's design review)");
+            Assert.AreEqual(20f, a.DamageAtOthers);
+            Assert.AreEqual(0f, a.DamageToYou, "kept apart from the hurt of its strikes at the player");
+            Assert.AreEqual(-1f, a.FightFrom, "a fight with soldiers is not a fight with the player");
+
+            log.CampTurn(7f, strider, "Strider", "Moon", 1, false, false);
+            Assert.IsFalse(a.AfterPerson);
+            log.Hurt(8f, 20f, StrikeWords.Claw);
+            Assert.AreEqual(2, log.UnwarnedHurts, "back after the player, a strike with no warning is unwarned");
+            Assert.AreEqual(1, log.HurtsAtOthers, "and no longer one at a soldier");
+            Assert.AreEqual(3, a.Turns, "every change of whom it is after");
+            Assert.AreEqual(2, a.QuickTurns, "the second and the third came within a few seconds of the one before");
+        }
+
+        [Test]
+        public void ACampFight_RunsFromItsFirstSignToItsLast_AndSaysHowItBeganAndEnded()
+        {
+            PlaytestLog log = NewLog();
+            var strider = new Thing("strider");
+            log.Woke(1f, strider, "Strider", "Moon", 1, 60f, false);
+            log.SoldierShotCreature(2f, strider, "Strider", "Moon", 1, null);
+            log.CampTurn(2.1f, strider, "Strider", "Moon", 1, true, true);
+            log.CampFightGoesOn(3f, strider, 30f);
+            log.CampFightGoesOn(5f, strider, 12f);
+            log.StruckPerson(6f, strider, "Strider", "Moon", 1, 1, false);
+            log.CampFightGoesOn(8f, strider, 20f);
+            // Nothing of it for longer than the gap: the next sign begins another.
+            log.StruckPerson(8f + PlaytestLog.CampFightGap + 1f, strider, "Strider", "Moon", 1, 0, false);
+            log.CreatureHit(25f, strider, "Strider", "Moon", 1, null, "Strider Belly", HitZone.Vital, false, true, "Rifle", 10f);
+            log.CampFightGoesOn(26f, strider, 5f);
+
+            Assert.AreEqual(2, log.CampFights.Count);
+            CampFightRecord first = log.CampFights[0], second = log.CampFights[1];
+            Assert.AreEqual(PlaytestLog.BeganByShot, first.BeganBy);
+            Assert.AreEqual(PlaytestLog.EndedApart, first.EndedBy, "it went quiet");
+            Assert.AreEqual(6f, first.Length, 1e-4, "from the first bullet to the last sign of it");
+            Assert.AreEqual(12f, first.Nearest, "the nearest the player came");
+            Assert.AreEqual(1, first.Blows);
+            Assert.AreEqual(1, first.Bullets);
+            Assert.AreEqual(PlaytestLog.BeganByBlow, second.BeganBy);
+            Assert.AreEqual(PlaytestLog.EndedByYou, second.EndedBy);
+            Assert.AreEqual(6f, second.Length, 1e-4);
+            Assert.AreEqual(2, log.CampFights.Count, "a dead creature's fight is not taken up again");
+
+            var roller = new Thing("roller");
+            log.Woke(30f, roller, "Roller", "Moon", 1, 60f, false);
+            log.CampTurn(31f, roller, "Roller", "Moon", 1, true, false);
+            log.Finish(33f, RunEnd.Died, "Shot down outside the ship.", 1, 0);
+            Assert.AreEqual(PlaytestLog.EndedStillOn, log.CampFights[2].EndedBy);
+            Assert.AreEqual(PlaytestLog.BeganByNearest, log.CampFights[2].BeganBy);
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("Fights with the camps: 3, lasting 6.0 s in the middle (shortest 2.0 s, longest 6.0 s", report);
+            StringAssert.Contains("Began: " + PlaytestLog.BeganByShot + " 1, " + PlaytestLog.BeganByNearest + " 1, " + PlaytestLog.BeganByBlow + " 1.", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+        }
+
+        [Test]
+        public void ACreatureThatHuntsByEar_GoingForASoldierItHeardFire_IsCountedAsSuch()
+        {
+            // Ralph loop pass 13: the Blind stalker goes for a soldier it hears fire. The protocol asks whether a player lured
+            // it into a camp, so those turns are counted apart from the turns on one who shot it and on the nearest.
+            PlaytestLog log = NewLog();
+            var stalker = new Thing("stalker");
+            log.Woke(1f, stalker, "Stalker", "Mars", 2, 40f, false);
+            log.CampTurn(2f, stalker, "Stalker", "Mars", 2, true, false, true);
+            log.CampTurn(9f, stalker, "Stalker", "Mars", 2, false, false, true);
+            log.CampTurn(10f, stalker, "Stalker", "Mars", 2, true, true, true);
+
+            AnimalRecord a = log.Animals[0];
+            Assert.AreEqual(2, a.TurnsOnPeople);
+            Assert.AreEqual(1, a.TurnsByEar, "a soldier it heard fire");
+            Assert.AreEqual(1, a.TurnsByHurt, "one who shot it is counted as that, however it hunts");
+            Assert.AreEqual(PlaytestLog.BeganByEar, log.CampFights[0].BeganBy, "the fight began with a gunfight it heard");
+
+            var strider = new Thing("strider");
+            log.Woke(20f, strider, "Strider", "Moon", 2, 60f, false);
+            log.CampTurn(21f, strider, "Strider", "Moon", 2, true, false);
+            Assert.AreEqual(0, log.Animals[1].TurnsByEar, "a creature that sees is never counted as hearing");
+            Assert.AreEqual(PlaytestLog.BeganByNearest, log.CampFights[log.CampFights.Count - 1].BeganBy);
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("Turns on a soldier: 3 (1 after one shot it, 1 to one it heard fire, 0 to one it felt walk or fire, the rest the nearest it saw).", report);
+            StringAssert.Contains("went for soldiers 2 times (1 after one shot it, 1 heard firing)", report);
+            StringAssert.Contains(PlaytestLog.BeganByEar + " 1", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+        }
+
+        [Test]
+        public void ALure_HowItEnded_AHurtSoonAfter_AndTheLineNamingItsRule_AreCounted()
+        {
+            // Ralph loop pass 13's design review: the protocol asks whether players lure the stalker on purpose, how a lure
+            // ends, and whether a bite soon after one felt like being bitten while it was busy.
+            PlaytestLog log = NewLog();
+            var stalker = new Thing("stalker");
+            log.Woke(1f, stalker, "Stalker", "Earth", 2, 30f, false);
+            // Lured, and its jaws land on a soldier.
+            log.CampTurn(2f, stalker, "Stalker", "Earth", 2, true, false, true, true);
+            log.StruckPerson(6f, stalker, "Stalker", "Earth", 2, 1, false);
+            log.CampTurn(20f, stalker, "Stalker", "Earth", 2, false, false, true);
+            // Lured again, and back for the player before any blow; it bites them 3 s later.
+            log.CampTurn(30f, stalker, "Stalker", "Earth", 2, true, false, true, true);
+            log.CampTurn(33f, stalker, "Stalker", "Earth", 2, false, false, true);
+            log.Hurt(36f, 40f, StrikeWords.Heard);
+            // A turn by ear with nobody in its ears is no lure; a bite long after the last lure counts against none.
+            log.CampTurn(50f, stalker, "Stalker", "Earth", 2, true, false, true);
+            log.CampTurn(60f, stalker, "Stalker", "Earth", 2, false, false, true);
+            log.Hurt(62f, 40f, StrikeWords.Heard);
+            // A third lure, still on as the run ends; the line naming the rule shows.
+            log.CampTurn(70f, stalker, "Stalker", "Earth", 2, true, false, true, true);
+            log.LureLine(70.2f);
+
+            AnimalRecord a = log.Animals[0];
+            Assert.AreEqual(3, a.Lures);
+            Assert.AreEqual(1, a.LuresOnSoldier);
+            Assert.AreEqual(1, a.LuresBack);
+            Assert.IsTrue(a.LureOpen, "the third is still on");
+            Assert.AreEqual(1, a.HurtAfterLure, "only the bite within 10 s of a lure");
+            Assert.AreEqual(4, a.TurnsByEar, "every turn by ear, lure or not");
+            Assert.AreEqual(1, log.LureLinesShown);
+
+            // A creature that sees is never lured, whatever it is told.
+            var strider = new Thing("strider");
+            log.Woke(80f, strider, "Strider", "Moon", 2, 60f, false);
+            log.CampTurn(81f, strider, "Strider", "Moon", 2, true, false, false, true);
+            Assert.AreEqual(0, log.Animals[1].Lures);
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("Lures (it left you for a soldier it heard fire or felt walk): 3; ended on a soldier 1, came back for you 1, still on 1. "
+                                  + "Hurt by its kind within 10.0 s of a lure: 1 time. The line naming its rule showed 1 time.", report);
+            StringAssert.Contains("lured off you 3 times", report);
+            StringAssert.Contains("one it heard fire, leaving you", report);
+            StringAssert.Contains("the lure line showed", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+
+            // With no lure and no line, no lure line in the report.
+            PlaytestLog quiet = NewLog();
+            quiet.Woke(1f, new Thing("s"), "Stalker", "Earth", 2, 30f, false);
+            StringAssert.DoesNotContain("Lures (", PlaytestReport.Write(quiet));
+        }
+
+        [Test]
+        public void ACreatureThatFeelsSteps_GoingForASoldierItFelt_AndTakingOneInItsJaws_AreCounted()
+        {
+            // Ralph loop pass 15: the Ambusher feels a soldier's steps and shots through its sand and takes them in its jaws.
+            // The protocol asks whether a squad sent to look for the player walks into its sand and is taken, and how its holds
+            // on soldiers end.
+            PlaytestLog log = NewLog();
+            var worm = new Thing("worm");
+            log.Woke(1f, worm, "Ambusher", "Mars", 2, 40f, false);
+            // A squad walks into its sand while it had the player in mind: a lure by feel. Its bite lands (a blow), and it holds.
+            log.CampTurn(2f, worm, "Ambusher", "Mars", 2, true, false, false, true, true);
+            log.StruckPerson(4f, worm, "Ambusher", "Mars", 2, 0, false);
+            log.SoldierHeld(4f, worm, "Ambusher", "Mars", 2, true);
+            log.StruckPerson(4.5f, worm, "Ambusher", "Mars", 2, 0, false);
+            log.StruckPerson(5f, worm, "Ambusher", "Mars", 2, 1, false);
+            log.HoldOnSoldierEnded(5f, worm, "Ambusher", "Mars", 2, HoldEnd.PieceOff);
+            // However a hold ends, it gives the camps up for a while (pass 15's squad model, CampRest).
+            log.CampRest(5f, worm, "Ambusher", "Mars", 2, true, 20f);
+            // Another soldier taken; the squad's fire makes it let go.
+            log.StruckPerson(8f, worm, "Ambusher", "Mars", 2, 0, false);
+            log.SoldierHeld(8f, worm, "Ambusher", "Mars", 2, false);
+            log.HoldOnSoldierEnded(9f, worm, "Ambusher", "Mars", 2, HoldEnd.Hurt);
+            log.CampRest(9f, worm, "Ambusher", "Mars", 2, true, 20f);
+            // Back for the player; then a soldier who shot it, felt as they shot (counted as the one who shot it).
+            log.CampTurn(12f, worm, "Ambusher", "Mars", 2, false, false, false, false, true);
+            log.CampTurn(20f, worm, "Ambusher", "Mars", 2, true, true, false, false, true);
+            log.StruckPerson(21f, worm, "Ambusher", "Mars", 2, 0, false);
+            log.SoldierHeld(21f, worm, "Ambusher", "Mars", 2, false);
+            log.HoldOnSoldierEnded(24f, worm, "Ambusher", "Mars", 2, HoldEnd.TimeUp);
+            log.CampRest(24f, worm, "Ambusher", "Mars", 2, true, 20f);
+            // Later, its goes at a soldier take nobody, and it gives them up for a while.
+            log.CampRest(60f, worm, "Ambusher", "Mars", 2, false, 20f);
+
+            AnimalRecord a = log.Animals[0];
+            Assert.AreEqual(2, a.TurnsOnPeople);
+            Assert.AreEqual(1, a.TurnsByFeel, "a soldier it felt walk");
+            Assert.AreEqual(0, a.TurnsByEar, "it never hears");
+            Assert.AreEqual(1, a.TurnsByHurt);
+            Assert.AreEqual(1, a.Lures, "a squad walking into its sand while it had the player in mind");
+            Assert.AreEqual(1, a.LuresOnSoldier, "its bite on a soldier ends the lure");
+            Assert.AreEqual(3, a.SoldiersHeld);
+            Assert.AreEqual(1, a.HeldOnTheirWay, "one of a squad sent to look for the player");
+            Assert.AreEqual(1, a.HoldEnds[(int)HoldEnd.PieceOff]);
+            Assert.AreEqual(1, a.HoldEnds[(int)HoldEnd.Hurt]);
+            Assert.AreEqual(1, a.HoldEnds[(int)HoldEnd.TimeUp]);
+            Assert.AreEqual(0, a.HoldEnds[(int)HoldEnd.Gone]);
+            Assert.AreEqual(5, a.StrikesOnPeople, "the bite and each beat of a hold that lands");
+            Assert.AreEqual(PlaytestLog.BeganByFeel, log.CampFights[0].BeganBy, "the fight began with steps it felt");
+            Assert.AreEqual(3, a.RestsAfterHold, "a rest after every hold");
+            Assert.AreEqual(1, a.RestsAfterGoes);
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("Turns on a soldier: 2 (1 after one shot it, 0 to one it heard fire, 1 to one it felt walk or fire, the rest the nearest it saw).", report);
+            StringAssert.Contains("Soldiers taken in a creature's jaws: 3 (1 of them sent to look for you); let go when the piece it held came off 1, "
+                                  + "hurt enough to let go 1, in its own time 1, the soldier was gone 0.", report);
+            StringAssert.Contains("went for soldiers 2 times (1 after one shot it, 1 felt walking or firing, lured off you 1 time)", report);
+            StringAssert.Contains("took 3 soldiers in its jaws (1 sent to look for you), 1 let go when the piece came off, 1 when hurt", report);
+            StringAssert.Contains("one it felt walk or fire, leaving you", report);
+            StringAssert.Contains("takes a soldier in its jaws (one sent to look for you)", report);
+            StringAssert.Contains("lets go of a soldier (the piece it held came off)", report);
+            StringAssert.Contains(PlaytestLog.BeganByFeel + " 1", report);
+            StringAssert.Contains("Times a creature gave the camps up for a while: 4 (3 after a hold on a soldier, 1 after its goes at them took nobody).", report);
+            StringAssert.Contains("gave the camps up for a while 4 times (3 after a hold, 1 after its goes took nobody)", report);
+            StringAssert.Contains("gives the camps up for 20.0 s (after a hold)", report);
+            StringAssert.Contains("gives the camps up for 20.0 s (its goes at them took nobody)", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+
+            // With no hold, no line for holds or rests.
+            PlaytestLog quiet = NewLog();
+            var strider = new Thing("strider");
+            quiet.Woke(1f, strider, "Strider", "Moon", 2, 60f, false);
+            quiet.CampTurn(2f, strider, "Strider", "Moon", 2, true, false);
+            string quietReport = PlaytestReport.Write(quiet);
+            StringAssert.DoesNotContain("Soldiers taken in a creature's jaws", quietReport);
+            StringAssert.DoesNotContain("gave the camps up", quietReport);
+        }
+
+        [Test]
+        public void ASoldierYouHurtWhileItFoughtACreature_IsCountedByWhetherItAnswered()
+        {
+            PlaytestLog log = NewLog();
+            object soon = new Thing("soon"), upon = new Thing("upon"), late = new Thing("late"), never = new Thing("never"), last = new Thing("last");
+            log.PlayerHitSoldierAtCreature(10f, soon, false);
+            log.PlayerHitSoldierAtCreature(10.5f, soon, false);
+            log.SoldierLeftCreature(12f, soon);
+            log.SoldierLeftCreature(12f, new Thing("stranger"));
+            log.PlayerHitSoldierAtCreature(11f, upon, true);
+            log.PlayerHitSoldierAtCreature(11f, late, false);
+            log.SoldierLeftCreature(20f, late);
+            log.PlayerHitSoldierAtCreature(13f, never, false);
+            log.PlayerHitSoldierAtCreature(39.5f, last, false);
+            log.PlayerHitByShotAtCreature(21f, true);
+            log.PlayerHitByShotAtCreature(22f, false);
+            log.Finish(40f, RunEnd.Died, "Shot down outside the ship.", 1, 0);
+
+            Assert.AreEqual(5, log.Answers.Count, "hurt again before it answers, a soldier keeps its first hit; one never hurt is no answer");
+            Assert.AreEqual(2f, log.Answers[0].After, 1e-4);
+            Assert.IsTrue(log.Answers[1].Upon);
+            Assert.AreEqual(2, log.ShotsAtCreaturesHitYou);
+            Assert.AreEqual(1, log.HeavyShotsAtCreaturesHitYou);
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("Soldiers you hurt while they fought a creature: 5; left it for you within 4.0 s: 1, later: 1, kept on it because it was after them and close (the rule): 1, never (or killed first): 1, too soon to tell as the log was written: 1.", report);
+            StringAssert.Contains("Soldiers' rounds meant for a creature that hit you: 2 (1 of them a heavy shot, after its aim line).", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+        }
+
+        [Test]
+        public void ASoldiersKill_IsYoursOnlyWithinTheAssistTime_AndCarriesTheAntesAnswer()
+        {
+            PlaytestLog log = NewLog();
+            var first = new Thing("first");
+            var second = new Thing("second");
+            var third = new Thing("third");
+            const string Claim = "creature:Moon.land1";
+            log.CreatureHit(10f, first, "Strider", "Moon", 2, null, "Strider Belly", HitZone.Vital, false, false, "Rifle", 20f);
+            // The ante pays as the kill is heard, before the log hears whose bullet it was.
+            log.Points(15f, 2, "CreatureKill", "ASSIST", 120, true, "Awarded", 0, Claim);
+            log.KilledBySoldier(15f, first, "Strider", "Moon", 2, null, Claim, true);
+            AnimalRecord a = log.Animals[0];
+            Assert.AreEqual(AnimalEnd.KilledBySoldier, a.End);
+            Assert.IsTrue(a.KilledBySoldier);
+            Assert.IsFalse(a.Killed, "not by the player's own hand");
+            Assert.IsTrue(a.Assisted);
+            Assert.AreEqual(Claim, a.Claim);
+            Assert.AreEqual(120, a.PaidPoints, "the ante's own answer on its claim");
+
+            log.CreatureHit(10f, second, "Sprinter", "Moon", 2, null, "Sprinter Head", HitZone.Armour, false, false, "Rifle", 20f);
+            log.KilledBySoldier(10f + Tasks.TaskRules.AssistSeconds + 1f, second, "Sprinter", "Moon", 2, null, "creature:Moon.land2", true);
+            AnimalRecord b = log.Animals[1];
+            Assert.IsFalse(b.Assisted);
+            Assert.IsNull(b.Claim, "not the player's kill: nothing of it is paid");
+
+            log.KilledBySoldier(40f, third, "Roller", "Moon", 2, null, "creature:Moon.land3", true);
+            Assert.IsFalse(log.Animals[2].Assisted, "the player never hit it");
+            log.KilledBySoldier(41f, third, "Roller", "Moon", 2, null, "creature:Moon.land3", true);
+            Assert.AreEqual(40f, log.Animals[2].EndAt, "killed once");
+
+            var fourth = new Thing("fourth");
+            log.CreatureHit(50f, fourth, "Strider", "Moon", 2, null, "Strider Carapace", HitZone.Armour, false, false, "Rifle", 20f);
+            log.KilledBySoldier(52f, fourth, "Strider", "Moon", 2, null, "creature:Moon.land4", true);
+            Assert.IsFalse(log.Animals[3].Assisted, "a round off its lid took nothing: no share in the kill, as the game rules");
+
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("CREATURES AND THE CAMPS", report);
+            StringAssert.Contains("your assist (a hit of yours did more than glance off it within 10.0 s): it paid 120 points", report);
+            StringAssert.Contains("not your assist: no hit of yours that did more than glance off it in the last 10.0 s", report);
+            StringAssert.Contains("not yours: you never hit it", report);
+            StringAssert.Contains("Points from creatures you killed yourself: 0 (0 kills); from your assists: 120.", report);
+            Assert.IsFalse(report.Contains("%"), "counts, never percentages");
+        }
+
         [Test]
         public void EachKind_IsNumberedInTheOrderItIsMet()
         {
@@ -625,6 +943,11 @@ namespace OrbitalAnte.Tests
             log.Points(75f, 1, "CreatureKill", "KILL", 140, true, "Awarded", 0, "creature:Moon.land1");
             log.Slips(strider, 2);
             log.WakeFrame(strider, 9.5f, 21.5f, 8.2f, true);
+            var roller = new Thing("roller");
+            log.Woke(76f, roller, "Roller", "Moon", 1, 90f, false);
+            log.CampTurn(77f, roller, "Roller", "Moon", 1, true, false);
+            log.StruckPerson(78f, roller, "Roller", "Moon", 1, 2, false);
+            log.SoldierShotCreature(78.5f, roller, "Roller", "Moon", 1, null);
             log.Shot(80f, "Rifle");
             log.PersonHit(81f, "Rifle", "Left Shin", false, true, false, false, false, 40f);
             log.Spotted(82f, true);
@@ -636,6 +959,71 @@ namespace OrbitalAnte.Tests
             return log;
         }
 
+        /// <summary>
+        /// An Ambusher on a world (Ralph loop pass 14): the times the end of its sand stopped it as it tunnelled after the
+        /// player are counted with it, so a playtest can tell whether the edge of the dunes is felt in play. Never for any
+        /// other animal, nor for a worm in the practice range, which has no sand.
+        /// </summary>
+        [Test]
+        public void AWormOnAWorld_CountsTheTimesItsSandsEdgeStoppedIt()
+        {
+            PlaytestLog log = NewLog();
+            var worm = new Thing("worm");
+            var range = new Thing("range worm");
+            var strider = new Thing("strider");
+            log.Woke(10f, worm, "Ambusher", "Mars", 1, 95f, false);
+            log.Woke(11f, range, "Ambusher", "practice range", 0, 20f, false, true);
+            log.Woke(12f, strider, "Strider", "Mars", 1, 100f, false);
+            log.EdgeStops(worm, 1);
+            log.EdgeStops(worm, 3);
+            log.Finish(100f, RunEnd.Left, "", 1, 0);
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("came up at its sand's edge 3 times, stopped there by the end of the sand", report, "the latest count");
+            Assert.AreEqual(1, Occurrences(report, "sand's edge"), "only the worm on a world");
+            Assert.AreEqual(-1, log.Find(strider).EdgeStops);
+            Assert.AreEqual(-1, log.Find(range).EdgeStops);
+            log.EdgeStops(new Thing("never woken"), 2);
+        }
+
+        /// <summary>
+        /// A worm's runs under the ground after the player (Ralph loop pass 16), and the runs in which the player looked its
+        /// way before it came up: the protocol for its tunnelling sound compares them with the sound on and off
+        /// (<c>AmbusherRules.tunnelHeard</c>). Kept for a worm in the practice range too; never for another animal.
+        /// </summary>
+        [Test]
+        public void AWorm_CountsItsTunnelRunsAfterYou_WhatCameOfThem_AndWhetherItWasHeard()
+        {
+            PlaytestLog log = NewLog();
+            var worm = new Thing("worm");
+            var range = new Thing("range worm");
+            var quiet = new Thing("quiet worm");
+            var strider = new Thing("strider");
+            log.Woke(10f, worm, "Ambusher", "Mars", 1, 95f, false);
+            log.Woke(11f, range, "Ambusher", "practice range", 0, 20f, false, true);
+            log.Woke(11.5f, quiet, "Ambusher", "Titan", 1, 60f, false);
+            log.Woke(12f, strider, "Strider", "Mars", 1, 100f, false);
+            log.TunnelRuns(worm, new TunnelCounts { Heard = true, Runs = 1 });
+            log.TunnelRuns(worm, new TunnelCounts { Heard = true, Runs = 3, Faced = 2, CameUp = 2, Bit = 1, Missed = 1 });
+            log.TunnelRuns(range, new TunnelCounts { Heard = false, Runs = 1, Faced = 1, CameUp = 1, Bit = 1 });
+            log.TunnelRuns(quiet, new TunnelCounts { Heard = true });
+            log.Finish(100f, RunEnd.Left, "", 1, 0);
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("tunnelled after you 3 times (heard): came up at you in 2 (then bit you 1 time, missed 1), lost you in 1, "
+                                  + "you looked its way first in 2", report, "the latest count");
+            StringAssert.Contains("tunnelled after you 1 time (tunnelling sound off): came up at you in 1 (then bit you 1 time, missed 0), "
+                                  + "lost you in 0, you looked its way first in 1", report, "in the practice range too, and with its sound off");
+            Assert.AreEqual(2, Occurrences(report, "tunnelled after you"), "never for a worm that never tunnelled after you");
+            Assert.AreEqual(-1, log.Find(strider).Tunnel.Runs);
+            log.TunnelRuns(new Thing("never woken"), new TunnelCounts { Runs = 2, Faced = 1 });
+        }
+
+        static int Occurrences(string text, string part)
+        {
+            int n = 0;
+            for (int at = text.IndexOf(part, System.StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, System.StringComparison.Ordinal)) n++;
+            return n;
+        }
+
         [Test]
         public void TheReport_HasASectionForEachProtocol_AndCountsNeverPercentages()
         {
@@ -643,7 +1031,7 @@ namespace OrbitalAnte.Tests
             foreach (string heading in new[]
                      {
                          PlaytestReport.Title, "ANTES", "POINTS", "UNLOCKS", "CREATURE WARNINGS", "THE DODGE", "HITS ON CREATURES", "CREATURES MET",
-                         "PEOPLE AND GUNS", "YOUR HURT AND DEATHS", "MUSIC", "EVERY WARNING", "EVERY EVENT",
+                         "CREATURES AND THE CAMPS", "PEOPLE AND GUNS", "YOUR HURT AND DEATHS", "MUSIC", "EVERY WARNING", "EVERY EVENT",
                      })
                 StringAssert.Contains(heading, report);
             Assert.IsFalse(report.Contains("%"), "counts, never percentages");
@@ -882,6 +1270,33 @@ namespace OrbitalAnte.Tests
             StringAssert.Contains("it could not answer you there", PlaytestReport.PayWords(log.Find(away)));
             StringAssert.Contains(Tasks.CreatureTiers.NoPayNote("Maw"), PlaytestReport.PayWords(log.Find(away)));
             StringAssert.Contains("nothing pays for it here", PlaytestReport.PayWords(log.Find(range)));
+        }
+
+        [Test]
+        public void ASightHuntersCalls_AreCounted_WithTheTimeEachGaveBeforeTheWarningAfterIt()
+        {
+            PlaytestLog log = NewLog();
+            var hunter = new Thing("hunter");
+            var quiet = new Thing("quiet");
+            log.Woke(0f, hunter, "Hunter", "Moon", 1, 60f, false);
+            log.Woke(0f, quiet, "Hunter", "Moon", 1, 60f, false);
+            log.Spotted(new Moment(10f, 10f), hunter, "Hunter", "Moon", 1, 31.4f);
+            log.Warning(new Moment(13f, 12.5f), hunter, "Hunter", "Moon", 1, null, WindupStage.None, WindupStage.Winding, 0f, 3f);
+            // A second call whose warning comes too long after it to be said to follow from it.
+            log.Spotted(new Moment(40f, 39f), hunter, "Hunter", "Moon", 1, 12f);
+            log.Warning(new Moment(70f, 39f + PlaytestLog.CallHold + 1f), hunter, "Hunter", "Moon", 1, null, WindupStage.None, WindupStage.Winding, 0f, 3f);
+            log.Spotted(new Moment(5f, 5f), quiet, "Hunter", "Moon", 1, 20f);
+            AnimalRecord a = log.Find(hunter);
+            Assert.AreEqual(2, a.Calls);
+            Assert.AreEqual(31.4f, a.FirstCallFrom, 1e-6f);
+            CollectionAssert.AreEqual(new[] { 2.5f }, a.CallToWarning, "game seconds, and only for a warning within the hold");
+            string words = PlaytestReport.CallWords(a);
+            StringAssert.Contains("saw you and called 2 times (the first 31 m off)", words);
+            StringAssert.Contains("a warning 2.5 s after a call in the middle (soonest 2.5 s, 1 of the calls followed by one within 20.0 s)", words);
+            StringAssert.Contains("saw you and called 1 time (the first 20 m off), no warning within 20.0 s of a call", PlaytestReport.CallWords(log.Find(quiet)));
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains(words, report);
+            StringAssert.Contains("Hunter #1 sees you and calls, 31 m off", report);
         }
 
         [Test]

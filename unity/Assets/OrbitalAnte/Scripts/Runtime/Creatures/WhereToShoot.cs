@@ -228,6 +228,20 @@ namespace OrbitalAnte.Creatures
             return true;
         }
 
+        /// <summary>
+        /// A line that is not a creature's aim line (<see cref="LureLine"/>, Ralph loop pass 13): true if it should show
+        /// at <paramref name="now"/>, which counts it as told, under the same limits (twice ever, <see cref="Gap"/> from any
+        /// line); false otherwise, and then nothing changes.
+        /// </summary>
+        public bool Tell(string key, float now)
+        {
+            if (string.IsNullOrEmpty(key) || _found.Contains(key) || Told(key) >= MostTold) return false;
+            if (now - _lastTold < Gap) return false;
+            _told[key] = Told(key) + 1;
+            _lastTold = now;
+            return true;
+        }
+
         /// <summary>The player hit <paramref name="kind"/>'s weak place. True if that is news (worth remembering).</summary>
         public bool Found(string kind) => !string.IsNullOrEmpty(kind) && _found.Add(kind);
 

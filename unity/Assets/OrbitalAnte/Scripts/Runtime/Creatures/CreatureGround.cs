@@ -113,6 +113,9 @@ namespace OrbitalAnte.Creatures
         public override Vector3 Hold(Vector3 world) => _body.InverseTransformPoint(world);
         public override Vector3 Recall(Vector3 held) => _body.TransformPoint(held);
 
+        /// <summary>Whether a point on the ground is within <see cref="CaveMargin"/> of a cave's air (the built ground spans the hole cut for its mouth).</summary>
+        public bool AtACave(Vector3 onTheGround) => _surface != null && _surface.InCave(SpaceConvert.ToVec3d(_body.InverseTransformPoint(onTheGround)), CaveMargin);
+
         /// <summary>
         /// Whether a step from <paramref name="from"/> (on the ground) to <paramref name="to"/> can be taken, and if so
         /// <paramref name="to"/> is put on the ground there. Refused by the ground (<see cref="StepResult.Ground"/>): ground
@@ -138,7 +141,7 @@ namespace OrbitalAnte.Creatures
             double there = AboveWater(ground);
             if (there < DryMargin && there < AboveWater(from)) return StepResult.Ground;
             // Never into a cave's mouth: the ground found spans the hole cut for it.
-            if (_surface != null && _surface.InCave(SpaceConvert.ToVec3d(_body.InverseTransformPoint(ground)), CaveMargin)) return StepResult.Ground;
+            if (AtACave(ground)) return StepResult.Ground;
             to = ground;
             return StepResult.Taken;
         }

@@ -171,6 +171,7 @@ namespace OrbitalAnte.Items
                 antesCleared = RunEnvelope.UnlockAnte,
                 prompt = "Press " + SouthButton() + ", Enter or click to continue",
                 rarity = prize.rarity,
+                category = item.category,
                 cardTexture = "Card",
                 itemName = item.displayName,
                 kindLine = ItemLook.KindLine(item, prize.rarity, weaponName),
@@ -195,6 +196,33 @@ namespace OrbitalAnte.Items
             Book().KeepTestEnvelope();
             SaveSystem.Save();
         }
+
+        /// <summary>
+        /// Shows the test preview's reveal number <paramref name="step"/> (editor and development builds; Ralph loop pass 16's
+        /// design review): each rarity with each kind of prize an envelope can give at it in turn
+        /// (<see cref="EnvelopeScene.PreviewSteps"/>), drawn and heard as a real reveal and marked as a test, with nothing won
+        /// or saved. False when there is nothing to show.
+        /// </summary>
+        public bool HearReveal(int step, Action whenDone)
+        {
+            if (!TestsAllowed || _screen == null || Showing) return false;
+            List<EnvelopeScene.PreviewReveal> steps = EnvelopeScene.PreviewSteps(Catalog());
+            if (steps.Count == 0) return false;
+            EnvelopeScene.PreviewReveal reveal = steps[((step % steps.Count) + steps.Count) % steps.Count];
+            List<ItemEffect> effects = ItemCatalog.CreateEffects();
+            ItemEffect effect = reveal.rarity == ItemRarity.Celestial && effects.Count > 0 ? effects[step / steps.Count % effects.Count] : null;
+            var prize = new Prize { itemId = reveal.item.id, effectId = effect != null ? effect.id : "", rarity = reveal.rarity };
+            EnvelopeShow show = ShowFor(reveal.item, prize, effect, null, new EnvelopeTicket { serial = 0, fromTest = true });
+            // Nothing was won: the reveal must not say it was added or where it went into use.
+            show.preview = true;
+            show.useLine = "";
+            _screen.UseCard(EnvelopeTextures.Card("Card", reveal.item, reveal.rarity, effect?.colour));
+            _screen.Show(show, whenDone);
+            return true;
+        }
+
+        /// <summary>How many reveals the test preview steps through before it comes round again.</summary>
+        public static int PreviewCount => EnvelopeScene.PreviewSteps(Catalog()).Count;
 
         /// <summary>
         /// Puts the next Celestial effect to use on test items (an every-gun skin, a ship paint, a suit piece), so each

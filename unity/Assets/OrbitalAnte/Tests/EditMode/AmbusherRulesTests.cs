@@ -26,6 +26,12 @@ namespace OrbitalAnte.Tests.EditMode
             /// <summary>How the player moves by themselves, metres a second.</summary>
             public double PlayerVX, PlayerVZ;
             public bool ClearLine = true, ClearAbove = true, Hostile = true;
+            /// <summary>The edge of its ground (its sand on a world): a step under the ground ending further from home is refused.</summary>
+            public double WallAt = double.PositiveInfinity;
+            /// <summary>If set, whether the ground over it is open where it is (in place of <see cref="ClearAbove"/>).</summary>
+            public Func<World, bool> OpenAbove;
+            /// <summary>A step under the ground was refused last frame (said to its brain, as the game does).</summary>
+            public bool Refused;
             public int Bites;
             public double Dragged, FastestMove, MovedOutOfTunnel;
             public AmbusherOrders Last;
@@ -65,13 +71,21 @@ namespace OrbitalAnte.Tests.EditMode
                     PlayerVelocity = held ? Vec3d.Zero : Turned(PlayerVX, PlayerVZ),
                     Noise = Noise,
                     ClearLine = ClearLine,
-                    ClearAbove = ClearAbove,
+                    ClearAbove = OpenAbove != null ? OpenAbove(this) : ClearAbove,
                     Home = Local(HomeX, HomeZ),
+                    Blocked = Refused,
                 };
                 AmbusherOrders orders = Brain.Think(Body, senses, dt);
                 Heading += orders.TurnRate * dt;
                 double s = Math.Sin(Heading), c = Math.Cos(Heading);
                 double mx = (orders.Velocity.X * c + orders.Velocity.Z * s) * dt, mz = (-orders.Velocity.X * s + orders.Velocity.Z * c) * dt;
+                Refused = false;
+                double nx = X + mx - HomeX, nz = Z + mz - HomeZ;
+                if ((mx != 0 || mz != 0) && Math.Sqrt(nx * nx + nz * nz) > WallAt)
+                {
+                    Refused = true;
+                    mx = mz = 0;
+                }
                 X += mx;
                 Z += mz;
                 double moved = Math.Sqrt(mx * mx + mz * mz);
@@ -648,6 +662,97 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.IsTrue(w.RunUntil(x => x.Last.Mode == AmbusherMode.Rise, 8.0));
             Assert.AreEqual(0.0, w.FastestMove, 1e-9, "it did not tunnel");
             Assert.IsFalse(w.Modes.Contains(AmbusherMode.Tunnel));
+        }
+
+        // ------------------------------------------------------------------ after the player or not (Ralph loop pass 14)
+
+        /// <summary>
+        /// A worm the world wakes under the ground with nobody near comes up by itself: never after the player on the way
+        /// (pass 14's Unity review: every rise had counted, so a worm woken 80 m off held the music and the readout in a
+        /// fight while it came up). One that tunnels to someone it follows comes up after them.
+        /// </summary>
+        [Test]
+        public void ComingUpByItself_ItIsAfterNobody_ButComingUpToMeetSomeoneItIs()
+        {
+            var w = new World { PlayerZ = 80.0 };
+            w.Brain.StartUnder();
+            bool rose = false;
+            for (double t = 0; t < 6.0; t += Dt)
+            {
+                w.Step();
+                rose |= w.Last.Mode == AmbusherMode.Rise;
+                Assert.IsFalse(w.Brain.AfterPlayer, w.Last.Mode + " at " + w.Time.ToString("F2") + " s");
+                Assert.IsFalse(w.Brain.Answering);
+            }
+            Assert.IsTrue(rose, "it came up by itself");
+            Assert.AreEqual(AmbusherMode.Lurk, w.Last.Mode);
+
+            var f = new World { PlayerZ = 15.0 };
+            Assert.IsTrue(f.RunUntil(x => x.Last.Mode == AmbusherMode.Tunnel, 8.0));
+            Assert.IsTrue(f.Brain.AfterPlayer, "tunnelling after them");
+            Assert.IsTrue(f.RunUntil(x => x.Last.Mode == AmbusherMode.Rise, 10.0));
+            Assert.IsTrue(f.Brain.AfterPlayer, "coming up to meet them");
+            Assert.IsTrue(f.RunUntil(x => x.Last.Mode == AmbusherMode.Coil, 4.0));
+            Assert.IsTrue(f.Brain.AfterPlayer);
+            Assert.IsTrue(f.Brain.Answering, "rearing at them answers them");
+        }
+
+        /// <summary>
+        /// Someone it holds who is driven off faster than it hauls (the rover), or carried up clear of its ground (caught in
+        /// a low-gravity jump), is let go once its head can no longer be on them (pass 14's design review: its reach followed
+        /// them however far they went, and nothing looked at their height, so a rover driver was bitten for the whole hold at
+        /// any range).
+        /// </summary>
+        [Test]
+        public void SomeoneItHolds_WhoIsDrivenOffOrLiftedClear_IsLetGo()
+        {
+            var w = new World { PlayerZ = 4.0 };
+            Assert.IsTrue(w.RunUntil(x => x.Last.Holding, 4.0));
+            w.Before = x => { if (x.Last.Holding) x.PlayerZ += 8.0 * Dt; };
+            Assert.IsTrue(w.RunUntil(x => !x.Last.Holding, 2.0), "it lets go of someone it cannot keep");
+            Assert.LessOrEqual(w.Distance, w.Rules.strikeRange + AmbusherBrain.GripGap + AmbusherBrain.LetGoBeyond + 0.2,
+                "no further off than its head reaches, and a little more");
+            Assert.AreEqual(AmbusherMode.Withdraw, w.Last.Mode);
+            double hurt = w.Hurt;
+            w.Before = null;
+            w.Run(1.0);
+            Assert.AreEqual(hurt, w.Hurt, 1e-6, "and is not bitten from there");
+
+            var u = new World { PlayerZ = 4.0 };
+            Assert.IsTrue(u.RunUntil(x => x.Last.Holding, 4.0));
+            u.Before = x => { if (x.Last.Holding) x.PlayerY += 3.0 * Dt; };
+            Assert.IsTrue(u.RunUntil(x => !x.Last.Holding, 2.0), "it lets go of someone lifted clear of it");
+            Assert.LessOrEqual(u.PlayerY, AmbusherBrain.TooHigh + AmbusherBrain.LetGoAbove + 0.1);
+
+            // Held on the level and standing still, it keeps them for the whole hold as before.
+            var k = new World { PlayerZ = 4.0 };
+            Assert.IsTrue(k.RunUntil(x => x.Last.Holding, 4.0));
+            double began = k.Time;
+            Assert.IsTrue(k.RunUntil(x => !x.Last.Holding, 10.0));
+            Assert.AreEqual(k.Rules.holdSeconds, k.Time - began, 0.1);
+        }
+
+        /// <summary>
+        /// Stopped under the edge of its ground where it cannot come up (the edge of its sand with a rock over it): it gives
+        /// up on them after <see cref="AmbusherBrain.GiveUpStopped"/> seconds, goes home under the ground and comes up there,
+        /// after nobody (pass 14's design review: it had tried at the edge for as long as they stood there).
+        /// </summary>
+        [Test]
+        public void StoppedWhereItCannotComeUp_ItGivesUpOnThem_GoesHome_AndComesUpThere()
+        {
+            var w = new World { PlayerZ = 15.0, WallAt = 5.0 };
+            w.OpenAbove = x => x.FromHome < 4.0;
+            Assert.IsTrue(w.RunUntil(x => x.Last.Mode == AmbusherMode.Tunnel, 8.0));
+            Assert.IsTrue(w.Brain.AfterPlayer, "tunnelling after them");
+            Assert.IsTrue(w.RunUntil(x => x.Refused, 3.0), "stopped at the edge of its ground");
+            double stopped = w.Time;
+            Assert.IsTrue(w.RunUntil(x => !x.Brain.AfterPlayer, 4.0), "it gives up on them");
+            Assert.AreEqual(AmbusherBrain.GiveUpStopped, w.Time - stopped, 0.6);
+            Assert.AreEqual(AmbusherMode.Tunnel, w.Last.Mode, "and heads home under the ground");
+            Assert.IsTrue(w.RunUntil(x => x.Last.Mode == AmbusherMode.Rise, 4.0), "it comes up where it can");
+            Assert.Less(w.FromHome, 4.0);
+            Assert.IsFalse(w.Brain.AfterPlayer, "up by itself, after nobody");
+            Assert.AreEqual(0.0, w.Hurt, "nobody was struck");
         }
 
         // ------------------------------------------------------------------ the model

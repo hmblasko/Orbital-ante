@@ -4,8 +4,12 @@ using OrbitalAnte.Core;
 
 namespace OrbitalAnte.Creatures
 {
-    /// <summary>The creatures that live on the ground of the worlds (the swimmers live in the seas: <see cref="SeaField"/>).</summary>
-    public enum LandKind { Strider, Sprinter, Roller, Screamer }
+    /// <summary>
+    /// The creatures that live on the ground of the worlds (the swimmers live in the seas: <see cref="SeaField"/>). The
+    /// first four are spread by each world's <see cref="LandMix"/>; the Ambusher lives only in the sand, in burrows of its
+    /// own (<see cref="BurrowField"/>, Ralph loop pass 14). New kinds go on the end.
+    /// </summary>
+    public enum LandKind { Strider, Sprinter, Roller, Screamer, Ambusher }
 
     [Serializable]
     public sealed class LandFieldRules
@@ -37,6 +41,13 @@ namespace OrbitalAnte.Creatures
         /// <summary>The most land creatures present at once. The Steam Deck's limit, not the design's.</summary>
         public int liveCap = 2;
         /// <summary>
+        /// With every place taken, an Ambusher lying in wait after nobody gives its place to a lived-in haunt nearer the
+        /// player than it by this (metres; Ralph loop pass 15, as a cave's animal gives way, <c>CaveFieldRules.giveWayBy</c>),
+        /// and only out of their sight (<see cref="LandField.GivesWay"/>): a worm far off with nothing to do never keeps a haunt
+        /// the player is walking toward empty.
+        /// </summary>
+        public float giveWayBy = 20f;
+        /// <summary>
         /// More of them each ante: this share of the haunts is lived in at the first ante, and every one from
         /// <see cref="allFromAnte"/>, in even steps between (a haunt lived in at one ante is lived in at every later one).
         /// </summary>
@@ -50,8 +61,31 @@ namespace OrbitalAnte.Creatures
         /// </summary>
         public float stepOver = 0.3f, striderStepOver = 1.2f;
 
+        /// <summary>Untick to leave the sand empty (Ralph loop pass 14): the Ambusher's burrows (<see cref="BurrowField"/>).</summary>
+        public bool burrowsInSand = true;
+        /// <summary>One burrow for every this many square metres of sand on a world (Mars has about 0.4 square kilometres of it).</summary>
+        public float sandPerBurrow = 60000f;
+        public int mostBurrows = 12;
+        /// <summary>
+        /// How sandy ground must be to be the Ambusher's: the share of their height the dunes are drawn at there
+        /// (<see cref="Planets.PlanetTerrain.Sand"/>). It burrows, tunnels and comes up only where the ground is this sandy.
+        /// </summary>
+        public float sandAtLeast = 0.5f;
+        /// <summary>A burrow has sand all round it this far off (metres), so it has somewhere to come up round its hole.</summary>
+        public float sandAround = 8f;
+        /// <summary>
+        /// The steepest sand (rise over run) a burrow is dug in and the Ambusher comes up through: it lies along the ground it
+        /// strikes over, leaning at most about this much, and a dune's slip face is steeper.
+        /// </summary>
+        public float burrowSlope = 0.5f;
+        /// <summary>No two burrows nearer than this (metres over the ground): each worm's sand is its own (it roams 30 m from its hole).</summary>
+        public float burrowSpacing = 70f;
+        /// <summary>No burrow nearer the haunt of another land creature than this (metres over the ground), so two fights never start on top of each other.</summary>
+        public float burrowClear = 60f;
+
         public float StepOverFor(LandKind kind) => kind == LandKind.Strider ? striderStepOver : stepOver;
 
+        /// <summary>The steepest ground a kind walks over. The Ambusher walks nowhere: it goes under the sand, wherever the sand lies.</summary>
         public float SlopeFor(LandKind kind)
         {
             switch (kind)
@@ -59,7 +93,8 @@ namespace OrbitalAnte.Creatures
                 case LandKind.Strider: return striderSlope;
                 case LandKind.Sprinter: return sprinterSlope;
                 case LandKind.Roller: return rollerSlope;
-                default: return screamerSlope;
+                case LandKind.Screamer: return screamerSlope;
+                default: return 0f;
             }
         }
     }
@@ -92,6 +127,7 @@ namespace OrbitalAnte.Creatures
         public int Total => Math.Max(0, Strider) + Math.Max(0, Sprinter) + Math.Max(0, Roller) + Math.Max(0, Screamer);
         public bool Any => Total > 0;
 
+        /// <summary>A kind's weight. The Ambusher has none: it is not spread by the mix but lives wherever the sand is.</summary>
         public int Of(LandKind kind)
         {
             switch (kind)
@@ -99,7 +135,8 @@ namespace OrbitalAnte.Creatures
                 case LandKind.Strider: return Math.Max(0, Strider);
                 case LandKind.Sprinter: return Math.Max(0, Sprinter);
                 case LandKind.Roller: return Math.Max(0, Roller);
-                default: return Math.Max(0, Screamer);
+                case LandKind.Screamer: return Math.Max(0, Screamer);
+                default: return 0;
             }
         }
 
@@ -181,6 +218,7 @@ namespace OrbitalAnte.Creatures
                 case LandKind.Strider: return WalkerLayout.Strider.Model;
                 case LandKind.Sprinter: return WalkerLayout.Sprinter.Model;
                 case LandKind.Roller: return RollerLayout.Model;
+                case LandKind.Ambusher: return AmbusherLayout.Model;
                 default: return ScreamerLayout.Model;
             }
         }
@@ -204,17 +242,61 @@ namespace OrbitalAnte.Creatures
         }
 
         /// <summary>The share of a world's haunts lived in at an ante (0 before the first).</summary>
-        public static double ShareAt(LandFieldRules rules, int ante)
+        public static double ShareAt(LandFieldRules rules, int ante) => rules == null ? 0 : AnteShare(rules.firstAnteShare, rules.allFromAnte, ante);
+
+        /// <summary>
+        /// The share of haunts lived in at an ante, for the land and the caves alike: <paramref name="firstShare"/> at the
+        /// first ante, every one from <paramref name="allFromAnte"/>, in even steps between; 0 before the first.
+        /// </summary>
+        public static double AnteShare(double firstShare, int allFromAnte, int ante)
         {
-            if (rules == null || ante < 1) return 0;
-            int all = Math.Max(1, rules.allFromAnte);
+            if (ante < 1) return 0;
+            int all = Math.Max(1, allFromAnte);
             if (ante >= all) return 1;
-            double first = Math.Max(0, Math.Min(1, rules.firstAnteShare));
+            double first = Math.Max(0, Math.Min(1, firstShare));
             return first + (1 - first) * (ante - 1) / (all - 1);
         }
 
         /// <summary>Whether a haunt's animal is there at an ante. Once it is, it is at every later ante.</summary>
         public static bool Inhabited(LandFieldRules rules, in LandHaunt haunt, int ante) => haunt.Lot < ShareAt(rules, ante);
+
+        /// <summary>
+        /// Out of the player's sight, for giving way: never nearer than this (degrees) to where they look. The corner of their
+        /// view is 57.7 degrees off it on the Deck's 16:10 screen and 59.7 on a 16:9 one at the game's 80 degrees up and down
+        /// (<c>PlayerConfig.fieldOfView</c>), and the rover's widening at speed adds a few more; a wider screen is measured
+        /// (<see cref="OutOfSightFor"/>).
+        /// </summary>
+        public const double OutOfSight = 75.0;
+
+        /// <summary>Degrees past the corner of the view a worm must be to give way (pass 15's design review).</summary>
+        public const double SightMargin = 5.0;
+
+        /// <summary>
+        /// Degrees from the middle of a view to its corner, for a camera <paramref name="verticalFov"/> degrees wide up and
+        /// down and <paramref name="aspect"/> times as wide as it is high.
+        /// </summary>
+        public static double CornerAngle(double verticalFov, double aspect)
+        {
+            double up = Math.Tan(Math.Max(0.0, Math.Min(179.0, verticalFov)) * 0.5 * Math.PI / 180.0), across = up * Math.Max(0.0, aspect);
+            return Math.Atan(Math.Sqrt(up * up + across * across)) * 180.0 / Math.PI;
+        }
+
+        /// <summary>
+        /// Out of the player's sight on the view they have now (pass 15's design review: a 32:9 screen's corner is 72 degrees
+        /// off, 75 with the rover's widening): its corner and <see cref="SightMargin"/>, never nearer than <see cref="OutOfSight"/>.
+        /// </summary>
+        public static double OutOfSightFor(double cornerAngle) => Math.Max(OutOfSight, cornerAngle + SightMargin);
+
+        /// <summary>
+        /// Whether one lying in wait after nobody, <paramref name="itsDistance"/> metres from the player, gives its place among
+        /// those awake to a haunt <paramref name="hauntDistance"/> metres from them (Ralph loop pass 15): further off than the
+        /// haunt by <see cref="LandFieldRules.giveWayBy"/>, and more than <paramref name="outOfSight"/> degrees
+        /// (<see cref="OutOfSightFor"/>) from where they look (<paramref name="fromLook"/>; negative when nobody looks, and then
+        /// it never gives way). A haunt is woken no nearer than <see cref="LandFieldRules.wakeNoNearer"/>, so one gives way only
+        /// from that and this further off: none is seen to go, as none is seen to appear.
+        /// </summary>
+        public static bool GivesWay(LandFieldRules rules, double itsDistance, double hauntDistance, double fromLook, double outOfSight)
+            => rules != null && fromLook > Math.Max(OutOfSight, outOfSight) && itsDistance >= hauntDistance + Math.Max(0.0, rules.giveWayBy);
 
         /// <summary>A haunt's lot from its seed, 0 to 1 (bits of the seed the kind does not use).</summary>
         public static double LotOf(int seed) => (((uint)seed >> 16) & 0x3FF) / 1024.0;
@@ -314,7 +396,10 @@ namespace OrbitalAnte.Creatures
     /// swimmer killed from the shore, and the note says why. Kiting is answering: a creature that follows the player
     /// gains ground on them however fast they back away. A second in which no step was refused and no ground gained
     /// (on its back, out of breath, warning, dragging itself without legs) neither counts nor clears, so a creature's
-    /// own opening never takes its pay away. Plain C#.
+    /// own opening never takes its pay away. While it is after one of the camps' soldiers (Ralph loop pass 10) its steps
+    /// say nothing about the player, so its judgement is kept as it was (<see cref="Busy"/>), and the straight line to the
+    /// player decides as well: a player standing higher above it than that line could be walked, beyond what its strike
+    /// reaches up, is out of its reach (a tower over a fight below never pays; pass 10's design review). Plain C#.
     /// </summary>
     public sealed class LandReach
     {
@@ -326,9 +411,9 @@ namespace OrbitalAnte.Creatures
         public const double Margin = 3.0;
 
         double _kept, _window, _gained;
-        bool _refused;
+        bool _refused, _busy, _lineOut, _couldFollow;
 
-        public bool InReach => _kept < KeptSeconds;
+        public bool InReach => _kept < KeptSeconds && !(_busy && _lineOut);
 
         /// <summary>Seconds it has been kept from the player so far.</summary>
         public double KeptFor => _kept;
@@ -340,9 +425,24 @@ namespace OrbitalAnte.Creatures
         /// <param name="gained">How far it went toward the player since the last step (metres; away is negative).</param>
         /// <param name="reach">How far along the ground its strike reaches (metres).</param>
         /// <param name="climb">How far above or below it its strike reaches (metres).</param>
-        public void Step(bool after, bool refused, double across, double rise, double gained, double reach, double climb, double dt)
+        /// <param name="cannotFollow">
+        /// The player is somewhere it cannot go at all, however near (Ralph loop pass 11: out of a cave creature's cave, or
+        /// held up off its floor): such a frame is never in its reach, whatever it is doing, and a window made only of such
+        /// frames counts as kept. The land creatures never say so, but for the Ambusher in its sand (pass 14: someone with
+        /// none of its sand within its strike, or beyond where it roams).
+        /// </param>
+        /// <param name="nearAnswers">
+        /// Whether being near (within its strike's reach and <see cref="Margin"/>, and its climb) counts as answering. A cave
+        /// creature stopped within the last second says no (Ralph loop pass 11: one at a shaft's mouth, five metres from the
+        /// player across the hole, was near by this measure, and every time it turned back to them the count started again).
+        /// The Ambusher in its sand never does (pass 14: only its strike or ground gained answers). The land creatures always
+        /// say yes.
+        /// </param>
+        public void Step(bool after, bool refused, double across, double rise, double gained, double reach, double climb, double dt,
+                         bool cannotFollow = false, bool nearAnswers = true)
         {
-            if (!after || (across <= reach + Margin && Math.Abs(rise) <= climb))
+            _busy = false;
+            if (!cannotFollow && (!after || (nearAnswers && across <= reach + Margin && Math.Abs(rise) <= climb)))
             {
                 Reset();
                 return;
@@ -350,12 +450,27 @@ namespace OrbitalAnte.Creatures
             _window += Math.Max(0.0, dt);
             _gained += gained;
             _refused |= refused;
+            _couldFollow |= !cannotFollow;
             if (_window < Window) return;
-            if (_gained >= GainLeast) _kept = 0;
+            if (!_couldFollow) _kept += _window;
+            else if (_gained >= GainLeast) _kept = 0;
             else if (_refused) _kept += _window;
             _window = 0;
             _gained = 0;
             _refused = false;
+            _couldFollow = false;
+        }
+
+        /// <summary>
+        /// A frame in which it is after someone else (one of the camps' soldiers): what it was judged before is kept, and
+        /// the player is out of its reach while they stand higher above it than <paramref name="steepest"/> (rise over run,
+        /// the steepest ground it walks; infinity for one that flies) could climb along the ground between them, plus
+        /// <paramref name="climb"/>, how far up its strike reaches.
+        /// </summary>
+        public void Busy(double across, double rise, double climb, double steepest)
+        {
+            _busy = true;
+            _lineOut = !double.IsInfinity(steepest) && rise - Math.Max(0.0, climb) > Math.Max(0.0, steepest) * Math.Max(0.0, across);
         }
 
         public void Reset()
@@ -364,6 +479,9 @@ namespace OrbitalAnte.Creatures
             _window = 0;
             _gained = 0;
             _refused = false;
+            _busy = false;
+            _lineOut = false;
+            _couldFollow = false;
         }
     }
 }

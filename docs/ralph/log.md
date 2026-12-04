@@ -615,3 +615,431 @@ counts are trusted (the report's protocol), and 2 m/s is a guess at what a dodge
 trees, buildings, night or water; the Cave hunter's notice is not read. Not logged: the seat (flight, landings and
 crashes), the suit's air and jet fuel over time, the restless camps' quiet clock, the envelope's reveal. Next pass:
 gap 12, creatures and the camps noticing each other (line 4).
+
+## Pass 10 (3 Dec 2026): creatures and the camps notice each other
+
+**Gap closed:** gap 12. Since pass 8 the Strider, the Sprinter, the Roller and the Screamer live on the worlds' ground,
+mostly within a shot's hearing of a camp, but the two sides ignored each other: claws passed through soldiers and
+soldiers' bullets through creatures.
+
+**Built** (report `docs/reports/creatures-and-camps.md`):
+
+- The rules (`Creatures/CampFightRules.cs`, plain C#): a creature's strike lands on whoever stands in it, soldiers too,
+  by the same reach and never through a wall, spread over a person's fourteen pieces (`PersonBlows`) and handed to the
+  people's own rules (a claw takes the arm or leg it lands on, a roll both legs, two claws to the chest leave a head, a
+  scream close in bursts one); whom a creature is after (`Quarry`: whoever hurt it last, at most one turn every 4 s,
+  out on a world a soldier clearly nearer than the player, else the player); when a squad turns on a creature and when
+  it answers the player first (`SquadFoes`); when a warning at a soldier becomes one at the player (`WarningAim`); and
+  the solid-ground limit (`InPlay`).
+- The Unity side: `CampFight` and `CampSide`, `MannequinCombat.Beasts`, the four creatures' strikes on soldiers and
+  their warnings, soldiers' bullets stopping at them (`Layers.Creature`, `Ballistics.FireFromEnemy`), assists paid as
+  ASSIST (`TaskDirector`), a camp fight beside the player counting as a fight (`LandCreatures.FightNear`).
+- The playtest log counts the design review's protocol: fights with the camps, changes of whom a creature is after,
+  soldiers who answered the player, stray rounds, assist points against the player's own.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: the last full run 3,303 tests, 3,301 passed, 1 skipped (the cabin bake check), 1
+  failed (a test reading the land spawner's fight stamp, which this pass changed on purpose); corrected and its class
+  re-run; the one test added after it ran with this pass's classes, 98 passed. New: `CampFightRulesTests` (24),
+  `CampFightWiringTests` (6), four in `PlaytestLogTests`, one in `LandRulesTests`.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (on this pass's first build; the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: soldiers' bullets hurt all eight kinds and five took them as the player's, a soldier's hit told a
+  creature where the player was, heavy shots at creatures skipped the aim line, hitboxes a frame old, and small ones:
+  applied. A camp fight stopping while the player is aboard is kept and documented.
+- game-designer: squads busy with a creature never answered the player, strikes at soldiers could hurt the player with
+  no arc, pay from a tower over a fight, assists for a glance, a hold too short to strike in, every claw disarming, a
+  squad too quick to kill, a camp fight beside the player not counting as one, a scream pinning a squad: all applied,
+  with its protocol.
+- deck-performance: garbage per walker hit, fights past the solid ground, a Roller checking a walled soldier every frame,
+  every practice range creature looking on one frame: applied. A blow on three bunched soldiers (guessed 1.5 to 5 ms)
+  has its fix in the budget if it measures over 3 ms.
+
+**Scores after:** see `scorecard.md`, pass 10. All stay: line 4 still has gap 13 to close in the cloud.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: soldiers
+taking cover from a creature, a creature hearing a soldier, the other five creatures fighting soldiers, a squad's
+voices on meeting one. Next pass: gap 13, the cave and burrow creatures on the worlds (line 4).
+
+
+## Pass 11 (3 Dec 2026): the Blind stalker in the cave networks
+
+**Gap closed:** gap 13 in part. The worlds' cave networks had camps and darkness but no animal; the Blind stalker,
+built from the olm for the caves, fought only in the practice range.
+
+**Built** (report `docs/reports/cave-creatures.md`):
+
+- The rules (`Creatures/CaveRules.cs`, plain C#): where it lives (`CaveField`: the deepest dark room of each network
+  with no camp, no skylight and no way in; one number a network from the world's own stream; half the lairs lived in at
+  ante 1, all from ante 3); a step on the network's own floor (`CaveStep.Try`: no floor, a wall, too steep, a lip too
+  deep); whether someone is in the cave (`InCave`) or somewhere it cannot follow (`OffFloor`); a lunge's straight line
+  by its own room (`LungeClear`); and when a lone walker keeps its step (`KeepsStep`).
+- The Unity side: `CaveCreatures` wakes the nearest lived-in lair within 70 m once its walls are built, never in the
+  player's view, never while they are aboard, one at a time (one lying still gives way to a lair 20 m nearer), puts it
+  away beyond 110 m and gives it its credit (tier 2, `TaskIds.CaveCreature`). The stalker walks the cave with a footing
+  of its own (`CaveFooting.OneWalker`), its whole network its range, hears only someone in the cave's air, bites someone
+  lying flat (`CombatWorld.PlayerEyeHeight`), never lunges at the floor under someone held up, and joins pass 10's camp
+  fight (`Layers.Creature`, `CampSide`, its bite on soldiers). Its kill pays only while it could answer the player
+  (`LandReach`, with `cannotFollow`, `StalkerBrain.GaveUp` and `nearAnswers` for the caves). The music and the fight
+  hold hear it; the playtest log counts it like the land creatures.
+- Found while testing, in the networks themselves (`Planets/CaveNetwork.cs`): every way in left its room by a ledge of 1
+  to 3 m (the climb began in the room's middle, and every stretch's round end kept a level floor under the next one's
+  climb); a fifth of the ways in ran over or under another passage. Both fixed: a way in stays level under its room's
+  dome, a round end's floor follows the passage's planned floor (`PlannedFloor`), and ways in are clash-checked like
+  every other passage. This changes the caves of old seeds (37 of 173 networks on 40 seeds got a different way in, 6
+  moved).
+- The route planner: the same answers with no garbage and fewer sums (the start and the look-ahead tried in order, the
+  first answer taken), fields let go one at a time, and every plan inside `OA.Cave.Plan`.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,331 tests, 3,330 passed, 1 skipped (the cabin bake check). New: `CaveCreatureTests`
+  (24), three in `CaveNetworkTests`, and additions to `CampFightWiringTests`, `CreatureKillTests` and
+  `CreatureFightTests`.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- game-designer: the 28 m leash (the whole network is its range now), the pay just outside a way in, hovering over it,
+  the view check at every distance and giving way to a nearer lair: applied. A stalker hearing soldiers who fire: deferred
+  (pass 10's open item).
+- unity-reviewer: a player lying prone never bitten, the pay's count never finishing at a shaft or a way in, the skin
+  parting on banks, laid off the real floor, no budget line, a stale comment: applied. The second was found to need more
+  once a test walked it to six shafts' mouths.
+- deck-performance: plan spikes, plans for its own moves, garbage on plan frames, waking for a fly-over: applied. Its
+  pictures read at a run's start: kept (no first-wake stall; the practice range already holds them).
+- The networks' fixes and the shaft's mouth came after the reviews and were measured and tested rather than reviewed
+  again.
+
+**Scores after:** see `scorecard.md`, pass 11. All stay: line 4 still has the Cave hunter and the Ambusher to bring to
+the worlds.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: the Cave hunter
+in the networks and the Ambusher on soft ground (gap 13), the stalker hearing soldiers who fire, a stalker in the old
+single caves. Next pass: the Cave hunter in the cave networks, on pass 11's cave rules (line 4).
+
+## Pass 12 (3 Dec 2026): the Cave hunter in the cave networks
+
+**Gap closed:** gap 13 in part. The cave networks had one animal, the Blind stalker, which hunts by ear; the Cave
+hunter, built from the giant centipede and the brief's cave animal, fought only in the practice range.
+
+**Built** (report `docs/reports/cave-hunter.md`):
+
+- Which animal lives in a network (`CaveField.KindOf`, from the haunt's own seed, apart from the room's pick and the
+  lot, so a stalker's lair, lot and seed are what they were): the hunter in most lava tubes (the Moon and Mars, 0.8), in
+  few karst or ice caves (Earth 0.3, Ganymede 0.2). A lair too small for its body whichever way it lies is the
+  stalker's. A woken animal is laid where its whole body lies in the cave's air (`LieIn`, `BodyFits`).
+- The shared ground (`Creatures/CaveGround.cs`, `ICaveGround`): places held on the floor, the way along the passages,
+  the strike's straight line inside `OA.Cave.Line`, and one step for both kinds that writes nothing when nothing is
+  asked. A stale straight plan is never trusted (`CaveFooting.StraightThere`).
+- The hunter's brain in a cave (`HunterBrain` with a `Ground`): it sees through no rock, from nearer in the dark and from
+  nearer still a crouched or prone player until it has spotted them; calls once as it sees someone afresh
+  (`creature.hunter.spot`, a dry chitter, held to the marks by `qa.py`'s new `calls`); strikes only along a straight
+  line at someone on its own level and never at the floor under someone held up; goes round by the passages to someone
+  over or under it on another level, waiting only where no way leads round; goes on to where it last saw someone, looks
+  about 2.5 s and gives up; takes a shot as one place, where the shot came from; runs back 4 m after a strike and comes
+  again; prowls round its lair, and lies still while nobody is in its cave.
+- Both cave animals' bodies lie on the very path their heads took (`FollowPath`), never dragged through a bend's rock.
+- Its pay follows the stalker's: held up counts only on the jets, for both kinds (`CannotFollow`, `PlayerOnJets`), so a
+  kill late in a jump over it pays. The camps: it sees soldiers through the network's rock and its looks never fall on
+  its own look's frame. The playtest log counts its calls and the time from a call to its warning.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,362 tests, 3,361 passed, 1 skipped (the cabin bake check), before the pass's two
+  last fixes; after them the classes they touch were run again, 144 of 144. New: `CaveHunterTests` (30, in the same
+  class as `CaveCreatureTests`, on the real networks), and additions to `CaveCreatureTests` (every length of the
+  stalker's body checked against the rock), `CampFightWiringTests`, `CreatureKillTests` and `PlaytestLogTests`.
+- `tools/audio/qa.py`: PASS, the call against every mark.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- game-designer: a hit gave it the player's live place through the rock (now one place, where the shot came from), it
+  was silent until it reared (its call), which kind lives where was a coin flip (by the kind of cave), it stopped looking
+  on arrival (it looks about), a jump on the Moon could cost a kill's pay (only the jets count): applied. A skitter of its
+  legs: deferred (a voice that follows it, judged against the music on the Deck). Its aim and the stalker's tell, both a
+  double click, are 7.8 to 8.4 apart by `qa.py`: for the ear on the Deck. Shot from outside a way in, it paces in the
+  mouth for 24 s: a question for the playtest.
+- unity-reviewer: a prone player never bitten, its body in the rock, the game and the tests disagreeing on its sight in
+  the dark, a stale straight plan, a resting root written every frame, hitboxes lagging in the dark, a rear at its own
+  feet in the practice range: applied (the first measured with no fault on the walls as built, and kept as the safer
+  line).
+- deck-performance: it never rested cheaply, four quarter-second checks on one frame, wake checks with the slot full:
+  applied. The run-back search, a wake in one frame and up to four plans a second: kept, each with its marker and what
+  to try if the Deck says it is dear (the budget's "Cave creatures").
+- Two faults came after the reviews and were measured and tested rather than reviewed again: under a shaft it stared up
+  at someone for good where the stalker went round and bit (now it bites at the same three shafts' mouths as the
+  stalker, and is kept at the same three), and 4 of 520 lairs on six seeds were too small for its body (now the
+  stalker's).
+
+**Scores after:** see `scorecard.md`, pass 12. All stay: line 4 still has the Ambusher on soft ground and the stalker
+hearing soldiers who fire.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: the hunter's
+drop from a cave roof and the skitter of its legs (the brief), the Ambusher on soft ground (gap 13), the stalker hearing
+soldiers who fire (gap 12), either kind in the old single caves. Next pass: the stalker hearing soldiers who fire (a
+plan to lure it into a camp, pass 11's design review), or the Ambusher on soft ground if the terrain can say where the
+ground is soft; whichever can be finished properly in one pass.
+
+## Pass 13 (3 Dec 2026): the Blind stalker hears the camps' guns
+
+**Gap closed:** gap 12 for the stalker. Blind, it went only for a soldier who had shot it: a gunfight in the next room
+meant nothing to an animal that hunts by ear, so a player could not set it on a camp on purpose (pass 11's design
+review: "so a player can plan to lure it into a camp").
+
+**Built** (report `docs/reports/stalker-hears-gunfire.md`):
+
+- `CampEar` (plain C#): a soldier's shot in its cave is as loud to it as the player's own and heard as long (the suit's
+  `StanceRules.shotHeard` 2.0 and `shotLoudFor` 1.5 s, one dial for both); between shots a soldier is as loud as
+  `soldierNoise` 1.5; it goes on after a soldier it has stopped hearing for `soldierMemory` 6 s, to where it last heard
+  them. Pass 10's `Quarry` decides with "sees" read as "hears", so the nearest sound wins (`QuarryView.NoticeRange`).
+- `CampSide` by ear (`Ear`, `HeardIn`, `Listen` inside `OA.Cave.Ear`), set only for a stalker on a cave network; only
+  soldiers in its cave's air are heard, through the rock between rooms. `MannequinCombat.LastShotAt` is stamped before
+  the round flies. `StalkerBrain.Hears` and `Feels` are its think's own sums, asked of the player's senses every frame.
+- From the reviews: the click is the player's alone (after a soldier its gills kick silently); the player touching it
+  beats every hold and grudge (`QuarryView.PlayerFelt`), never a strike under way; the first lure names the rule once
+  over the crosshair (`LureLine`, `AimLines.Tell`, `CombatWorld.CreatureLured`, `HitMarker`), with the aim lines'
+  limits; between looks a soldier picked out is let go once their shot is no longer heard; every shot that hurts it is
+  judged by ear at once; one sum for one who is both hurter and quarry.
+- The playtest log counts turns by ear (`TurnsByEar`), fights begun that way (`BeganByEar`), lures and how each ended
+  (`Lures`, `LuresOnSoldier`, `LuresBack`), hurts by its kind within 10 s of a lure (`HurtAfterLure`) and the line's
+  showings (`LureLinesShown`).
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,378 tests, 3,377 passed, 0 failed, 1 skipped (the cabin bake check), after the pass's last fixes. New: `CaveEarTests` (7, in the same class as `CaveCreatureTests`, on the real
+  networks: 32 of 32 gunfights bitten, 16 of 16 over a roof never heard, 32 of 32 short gunfights bitten (18 from past
+  30 m), 18 of 18 lone marksmen, 46 of 46 lures, 12 of 12 nearer players kept, 32 of 32 players in its way bitten where
+  the hold alone walked past all 32, its hearing its brain's own sum on 1,800 senses), and additions to
+  `CampFightRulesTests` (4), `CampFightWiringTests` (2), `PlaytestLogTests` (2) and `WhereToShootTests` (1).
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: the tests' gunfights went on at nobody where the game's soldiers fire only at what they see (now
+  short gunfights too, in their own test and the lure test, and hide-and-wait in the protocol); the click went off for
+  soldiers; a turn could land on a shot no longer heard; a repeat shooter was judged late; two nits: all applied.
+- game-designer: the rule is right and small, a tactic not a farm. The click no longer meant "it has your place", a
+  touch during a lure was a coin flip, nothing named the rule: applied. Numbers and the trade-off: kept. A soldier
+  outside the cave who shoots it is now ignored: kept on purpose and written down. The protocol's counts: applied in
+  part (lures, how they ended, hurts soon after, the line); why a lure ended, the stance and planned lures are read off
+  the event lines.
+- deck-performance: no garbage, under 1 µs a frame; one sum for one soldier who is both, and the marker `OA.Cave.Ear`:
+  applied. Bites on squads more often, up to 13 sums a look, a sum a hurting shot, looks sharing frames: kept, each with
+  what to try if the Deck says it is dear (the budget's "Cave creatures").
+
+**Scores after:** see `scorecard.md`, pass 13. All stay: line 4 still has the Ambusher on soft ground, now the last
+piece of it that can be built in the cloud.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: the Cave
+hunter or the land creatures hearing soldiers (they see them), the stalker hearing soldiers who are not fighting, the
+Ambusher on soft ground (gap 13), the hunter's drop from a cave roof and the skitter of its legs. Next pass: the Ambusher
+on soft ground, if the terrain's own sums (its soil on gentle ground, its dunes) can say where the ground is soft within
+one pass; otherwise the biggest piece of line 3 or 6 that can be closed without the Deck, or the report that the loop
+has done what it can on paper.
+
+## Pass 14 (3 Dec 2026): the Ambusher lives in the sand
+
+**Gap closed:** gap 13 for the Ambusher. It lived only in the practice range, because the worlds had no "soft ground"
+(the brief) for it to live in. The terrain's own sums can say where it is: sand is where the dunes are drawn.
+
+**Built** (report `docs/reports/ambusher-in-the-sand.md`):
+
+- `PlanetTerrain.Sand` and `TerrainPoint.Sand`: the share of their height the dunes are drawn at, from the dune country
+  of a world's profile (handed out of the height sum, so the sand and the dunes never disagree) or a stamped field of
+  sand (`IsSandField`: barchan, linear and star dunes, sand seas); plain C#, safe on any thread, no garbage. Mars,
+  Titan and inside Saturn have dune country (a quarter to a third of their ground), Earth only its dune fields.
+- `BurrowField` (plain C#): one burrow for every `sandPerBurrow` 60,000 square metres of sand, at most `mostBurrows` 12,
+  on sand at least `sandAtLeast` 0.5 with sand `sandAround` 8 m off on four sides, no steeper than `burrowSlope` 0.5,
+  dry, clear of caves, 70 m apart, 60 m from the other haunts, 80 m from camps and bases, 250 m from the pad; a seeded
+  stream of their own (`land.burrows.<world>`), after the other haunts in the list so none moves or is renumbered; lived
+  in by the haunts' rule. Found on the haunts' patient job by `LandCreatures`, which wakes a worm buried
+  (`StartUnder`, `ClearSand`).
+- `BurrowGround`: it moves, comes up and strikes only in its sand, so the edge of the sand is the edge of its world;
+  tunnelling after someone off its sand it comes up at the edge, and stopped where it cannot come up it gives up and
+  goes home. `Ambusher` on a world: `Footing`, `Burrow`, `Steepest`, `Credit`, `Move` in its sand, `ClearAbove` by the
+  terrain's sums, the drag through `Astronaut.Carry`.
+- `BurrowReach` (its pay, on `LandReach`): someone it could never come up and strike (no sand within its rear range,
+  4.3 m, of their feet; beyond where it roams; perched over 1 m up on something or on their jets) is somewhere it cannot
+  follow; only its own fight answers; out of reach after 4 s, and the note says IT CANNOT LEAVE ITS SAND · NO PAY OUT
+  OF REACH (`CreatureTiers.SandBound`).
+- From the reviews: the hold lets go of someone driven off or lifted clear, and the suit is carried in the air too
+  (never upward); one rear range for its warning and its pay; a worm that comes up by itself is after nobody
+  (`AfterPlayer`, `Hunting`); the player's place in its parent's space; the heap swells from flat; the hold survives a
+  pause; its pictures only when it lives in the sand; hitboxes synced only within 30 m; the sand looked at first in the
+  burrow search. And the sand's colour (`ColorAt`): the world's own sand-field colours at their strengths, at least 0.2
+  lighter or darker than the ground it lies on, bleached toward a pale grey where pale sand cannot be made paler, coming
+  in over a few metres round sand 0.5, so the edge of its world can be seen from the ship and from the dunes' edge.
+- The playtest log: its footing and sight, its notice by `Hunting`, and for each worm on a world how often it came up at
+  its sand's edge, stopped there (`EdgeStops`).
+- `tools/terrain_view sand <body> [seed]`: places on the edge of a world's sand to point a camera at.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,398 tests, 3,397 passed, 0 failed, 1 skipped (the cabin bake check), after the pass's last fixes. New: `AmbusherInTheSandTests` (16, on the real terrain of Mars, Titan,
+  Saturn and Earth at three seeds: the sand is the dunes to 1e-5; burrows Mars 7, 7, 6, Titan 2, 2, 2, Saturn 12, 12, 12,
+  Earth 2, 1, 3; a player 2.2 m and 4 m past the edge struck on all four worlds, 5.4 to 8.7 s in, and it never leaves its
+  sand; a player on the rock 4.5 to 7.6 m past the edge, or perched 1.5 m up, never struck and out of reach from
+  4.00 s; the sand's colour a typical colour difference of 9.0 to 32.2 at 23 edges, coming in over 0.3 to 4 m at most),
+  three in `AmbusherRulesTests` (coming up by itself is after nobody; driven off or lifted clear it lets go; stopped
+  where it cannot come up it gives up and goes home), and additions to `CreatureKillTests` and `PlaytestLogTests`. The
+  realism rules still hold with the sand's colour.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+- `tools/terrain_view`: before and after pictures of the sand's edge on Mars, Titan and Earth (`ralph/pass14/` in the
+  project's files; not Unity screenshots).
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: rising by itself counted as hunting; the player's place in world space; the heap popped in; the drag
+  only on the ground; a pause could drop the hold: all applied. The far copy over budget (6,395 against 4,800): kept and
+  written down.
+- game-designer: the rule is right (the dunes are a visible choice of route), the warning holds. The hold never let go,
+  the pay judged reach by its strike and a metre more (a player 4.3 to 5.6 m off on the rock, or 1 m up, was in reach and
+  never struck), the edge of its world could not be seen: all applied (the edge by the sand's colour; stones left off
+  the sand in the shader not built). The camps: pass 15's first item. The shared cap: giving way not built; the endless
+  tunnelling at a blocked edge fixed. Hopping on Titan: a Deck question.
+- deck-performance: no garbage a frame; the sand 0.1 to 2.7 µs; the height sum unchanged. Pictures gated, hitbox sync
+  within 30 m, the sand before the height in the search, the cheap reach test first: applied. The death's 26 pieces, the
+  pose while waiting, the buried checks and keeping the reach answer: kept, each with what to try if the Deck says it is
+  dear (the budget's "The Ambusher in the sand").
+
+**Scores after:** see `scorecard.md`, pass 14. Line 2 stays 8: the design review would have taken a point for an edge
+the player could not see, and the sand's colour closes it. Line 4 stays 7 until the worm fights the camps.
+
+**Left open:** nothing here has run in Unity or on a Deck, and every number is a first guess. Not built: its fights with
+the camps, giving way within the shared cap, the shader's stones left off the sand, a tunnelling sound, the heap taking
+the ground's colour, the far copy brought to budget, the hunter's drop from a cave roof and the skitter of its legs.
+Next pass: the Ambusher and the camps (pass 10's rules: its strike landing on soldiers, soldiers' bullets stopping at it,
+`ICampFoe`, layer 15), then the report that line 4 is done on paper, or the biggest piece of line 3 or 6 that can be
+closed without the Deck.
+
+## Pass 15 (3 Dec 2026): the Ambusher and the camps
+
+**Gap closed:** gap 13's last cloud piece. The Ambusher was the one creature on the worlds left out of the camps' fight
+(pass 14's design review, finding 4): soldiers' bullets passed through it, its strike and hold were the player's alone,
+and a squad could cross its sand untouched where the player could not. And with both land places taken, a worm lying
+in wait far off kept one while the player walked toward an empty haunt.
+
+**Built** (report `docs/reports/ambusher-and-the-camps.md`):
+
+- Pass 10's rules read by feel: its camp side has a `CampEar` with `Feet` (a soldier walking is the player walking, a
+  shot the player's shot, one standing still silent but at its hole; measured to their feet, `CampSide.ByFeet`); a
+  soldier's `Gait` (`Still`, `Walking`, `Down`), and one off their feet for good is left alone (`CampEar.LeavesAlone`).
+  It feels only soldiers standing where it could come up and strike them (`Ambusher.CanComeTo` as `HeardIn`: the
+  player's own reach test, as standing, never on jets), so a squad on the rock never draws it.
+- Its jaws (`CampFightRules.jaws`) land on whoever is in them; the soldier it struck at is held by the piece they closed
+  on, dragged (`MannequinCombat.HeldByCreature`, `MannequinLocomotion.Drag`) and chewed (`chew`: the shin off on the
+  third beat), let go at `letGoDamage` (six rifle rounds), at 3 s, or when they are gone. Its hitboxes on layer 15,
+  `ICampFoe`, `CampFight.Died`; its warning at a soldier on the visor only once its jaws could reach the player
+  (`JawsAhead`); assists; the lure line; the restless squads that walk into its sand are taken.
+- The squad model (`AmbusherAndASquadTests`, the design review's first finding): the game's soldier, alone and in a
+  squad of three, 256 fights each on the real sand, against its real brain. Before: a lone soldier taken on its first
+  ambush four times in five, a squad losing a man in nearly nine fights in ten, lone fights past a minute. Three rules of
+  its camp side, the player's fight unchanged: soldiers see it as the sand breaks over its head
+  (`AmbusherLayout.SandBreaks`, `AimPoint`); a downed soldier is left alone; it gives the camps up for 20 s after a hold
+  or after eight goes that took nobody (`CampRest`, `campRestSeconds`, `campGoes`, `CampSide.RestUntil`). After: 121 of
+  256 lone soldiers taken on its first ambush, 93 of 256 squads lose a man, no fight over 45 s (the longest 40.9 s).
+- Giving way (`LandField.GivesWay`, `LandCreatures.GiveWay`): with both places taken, a worm lying in wait after nobody,
+  never hurt since it woke, 20 m further than the nearest haunt to wake and out of sight (the live camera's corner of the
+  view plus 5 degrees, never under 75), is put away for it.
+- The playtest log: turns by feel, soldiers held and those on their way, how each hold ended, its rests.
+
+**Checked:**
+
+- `dotnet test tools/rules-tests`: 3,418 tests; on the first full run one failed (pass 12's wiring test pinned the camp
+  side's `LooksNow` line, which now also waits out a rest); brought up to date and re-run with the playtest log tests,
+  57 of 57 passed; so 3,417 pass, 0 fail, 1 skipped (the cabin bake check). New: `AmbusherAndTheCampsTests` (10, on the
+  worm's real brain and the real sand of Mars, Titan, Saturn and Earth: 128 of 128 soldiers walking in taken; one
+  standing still never felt until they fire; the nearest steps win; a soldier firing from where it could never come up
+  never gone after, one just off its sand struck from its edge, 8 of 8; idealised soldiers who step back and shoot never
+  taken, 62 of 64 kill it), `AmbusherAndASquadTests` (3: the lone soldier, the squad of three, the model's figures held to
+  the game's), four in `CampFightRulesTests` (by feel, by ear unchanged, the jaws and the chew, the rest), one in
+  `CampFightWiringTests`, one in `LandRulesTests` (giving way out of sight on the Deck, 16:9 and 32:9), one in
+  `PlaytestLogTests`, and changes to the pass 10, 12 and 14 wiring tests.
+- Runtime compile check: clean apart from the two known `excludeLayers` lines.
+
+**Specialist reviews** (the report's "Reviews" section has all of them by number):
+
+- unity-reviewer: a destroyed held soldier turned the hold onto the player (Unity's fake null); the sand sums for every
+  soldier felt; a slow frame let a held soldier think unheld; the aim point on a rounding edge: all applied.
+- game-designer: the rule is right. The first model's soldier was too strong to say anything: the squad model was built
+  with the game's soldier, came out the other way (the worm too strong), and three camp-side rules brought it inside the
+  reviewer's acceptance; `ambushOff` kept (it would change the player's fight). A crawling soldier felt as walking
+  (applied, then replaced by leaving downed soldiers alone), the lure line shown for it, giving way by the live corner and
+  never once hurt, the chew's six rounds: applied.
+- deck-performance: no garbage a frame. The cheap test before the memory, places kept for the worm's life (16), 66 sand
+  looks a frame between every worm, its own reach look off the camp look's frame, `OA.Sand.Feel` and `OA.Sand.Reach`:
+  applied. A baked grid of reach round each hole: not built (the last resort). The hold's sync and drag ray and giving
+  way's one-think swap: kept (the budget's "The Ambusher and the camps").
+
+**Scores after:** see `scorecard.md`, pass 15. Line 4 goes to 8: every land and cave creature now lives where the brief
+puts it and fights the camps, and what is left for the line waits on the Deck or a playtest's answer (the hunter's drop
+and skitter, soldiers taking cover from creatures, a squad's voices, the sea's surface). Lines now 8/8/6/8/8/7.
+
+**Left open:** nothing here has run in Unity or on a Deck; every number is a first guess set with a model of flat ground
+and no cover, and the model's figures move a long way for a small change in where soldiers first see the worm. Not
+built: the swimmers in the camps' fight, soldiers seeing the heap of a tunnelling worm, a baked reach grid, and pass
+14's list (the shader's stones off the sand, a tunnelling sound, the heap's colour, the far copy to budget). Next pass:
+the biggest piece of line 3 or 6 that can be closed without the Deck (gap 14), or, if none, the report and a request to
+Matthew for a Deck playtest.
+
+## Pass 16 (3 Dec 2026): the sounds the game asked for but never had
+
+**Gap closed:** gap 14's sound, and a wider hole found on the way. Re-scored from the code first: 8/8/6/8/8/7, line 3
+held at 6 by what the cloud cannot do. Before making the worm's tunnelling sound this pass asked whether every sound the
+game names exists. The game plays nothing, and says nothing, for a name its manifest lacks: four creatures asked for
+`gore.pop.limb`, which was never made, so their pieces came off in silence, and the prize envelope's thirteen cues fell
+back to other sounds or to nothing.
+
+**Built** (report `docs/reports/missing-sounds.md`):
+
+- `SoundCoverageTests`: every quoted sound name in the runtime and editor code is looked up in the manifest; a name
+  built from parts needs a test that builds every name it can make (`BuiltFrom`).
+- Creature pieces pop with a person's pop of the piece's size.
+- The prize envelope's eighteen sounds (`tools/audio/sfx/envelope.py`): dry paper, wax and card foley that never rings
+  at the clock's 979, 1629 or 640 Hz; stars on the D pentatonic and six reveals in D, each longer and at least 1 LU louder
+  than the one below, each at least 2.5 from every other reward; a short sound for each kind of prize. Played by
+  `EnvelopeScene.Cues` with the old sounds as fallbacks; a skip plays the prize's own two.
+- The worm heard coming: `creature.ambusher.tunnel` (a 2.4 s loop of churning sand, 59% between 250 Hz and 1.75 kHz)
+  and `Creatures/TunnelSound.cs` (level by its real move from 0.45 held to 1 at pace, eased in and out, pitch with speed,
+  one voice for every worm on the nearest), wired in `Ambusher.HearTunnel` and `QuietTunnel`; the dial
+  `AmbusherRules.tunnelHeard`; the playtest log counts its runs after the player.
+
+**Checked:** the full rule tests after the pass's last fixes: 3,449 tests, 3,448 passed, 0 failed, 1 skipped (the cabin
+bake check); new in this pass: `SoundCoverageTests` (8), `TunnelSoundTests` (13), eight in `EnvelopeLookTests` and one
+in `PlaytestLogTests`. The rules project had been leaving `EnvelopeLookTests` out of the cloud run without a word,
+because a string in one of its source checks named the engine's namespace; rewritten, its 20 tests ran, and CLAUDE.md
+("Verifying without the editor") now says how to see that new tests really ran. The runtime compiles apart from the
+two known `excludeLayers` errors. `tools/audio/qa.py`: PASS, 0 failed, the eight older warnings.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- unity-reviewer: loops kept Unity's default roll-off and never fell silent with distance; a fade-out with no place
+  jumped into the helmet; the grind dipped as it changed worm; a refused envelope sound played its fallback; a skip played
+  the reveal and its kind in one frame; the envelope's sounds stayed in memory all session; the log counted a look only
+  as a run ended. All applied: loops take the one-shots' roll-off and keep their place fading out
+  (`MixMath.LoopKeepsPlace`), `TunnelSound.Takes` hands over by level, `EnvelopeScene.SoundFor` asks
+  `AudioDirector.Has`, `EnvelopeScene.Skip` keeps the gap, the reveals and kinds load as a show opens
+  (`AudioManifest.WarmsAtStart`, `AudioDirector.Warm`), a look is counted at once.
+- game-designer: a rarer prize strained longer and shook harder, so a Legendary was a Celestial's build-up one rattle
+  short (rule 9): every prize now builds up the same until the crack (`Anticipation` 1.0 s, `ShakeStrength`). The
+  tunnelling was heard only in its last metres: full level to 10 m and 6 dB louder, falling away over 0.12 s as it comes
+  up (`RiseFadeOut`) so the heave is heard clear. The kind of prize was lost under the rarer reveals: lifted per rarity
+  (`KindLiftDb`, checked by `qa.py` over every reveal). The Celestial was near silent at its flash: a glass chord struck
+  with it. The Exotic's figure was the new-gun fanfare on the same vibraphone: music box, glass and harp, no vibraphone
+  in any reveal. The protocol could not be run: the F6 preview on the Collection page (27 reveals, nothing won or saved),
+  and the log now says whether the sound was on and what came of each run. Scores: no line moves.
+- deck-performance: no garbage a frame, voices within their caps; the envelope's 4.94 MiB at the start became 1.28
+  (its two prize sounds load as a show opens); a fade-out with no place, the log's faces: applied. Mono foley (0.76 MiB):
+  not done (small once the reveals load when needed, and the paper and wax are placed in stereo).
+
+**Scores after:** see `scorecard.md`, pass 16. No line moves: everything is measured, nothing heard, and line 3's
+blockers stand (the guns, the seat view, nothing of the realism passes seen in Unity). Lines 8/8/6/8/8/7.
+
+**Left open:** nothing here has been heard, in Unity or on a Deck. Gap 14's pictures (the heap's colour, the stones off
+the sand, the far copy) and gap 15 (the launch's heat shimmer, which `LaunchModel.Shimmer` already works out) can still
+be built in the cloud, so the loop goes on. The eight older low-sound warnings wait for the Deck's speakers.

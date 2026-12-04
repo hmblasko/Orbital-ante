@@ -85,6 +85,11 @@ namespace OrbitalAnte.Creatures
         public Vec3d Home, North;
         /// <summary>Something solid is right in front of its snout.</summary>
         public bool Blocked;
+        /// <summary>
+        /// Out on a world (Ralph loop pass 11): the player is somewhere its jaws cannot follow however near, held up off its
+        /// floor (jets) or out of its cave, so it does not lunge at the empty floor under them; it waits.
+        /// </summary>
+        public bool Aloft;
     }
 
     public struct StalkerOrders
@@ -104,6 +109,17 @@ namespace OrbitalAnte.Creatures
         public bool Aware;
         /// <summary>This frame it took a new place from what it heard or felt (its gills kick and it clicks): the player's tell that where they are now is known.</summary>
         public bool Took;
+        /// <summary>
+        /// Its jaws shut this frame (Ralph loop pass 11), whoever is in them: the player, one of the camps' soldiers, or
+        /// nobody. <see cref="Bite"/> is only what it did to whoever its senses were about.
+        /// </summary>
+        public bool Snap;
+        /// <summary>
+        /// Through its warning and its lunge, how far ahead of it (metres along its heading) its jaws will shut: where it
+        /// would aim now while it winds up, where it aimed once it has, what is left of the lunge after that. For the visor,
+        /// when the warning is at someone else (<see cref="WarningAim"/>).
+        /// </summary>
+        public double JawsAhead;
     }
 
     /// <summary>
@@ -127,41 +143,113 @@ namespace OrbitalAnte.Creatures
 
         readonly StalkerRules _rules;
         double _t, _sinceHeard = 100.0, _sinceTaken = 100.0, _sinceLoud = 100.0, _sinceReel = 100.0, _quiet, _lunge, _lungeLeft, _searchTurn = 1.0, _stuck;
-        // The place it has in mind, in metres east and north of home.
+        // The place it has in mind, in metres east and north of home; out on a world, where the world keeps it.
         double _east, _north;
-        bool _hasPlace, _bitten, _locked, _clamped;
+        Vec3d _held;
+        bool _hasPlace, _bitten, _locked, _clamped, _under, _gaveUp;
 
         public StalkerBrain(StalkerRules rules)
         {
             _rules = rules ?? new StalkerRules();
+            Roam = _rules.roamRadius;
         }
 
         public StalkerMode Mode { get; private set; } = StalkerMode.Still;
 
+        /// <summary>
+        /// How far from home along the ground it goes after a sound (metres): <see cref="StalkerRules.roamRadius"/> unless
+        /// whatever woke it says otherwise (Ralph loop pass 11: in a cave network, infinity, the whole network).
+        /// </summary>
+        public double Roam { get; set; }
+
+        /// <summary>
+        /// Out on a world (Ralph loop pass 11), the ground it walks: where places are kept and how it finds its way round
+        /// walls to them. Null in the practice range, where every rule is as it was.
+        /// </summary>
+        public ICaveGround Ground;
+
+        /// <summary>
+        /// The place it has in mind is one it will not or cannot reach: pulled in to where it roams (someone beyond it), or
+        /// straight over or under it on another level. For the pay's judgement (<see cref="LandReach"/>): a step it will not
+        /// take counts as one refused.
+        /// </summary>
+        public bool HeldBack => _hasPlace && (_clamped || _under);
+
+        /// <summary>
+        /// It gave up the place it was after because it could not get there (stopped, or straight over or under it on
+        /// another level) and has been casting about since: still kept from the player, for the pay's judgement. (Ralph loop
+        /// pass 11: every search reset the count, so it never reached four seconds, and a player across a shaft's mouth
+        /// from it was paid for a kill it could never have answered.) Over as it hears a place again or lies still.
+        /// </summary>
+        public bool GaveUp => _gaveUp && Mode == StalkerMode.Search;
+
         /// <summary>From how far it hears someone this loud.</summary>
         public static double HearRange(StalkerRules rules, StalkerBody body, double noise) => rules.hearRange * body.HearShare * Math.Max(0.0, noise);
 
+        /// <summary>
+        /// Whether it hears or feels whoever these senses are about, exactly as <see cref="Think"/> works it out (its snout
+        /// inside <see cref="StalkerRules.senseRange"/>, its ears by <see cref="HearRange"/>; out on a world in the round).
+        /// Ralph loop pass 13: whom it goes for, the player or a soldier it hears firing, asks this of the player's own senses,
+        /// whomever it is after now (after a soldier, its brain's senses are the soldier's).
+        /// </summary>
+        public bool Hears(StalkerBody body, in StalkerSenses senses)
+        {
+            if (body == null || !body.Alive || !senses.Hostile) return false;
+            double distance = Heard(senses).Magnitude;
+            return distance < _rules.senseRange || distance < HearRange(_rules, body, senses.Noise);
+        }
+
+        /// <summary>
+        /// Whether it feels whoever its senses are about against its body (within <see cref="StalkerRules.senseRange"/>,
+        /// as its think feels): the player touching it, which beats every hold and grudge of the camps' fight (Ralph loop
+        /// pass 13's design review).
+        /// </summary>
+        public bool Feels(StalkerBody body, in StalkerSenses senses)
+            => body != null && body.Alive && senses.Hostile && Heard(senses).Magnitude < _rules.senseRange;
+
+        /// <summary>Where the one its senses are about is, for its ears: out on a world in the round, on the flat along the ground.</summary>
+        Vec3d Heard(in StalkerSenses senses) => Ground != null ? senses.Player : new Vec3d(senses.Player.X, 0, senses.Player.Z);
+
         static Vec3d East(Vec3d north) => new Vec3d(north.Z, 0, -north.X);
+
+        /// <summary>The bearing of a point to head for (creature space), 0 straight ahead.</summary>
+        static double Steer(Vec3d to) => to.X * to.X + to.Z * to.Z > 1e-12 ? Math.Atan2(to.X, to.Z) : 0.0;
 
         void Keep(in StalkerSenses s, Vec3d local)
         {
+            if (Ground != null)
+            {
+                // Out on a world: never further from home along the ground than it roams, and kept where the world keeps it.
+                Vec3d off = local - s.Home;
+                double along = Math.Sqrt(off.X * off.X + off.Z * off.Z);
+                _clamped = along > Roam + 0.5;
+                if (along > Roam)
+                {
+                    double k = Roam / along;
+                    local = new Vec3d(s.Home.X + off.X * k, local.Y, s.Home.Z + off.Z * k);
+                }
+                _held = Ground.Hold(local);
+                _hasPlace = true;
+                return;
+            }
             Vec3d d = local - s.Home;
             _north = d.X * s.North.X + d.Z * s.North.Z;
             Vec3d e = East(s.North);
             _east = d.X * e.X + d.Z * e.Z;
             // Never further from home than it roams.
             double far = Math.Sqrt(_east * _east + _north * _north);
-            _clamped = far > _rules.roamRadius + 0.5;
-            if (far > _rules.roamRadius)
+            _clamped = far > Roam + 0.5;
+            if (far > Roam)
             {
-                _east *= _rules.roamRadius / far;
-                _north *= _rules.roamRadius / far;
+                _east *= Roam / far;
+                _north *= Roam / far;
             }
             _hasPlace = true;
         }
 
         Vec3d Recall(in StalkerSenses s)
         {
+            if (Ground != null) return Ground.Recall(_held);
             Vec3d e = East(s.North);
             return new Vec3d(s.Home.X + s.North.X * _north + e.X * _east, 0, s.Home.Z + s.North.Z * _north + e.Z * _east);
         }
@@ -171,6 +259,7 @@ namespace OrbitalAnte.Creatures
             Mode = mode;
             _t = 0.0;
             _stuck = 0.0;
+            _gaveUp = false;
         }
 
         /// <summary>A gill has been shot off: it reels (not twice running). True if it did.</summary>
@@ -182,10 +271,25 @@ namespace OrbitalAnte.Creatures
             return true;
         }
 
+        /// <summary>
+        /// Keeps only what the player's own hit told it (Ralph loop pass 11, as the other creatures of the camps' fight do):
+        /// leaving one of the camps' soldiers for the player, the place it has in mind is where the soldier was, never
+        /// where the player is, so it is let go, unless the player hurt it just now (<paramref name="sincePlayersHurt"/>
+        /// seconds ago, inside <see cref="Fresh"/>), which is what turned it. It hears the player again as before.
+        /// </summary>
+        public void Calm(double sincePlayersHurt)
+        {
+            if (sincePlayersHurt < Fresh) return;
+            _hasPlace = false;
+            _sinceHeard = Math.Max(_sinceHeard, Fresh);
+            _sinceLoud = Math.Max(_sinceLoud, _rules.rushSeconds);
+            if (Mode == StalkerMode.Listen || Mode == StalkerMode.Stalk || Mode == StalkerMode.Rush) Enter(StalkerMode.Search);
+        }
+
         /// <summary>It has been hurt by someone at this place (creature space): pain tells it where, as a shot would.</summary>
         public void Hurt(in StalkerSenses senses, Vec3d from)
         {
-            Keep(senses, new Vec3d(from.X, 0, from.Z));
+            Keep(senses, Ground != null ? from : new Vec3d(from.X, 0, from.Z));
             _sinceHeard = 0.0;
             _sinceLoud = 0.0;
             if (Mode == StalkerMode.Still || Mode == StalkerMode.Search || Mode == StalkerMode.Return || Mode == StalkerMode.Stalk) Enter(StalkerMode.Rush);
@@ -209,8 +313,10 @@ namespace OrbitalAnte.Creatures
             _sinceReel += dt;
 
             // ---- what its ears and its snout tell it
-            var flat = new Vec3d(senses.Player.X, 0, senses.Player.Z);
-            double distance = flat.Magnitude;
+            bool routed = Ground != null;
+            // Out on a world it hears and feels in the round: someone on the level above is further off than they are along the ground.
+            Vec3d heard = Heard(senses);
+            double distance = heard.Magnitude;
             bool feels = senses.Hostile && distance < _rules.senseRange;
             bool hears = senses.Hostile && distance < HearRange(_rules, body, senses.Noise);
             bool aware = feels || hears;
@@ -225,19 +331,26 @@ namespace OrbitalAnte.Creatures
                 {
                     // (Feeling, it knows all the time; the tell is only given at its hearing's beat.)
                     if (_sinceTaken >= _rules.hearEvery || !_hasPlace) orders.Took = true;
-                    Keep(senses, flat);
+                    Keep(senses, heard);
                     if (orders.Took) _sinceTaken = 0.0;
                 }
             }
             bool fresh = _sinceHeard < Fresh;
             Vec3d place = _hasPlace ? Recall(senses) : Vec3d.Zero;
             double placeDistance = place.Magnitude;
+            // How far off along the ground (a lunge goes along it); on the flat ground of the practice range the same.
+            double across = routed ? Math.Sqrt(place.X * place.X + place.Z * place.Z) : placeDistance;
             double bearing = placeDistance > 1e-6 ? Math.Atan2(place.X, place.Z) : 0.0;
             double reach = _rules.lungeReach * body.LungeShare;
+            _under = false;
 
+            // Out on a world, a place straight over or under it on another level is out of its reach where it stands: it
+            // goes round by the passages if they lead there, and if they bring it no nearer it is as good as kept from it.
+            if (routed && _hasPlace && (Mode == StalkerMode.Stalk || Mode == StalkerMode.Rush))
+                _under = across < 1.5 && Math.Abs(place.Y) > 1.6;
             // Something solid in the way: the Unity side says so on the frames it refused a step, which is about every
             // other one, so the time is counted up quickly and down slowly.
-            _stuck = Math.Max(0.0, _stuck + (senses.Blocked ? dt : -0.25 * dt));
+            _stuck = Math.Max(0.0, _stuck + (senses.Blocked || _under ? dt : -0.25 * dt));
             bool stuck = _stuck >= _rules.stuckSeconds * 0.375;
 
             double TurnTo(double angle, double rate)
@@ -269,19 +382,24 @@ namespace OrbitalAnte.Creatures
                     bool rush = Mode == StalkerMode.Rush;
                     if (!rush && _sinceLoud < 0.1) { Mode = StalkerMode.Rush; rush = true; }
                     else if (rush && _sinceLoud > _rules.rushSeconds) { Mode = StalkerMode.Stalk; rush = false; }
+                    // Out on a world it heads round the walls, along the passages, for the place; else straight at it.
+                    double heading = routed && placeDistance > 0.5 ? Steer(Ground.Way(place)) : bearing;
                     // What it feels with its snout it snaps round at: there is no walking circles round it up close.
-                    orders.TurnRate = TurnTo(bearing, _rules.turn * (feels ? _rules.feltTurn : rush ? 1.5 : 1.0));
+                    orders.TurnRate = TurnTo(feels ? bearing : heading, _rules.turn * (feels ? _rules.feltTurn : rush ? 1.5 : 1.0));
                     // It slows to turn, and stops for anything solid in front of it.
-                    double facing = Math.Max(0.0, Math.Cos(Math.Min(Math.PI * 0.5, Math.Abs(bearing) * 1.3)));
+                    double facing = Math.Max(0.0, Math.Cos(Math.Min(Math.PI * 0.5, Math.Abs(feels ? bearing : heading) * 1.3)));
                     double pace = (rush ? _rules.rushPace : _rules.stalkPace) * body.PaceShare * facing;
-                    double mouthTo = placeDistance - StalkerLayout.Mouth;
+                    double mouthTo = across - StalkerLayout.Mouth;
                     // A sound from further off than it roams is never lunged at: it goes as far as it will and casts about.
-                    if (fresh && (!_clamped || feels) && mouthTo < reach * 0.85 && Math.Abs(bearing) < 0.45)
+                    // Out on a world, only at a place on its own level with nothing between (never through a wall or down a pit),
+                    // and never at the floor under someone held up over it: it waits under them for them to come down.
+                    if (fresh && (!_clamped || feels) && mouthTo < reach * 0.85 && Math.Abs(bearing) < 0.45
+                        && (!routed || !senses.Aloft && Math.Abs(place.Y) < 1.2 && Ground.Straight(place)))
                     {
                         _locked = false;
                         Enter(StalkerMode.Gape);
                     }
-                    else if (mouthTo < 0.5)
+                    else if (placeDistance - StalkerLayout.Mouth < 0.5)
                     {
                         // At the place, and nothing there to hear (or nothing it will go further for).
                         if (!fresh || _clamped) Enter(StalkerMode.Search);
@@ -291,6 +409,7 @@ namespace OrbitalAnte.Creatures
                         // It cannot get there: it gives the place up.
                         _hasPlace = false;
                         Enter(StalkerMode.Search);
+                        _gaveUp = true;
                     }
                     else if (!senses.Blocked) orders.Velocity = new Vec3d(0, 0, pace);
                     break;
@@ -306,7 +425,7 @@ namespace OrbitalAnte.Creatures
                         {
                             // Aimed: from here on a step aside is a miss.
                             _locked = true;
-                            _lunge = Math.Max(0.0, Math.Min(reach, placeDistance - StalkerLayout.Mouth));
+                            _lunge = Math.Max(0.0, Math.Min(reach, across - StalkerLayout.Mouth));
                         }
                     }
                     if (_t >= _rules.gapeSeconds)
@@ -331,6 +450,7 @@ namespace OrbitalAnte.Creatures
                     if (!_bitten && t >= BiteAt)
                     {
                         _bitten = true;
+                        orders.Snap = true;
                         if (senses.Hostile && BiteHits(senses.Player)) orders.Bite = _rules.biteDamage;
                     }
                     if (_t >= _rules.lungeSeconds) Enter(StalkerMode.Recover);
@@ -370,8 +490,9 @@ namespace OrbitalAnte.Creatures
                         Enter(StalkerMode.Listen);
                         break;
                     }
-                    var home = new Vec3d(senses.Home.X, 0, senses.Home.Z);
-                    double homeBearing = Math.Atan2(home.X, home.Z);
+                    var home = routed ? senses.Home : new Vec3d(senses.Home.X, 0, senses.Home.Z);
+                    // Out on a world it goes home by the passages.
+                    double homeBearing = routed && home.Magnitude >= 2.0 ? Steer(Ground.Way(home)) : Math.Atan2(home.X, home.Z);
                     orders.TurnRate = TurnTo(homeBearing, _rules.turn);
                     double facing = Math.Max(0.0, Math.Cos(Math.Min(Math.PI * 0.5, Math.Abs(homeBearing) * 1.3)));
                     if (home.Magnitude < 2.0)
@@ -397,6 +518,9 @@ namespace OrbitalAnte.Creatures
                 _ => 0.0,
             };
             orders.T = Math.Max(0.0, Math.Min(1.0, orders.T));
+            if (Mode == StalkerMode.Gape)
+                orders.JawsAhead = StalkerLayout.Mouth + (_locked ? _lunge : Math.Max(0.0, Math.Min(reach, across - StalkerLayout.Mouth)));
+            else if (Mode == StalkerMode.Lunge) orders.JawsAhead = StalkerLayout.Mouth + _lungeLeft;
             orders.HasPlace = _hasPlace && Mode != StalkerMode.Still && Mode != StalkerMode.Return;
             orders.Place = place;
             orders.Aware = aware;

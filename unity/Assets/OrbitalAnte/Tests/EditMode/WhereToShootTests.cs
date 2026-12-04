@@ -330,6 +330,27 @@ namespace OrbitalAnte.Tests
         }
 
         [Test]
+        public void TheLureLine_SharesTheAimLinesPlace_AndTheirLimits()
+        {
+            // The Blind stalker's lure line (Ralph loop pass 13's design review) shows in the aim lines' place: twice ever,
+            // 40 s from any line, remembered with them.
+            var lines = new AimLines();
+            Assert.IsTrue(lines.Glanced("Strider", 10f));
+            Assert.IsFalse(lines.Tell(LureLine.Key, 10f + AimLines.Gap * 0.5f), "inside the gap from any line");
+            Assert.IsTrue(lines.Tell(LureLine.Key, 10f + AimLines.Gap + 0.1f));
+            Assert.IsFalse(lines.Glanced("Roller", 10f + AimLines.Gap + 1f), "and an aim line waits its gap after it");
+            Assert.IsTrue(lines.Tell(LureLine.Key, 10f + AimLines.Gap * 2f + 0.2f), "a second chance");
+            Assert.IsFalse(lines.Tell(LureLine.Key, 10f + AimLines.Gap * 10f), "never a third");
+            AimLines back = AimLines.Parse(lines.Store());
+            Assert.AreEqual(AimLines.MostTold, back.Told(LureLine.Key), "remembered with the aim lines");
+            Assert.IsFalse(back.Tell(LureLine.Key, 1e6f), "in a later session too");
+            Assert.IsFalse(lines.Tell(null, 1e6f));
+            Assert.IsFalse(lines.Tell(string.Empty, 1e6f));
+            Assert.IsFalse(lines.Glanced(LureLine.Key, 1e6f), "it is no creature's aim line");
+            Assert.IsTrue(new AimLines().Tell(LureLine.Key, 0f), "the first line of a session shows at once");
+        }
+
+        [Test]
         public void AnAimLine_IsSaidAtMostTwice_AndTheMemoryOutlivesTheSession()
         {
             var lines = new AimLines();

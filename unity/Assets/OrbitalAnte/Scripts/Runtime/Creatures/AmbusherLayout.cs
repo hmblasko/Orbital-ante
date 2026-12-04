@@ -57,6 +57,14 @@ namespace OrbitalAnte.Creatures
 
         /// <summary>The length of body behind the head's node.</summary>
         public static double Length => Segs * Spacing;
+        /// <summary>
+        /// The sand breaks over its head as it rises (Ralph loop pass 15's squad model): its head's middle
+        /// (<paramref name="headY"/>, creature space) within its own half height of the ground, so the top of its head is at the
+        /// ground. A soldier who sees the sand break turns their gun on it then (<c>Ambusher.AimPoint</c>), though nothing
+        /// reaches it until its head is out. In the model (never a playtest) a lone soldier was then taken on its first ambush
+        /// about half the time; seen from 0.4 m down, about one time in five; seen only once its head is out, four times in five.
+        /// </summary>
+        public static bool SandBreaks(double headY) => headY > -HeadHalfHeight;
 
         public const int RightSide = 0, LeftSide = 1;
         public static double Sign(int side) => side == RightSide ? 1.0 : -1.0;

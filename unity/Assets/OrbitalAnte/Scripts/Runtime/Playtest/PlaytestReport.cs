@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -27,6 +28,7 @@ namespace OrbitalAnte.Playtest
             Dodges(sb, log);
             CreatureHits(sb, log);
             Met(sb, log);
+            Camps(sb, log);
             People(sb, log);
             HurtAndDeaths(sb, log);
             Music(sb, log);
@@ -153,6 +155,8 @@ namespace OrbitalAnte.Playtest
                   .Append(Num(stopped, 8)).Append(Num(killed, 7)).Append(Num(off, 11)).Append(Num(open, 10)).Append('\n');
             }
             sb.Append("  Hurt by a creature with no marked warning of its kind under way (a Roller's butt has none): ").Append(PlaytestLog.N(log.UnwarnedHurts)).Append('\n');
+            if (log.HurtsAtOthers > 0)
+                sb.Append("  Of those, by a creature's strike at a soldier with no warning on your visor: ").Append(PlaytestLog.N(log.HurtsAtOthers)).Append('\n');
             if (log.WarningsDropped > 0) sb.Append("  Warnings not kept (the log was full): ").Append(PlaytestLog.N(log.WarningsDropped)).Append('\n');
         }
 
@@ -270,7 +274,7 @@ namespace OrbitalAnte.Playtest
             sb.Append("  In view: inside the screen's edges with the ground not between you (hills and the horizon checked on the\n");
             sb.Append("  worlds; rocks, trees, buildings, night and water not checked). A pack is counted as one.\n");
             sb.Append("  ").Append(Col("kind", 12)).Append(Num("met", 4)).Append(Num("in view", 8)).Append(Num("after you", 10)).Append(Num("shot", 5))
-              .Append(Num("killed by you", 14)).Append(Num("killed you", 11)).Append(Num("put away", 9)).Append(Num("still there", 12)).Append('\n');
+              .Append(Num("killed by you", 14)).Append(Num("by soldiers", 12)).Append(Num("killed you", 11)).Append(Num("put away", 9)).Append(Num("still there", 12)).Append('\n');
             var kinds = new List<string>();
             for (int i = 0; i < log.Animals.Count; i++)
             {
@@ -280,7 +284,7 @@ namespace OrbitalAnte.Playtest
             int notPaid = 0, peopleSaw = 0, peopleFirst = 0;
             foreach (string kind in Ordered(new HashSet<string>(kinds)))
             {
-                int met = 0, seen = 0, after = 0, shot = 0, killed = 0, killedYou = 0, away = 0, still = 0;
+                int met = 0, seen = 0, after = 0, shot = 0, killed = 0, bySoldiers = 0, killedYou = 0, away = 0, still = 0;
                 for (int i = 0; i < log.Animals.Count; i++)
                 {
                     AnimalRecord a = log.Animals[i];
@@ -293,6 +297,7 @@ namespace OrbitalAnte.Playtest
                     {
                         case AnimalEnd.KilledByYou:
                         case AnimalEnd.AllDead: killed++; break;
+                        case AnimalEnd.KilledBySoldier: bySoldiers++; break;
                         case AnimalEnd.KilledYou: killedYou++; break;
                         case AnimalEnd.PutAway: away++; break;
                         default: still++; break;
@@ -301,7 +306,7 @@ namespace OrbitalAnte.Playtest
                     if (a.EnemySawYou && a.PeopleFirst) peopleFirst++;
                 }
                 sb.Append("  ").Append(Col(kind, 12)).Append(Num(met, 4)).Append(Num(seen, 8)).Append(Num(after, 10)).Append(Num(shot, 5))
-                  .Append(Num(killed, 14)).Append(Num(killedYou, 11)).Append(Num(away, 9)).Append(Num(still, 12)).Append('\n');
+                  .Append(Num(killed, 14)).Append(Num(bySoldiers, 12)).Append(Num(killedYou, 11)).Append(Num(away, 9)).Append(Num(still, 12)).Append('\n');
             }
             for (int i = 0; i < log.Animals.Count; i++)
                 if (log.Animals[i].Killed && log.Animals[i].Claim != null && !log.Animals[i].Paid) notPaid++;
@@ -319,6 +324,186 @@ namespace OrbitalAnte.Playtest
             }
         }
 
+        /// <summary>The creatures and the camps (pass 10): who went for whom, what each did to the other, what you got for it.</summary>
+        static void Camps(StringBuilder sb, PlaytestLog log)
+        {
+            int creatures = 0, turns = 0, byHurt = 0, byEar = 0, byFeel = 0, changes = 0, quick = 0, blows = 0, off = 0, killedPeople = 0, shotBy = 0, killedBy = 0;
+            int held = 0, heldOnWay = 0, restsAfterHold = 0, restsAfterGoes = 0;
+            var holdEnds = new int[4];
+            int yours = 0, paid = 0, points = 0, hurts = 0, ownPaid = 0, ownPoints = 0;
+            int lures = 0, luresOnSoldier = 0, luresBack = 0, hurtAfterLure = 0;
+            float hurt = 0f;
+            for (int i = 0; i < log.Animals.Count; i++)
+            {
+                AnimalRecord a = log.Animals[i];
+                // A pack adds up its fish: count the fish, not the pack too.
+                if (a.IsGroup) continue;
+                if (a.Killed && a.Paid)
+                {
+                    ownPaid++;
+                    ownPoints += a.PaidPoints;
+                }
+                bool any = a.TurnsOnPeople > 0 || a.StrikesOnPeople > 0 || a.ShotBySoldiers > 0 || a.KilledBySoldier || a.SoldiersHeld > 0
+                           || a.RestsAfterHold + a.RestsAfterGoes > 0;
+                if (!any) continue;
+                creatures++;
+                turns += a.TurnsOnPeople;
+                byHurt += a.TurnsByHurt;
+                byEar += a.TurnsByEar;
+                byFeel += a.TurnsByFeel;
+                held += a.SoldiersHeld;
+                heldOnWay += a.HeldOnTheirWay;
+                for (int k = 0; k < holdEnds.Length; k++) holdEnds[k] += a.HoldEnds[k];
+                restsAfterHold += a.RestsAfterHold;
+                restsAfterGoes += a.RestsAfterGoes;
+                lures += a.Lures;
+                luresOnSoldier += a.LuresOnSoldier;
+                luresBack += a.LuresBack;
+                hurtAfterLure += a.HurtAfterLure;
+                changes += a.Turns;
+                quick += a.QuickTurns;
+                blows += a.StrikesOnPeople;
+                off += a.PeoplePiecesOff;
+                killedPeople += a.PeopleKilled;
+                shotBy += a.ShotBySoldiers;
+                hurts += a.HurtsAtOthers;
+                hurt += a.DamageAtOthers;
+                if (!a.KilledBySoldier) continue;
+                killedBy++;
+                if (!a.Assisted) continue;
+                yours++;
+                if (a.Paid)
+                {
+                    paid++;
+                    points += a.PaidPoints;
+                }
+            }
+            if (creatures == 0 && log.Answers.Count == 0 && log.ShotsAtCreaturesHitYou == 0) return;
+            Heading(sb, "CREATURES AND THE CAMPS (pass 10: they notice each other)");
+            sb.Append("  Creatures in a fight with soldiers: ").Append(PlaytestLog.N(creatures)).Append(". Turns on a soldier: ").Append(PlaytestLog.N(turns))
+              .Append(" (").Append(PlaytestLog.N(byHurt)).Append(" after one shot it, ").Append(PlaytestLog.N(byEar))
+              .Append(" to one it heard fire, ").Append(PlaytestLog.N(byFeel)).Append(" to one it felt walk or fire, the rest the nearest it saw).\n");
+            if (lures > 0 || log.LureLinesShown > 0)
+            {
+                // Pass 13's design review: luring the Blind stalker into a camp, and whether it was fair (and since pass 15 the
+                // Ambusher, by a squad walking into its sand).
+                sb.Append("  Lures (it left you for a soldier it heard fire or felt walk): ").Append(PlaytestLog.N(lures)).Append("; ended on a soldier ")
+                  .Append(PlaytestLog.N(luresOnSoldier)).Append(", came back for you ").Append(PlaytestLog.N(luresBack)).Append(", still on ")
+                  .Append(PlaytestLog.N(Math.Max(0, lures - luresOnSoldier - luresBack))).Append(". Hurt by its kind within ")
+                  .Append(PlaytestLog.Seconds(PlaytestLog.LureHurtWithin)).Append(" of a lure: ").Append(Count(hurtAfterLure, "time", "times"))
+                  .Append(". The line naming its rule showed ").Append(Count(log.LureLinesShown, "time", "times")).Append(".\n");
+            }
+            sb.Append("  Changes of whom a creature was after (to a soldier or back to you): ").Append(PlaytestLog.N(changes)).Append(", ")
+              .Append(PlaytestLog.N(quick)).Append(" of them within ").Append(PlaytestLog.Seconds(PlaytestLog.QuickTurn)).Append(" of the one before.\n");
+            CampFightLines(sb, log);
+            sb.Append("  Creatures' blows that landed on soldiers: ").Append(PlaytestLog.N(blows)).Append(" (a scream's every beat counts, and a hold's), pieces off ")
+              .Append(PlaytestLog.N(off)).Append(", soldiers killed ").Append(PlaytestLog.N(killedPeople)).Append(".\n");
+            if (held > 0)
+            {
+                // Pass 15: the Ambusher takes soldiers in its jaws, and a restless squad may walk into its sand.
+                sb.Append("  Soldiers taken in a creature's jaws: ").Append(PlaytestLog.N(held)).Append(" (").Append(PlaytestLog.N(heldOnWay))
+                  .Append(" of them sent to look for you); let go when ").Append(PlaytestLog.HoldEndWords(HoldEnd.PieceOff)).Append(" ").Append(PlaytestLog.N(holdEnds[(int)HoldEnd.PieceOff]))
+                  .Append(", ").Append(PlaytestLog.HoldEndWords(HoldEnd.Hurt)).Append(" ").Append(PlaytestLog.N(holdEnds[(int)HoldEnd.Hurt]))
+                  .Append(", ").Append(PlaytestLog.HoldEndWords(HoldEnd.TimeUp)).Append(" ").Append(PlaytestLog.N(holdEnds[(int)HoldEnd.TimeUp]))
+                  .Append(", ").Append(PlaytestLog.HoldEndWords(HoldEnd.Gone)).Append(" ").Append(PlaytestLog.N(holdEnds[(int)HoldEnd.Gone])).Append(".\n");
+            }
+            if (restsAfterHold + restsAfterGoes > 0)
+            {
+                // Pass 15's squad model: the Ambusher gives the camps up for a while after a hold, and after goes that took nobody.
+                sb.Append("  Times a creature gave the camps up for a while: ").Append(PlaytestLog.N(restsAfterHold + restsAfterGoes)).Append(" (")
+                  .Append(PlaytestLog.N(restsAfterHold)).Append(" after a hold on a soldier, ").Append(PlaytestLog.N(restsAfterGoes))
+                  .Append(" after its goes at them took nobody).\n");
+            }
+            sb.Append("  Soldiers' bullets that hit a creature: ").Append(PlaytestLog.N(shotBy)).Append("; creatures they killed: ").Append(PlaytestLog.N(killedBy))
+              .Append(" (your assists, a hit of yours that did more than glance within ").Append(PlaytestLog.Seconds(Tasks.TaskRules.AssistSeconds)).Append(": ")
+              .Append(PlaytestLog.N(yours)).Append(", paid ").Append(PlaytestLog.N(paid)).Append(" for ").Append(PlaytestLog.N(points)).Append(" points).\n");
+            sb.Append("  Points from creatures you killed yourself: ").Append(PlaytestLog.N(ownPoints)).Append(" (").Append(Count(ownPaid, "kill", "kills"))
+              .Append("); from your assists: ").Append(PlaytestLog.N(points)).Append(".\n");
+            sb.Append("  Hurt by a creature's strike at a soldier: ").Append(Count(hurts, "time", "times")).Append(", ").Append(PlaytestLog.Amount(hurt)).Append(" in all.\n");
+            sb.Append("  Soldiers' rounds meant for a creature that hit you: ").Append(PlaytestLog.N(log.ShotsAtCreaturesHitYou)).Append(" (")
+              .Append(PlaytestLog.N(log.HeavyShotsAtCreaturesHitYou)).Append(" of them a heavy shot, after its aim line).\n");
+            AnswerLines(sb, log);
+        }
+
+        /// <summary>Each creature's fights with the camps: how many, how long, how they began and ended, how near you came.</summary>
+        static void CampFightLines(StringBuilder sb, PlaytestLog log)
+        {
+            IReadOnlyList<CampFightRecord> fights = log.CampFights;
+            if (fights.Count == 0) return;
+            var lengths = new List<float>(fights.Count);
+            var nearest = new List<float>(fights.Count);
+            var began = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var ended = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < fights.Count; i++)
+            {
+                CampFightRecord f = fights[i];
+                lengths.Add(f.Length);
+                if (f.Nearest >= 0f) nearest.Add(f.Nearest);
+                Add(began, f.BeganBy);
+                // One still open had gone quiet as the log was written, or is under way.
+                string end = f.Over ? f.EndedBy : log.GameAtWrite - f.LastGame > PlaytestLog.CampFightGap ? PlaytestLog.EndedApart : "under way as the log was written";
+                Add(ended, end);
+            }
+            lengths.Sort();
+            sb.Append("  Fights with the camps: ").Append(PlaytestLog.N(fights.Count)).Append(", lasting ").Append(PlaytestLog.Seconds(MiddleOf(lengths)))
+              .Append(" in the middle (shortest ").Append(PlaytestLog.Seconds(lengths[0])).Append(", longest ").Append(PlaytestLog.Seconds(lengths[lengths.Count - 1]))
+              .Append("; a fight ends after ").Append(PlaytestLog.Seconds(PlaytestLog.CampFightGap)).Append(" with nothing of it).\n");
+            sb.Append("    Began: ").Append(Tallied(began)).Append(".\n");
+            sb.Append("    Ended: ").Append(Tallied(ended)).Append(".\n");
+            if (nearest.Count > 0)
+            {
+                nearest.Sort();
+                sb.Append("    The nearest you came to the creature during each: ").Append(PlaytestLog.Metres(MiddleOf(nearest))).Append(" in the middle (closest ")
+                  .Append(PlaytestLog.Metres(nearest[0])).Append(").\n");
+            }
+            if (log.CampFightsDropped > 0) sb.Append("    Fights not kept (the log was full): ").Append(PlaytestLog.N(log.CampFightsDropped)).Append(".\n");
+        }
+
+        /// <summary>Soldiers the player hurt while they fought a creature: whether they left it for the player.</summary>
+        static void AnswerLines(StringBuilder sb, PlaytestLog log)
+        {
+            IReadOnlyList<AnswerRecord> answers = log.Answers;
+            if (answers.Count == 0) return;
+            int soon = 0, later = 0, upon = 0, tooSoon = 0, never = 0;
+            for (int i = 0; i < answers.Count; i++)
+            {
+                AnswerRecord r = answers[i];
+                if (r.Answered && r.After <= PlaytestLog.AnswerWithin) soon++;
+                else if (r.Answered) later++;
+                else if (r.Upon) upon++;
+                else if (log.GameAtWrite - r.HitGame <= PlaytestLog.AnswerWithin) tooSoon++;
+                else never++;
+            }
+            sb.Append("  Soldiers you hurt while they fought a creature: ").Append(PlaytestLog.N(answers.Count)).Append("; left it for you within ")
+              .Append(PlaytestLog.Seconds(PlaytestLog.AnswerWithin)).Append(": ").Append(PlaytestLog.N(soon)).Append(", later: ").Append(PlaytestLog.N(later))
+              .Append(", kept on it because it was after them and close (the rule): ").Append(PlaytestLog.N(upon)).Append(", never (or killed first): ")
+              .Append(PlaytestLog.N(never));
+            if (tooSoon > 0) sb.Append(", too soon to tell as the log was written: ").Append(PlaytestLog.N(tooSoon));
+            sb.Append(".\n");
+        }
+
+        static void Add(SortedDictionary<string, int> tally, string key)
+        {
+            if (string.IsNullOrEmpty(key)) key = "?";
+            tally.TryGetValue(key, out int n);
+            tally[key] = n + 1;
+        }
+
+        static string Tallied(SortedDictionary<string, int> tally)
+        {
+            var parts = new List<string>(tally.Count);
+            foreach (KeyValuePair<string, int> k in tally) parts.Add(k.Key + " " + PlaytestLog.N(k.Value));
+            return string.Join(", ", parts);
+        }
+
+        /// <summary>The middle value of a sorted list (the mean of the two middle ones for an even count).</summary>
+        static float MiddleOf(List<float> sorted)
+        {
+            int n = sorted.Count;
+            if (n == 0) return 0f;
+            return n % 2 == 1 ? sorted[n / 2] : 0.5f * (sorted[n / 2 - 1] + sorted[n / 2]);
+        }
+
         static void AnimalLines(StringBuilder sb, PlaytestLog log, AnimalRecord a)
         {
             sb.Append("  ").Append(a.Name).Append(" (").Append(PlaytestLog.AnimalOf(a.IsGroup ? PlaytestLog.MemberOf(a.Kind) : a.Kind) ?? a.Kind).Append(") ")
@@ -328,22 +513,49 @@ namespace OrbitalAnte.Playtest
             if (a.WokeAt >= 0f) parts.Add((a.InTheRange ? "laid out " : "woke ") + PlaytestLog.Minutes(a.WokeAt) + " at " + PlaytestLog.Metres(a.WokeFrom));
             else parts.Add("met at its first warning or hit");
             parts.Add(a.SeenAt >= 0f ? "first in view " + PlaytestLog.Minutes(a.SeenAt) + " at " + PlaytestLog.Metres(a.SeenFrom) : "never in view");
-            parts.Add(a.NoticedAt >= 0f ? "after you from " + PlaytestLog.Minutes(a.NoticedAt) : NoticeWords(a));
+            // (Every kind says when it is after the player, since the Cave hunter's of Ralph loop pass 12.)
+            parts.Add(a.NoticedAt >= 0f ? "after you from " + PlaytestLog.Minutes(a.NoticedAt) : "never after you");
             Lines(sb, parts);
 
             parts.Clear();
             parts.Add(a.TotalHits > 0 ? "shot: " + HitWords(a) : "not shot");
             if (a.IsGroup) parts.Add(PlaytestLog.N(a.Kills) + " fish killed" + (a.Kills > 0 ? " (" + PackPay(log, a) + ")" : ""));
+            if (a.Calls > 0) parts.Add(CallWords(a));
             if (a.Warnings > 0 || a.IsGroup) parts.Add(WarningWords(log, a));
             if (a.DamageToYou > 0f) parts.Add("hurt you " + PlaytestLog.Amount(a.DamageToYou));
             if (a.AimLineShown) parts.Add("an aim line named it");
             Lines(sb, parts);
 
             parts.Clear();
+            if (a.TurnsOnPeople > 0)
+                parts.Add("went for soldiers " + Count(a.TurnsOnPeople, "time", "times") + " (" + PlaytestLog.N(a.TurnsByHurt) + " after one shot it"
+                          + (a.TurnsByEar > 0 ? ", " + PlaytestLog.N(a.TurnsByEar) + " heard firing" : "")
+                          + (a.TurnsByFeel > 0 ? ", " + PlaytestLog.N(a.TurnsByFeel) + " felt walking or firing" : "")
+                          + (a.Lures > 0 ? ", lured off you " + Count(a.Lures, "time", "times") : "") + ")");
+            if (a.StrikesOnPeople > 0)
+                parts.Add(Count(a.StrikesOnPeople, "blow", "blows") + " landed on soldiers (" + Count(a.PeoplePiecesOff, "piece", "pieces") + " off, "
+                          + Count(a.PeopleKilled, "soldier", "soldiers") + " killed)");
+            if (a.SoldiersHeld > 0)
+                parts.Add("took " + Count(a.SoldiersHeld, "soldier", "soldiers") + " in its jaws" + (a.HeldOnTheirWay > 0 ? " (" + PlaytestLog.N(a.HeldOnTheirWay) + " sent to look for you)" : "")
+                          + ", " + PlaytestLog.N(a.HoldEnds[(int)HoldEnd.PieceOff]) + " let go when the piece came off, " + PlaytestLog.N(a.HoldEnds[(int)HoldEnd.Hurt]) + " when hurt");
+            if (a.RestsAfterHold + a.RestsAfterGoes > 0)
+                parts.Add("gave the camps up for a while " + Count(a.RestsAfterHold + a.RestsAfterGoes, "time", "times") + " (" + PlaytestLog.N(a.RestsAfterHold)
+                          + " after a hold, " + PlaytestLog.N(a.RestsAfterGoes) + " after its goes took nobody)");
+            if (a.ShotBySoldiers > 0) parts.Add("soldiers' bullets hit it " + Count(a.ShotBySoldiers, "time", "times"));
+            if (a.HurtsAtOthers > 0) parts.Add("its strikes at soldiers hurt you " + Count(a.HurtsAtOthers, "time", "times") + ", " + PlaytestLog.Amount(a.DamageAtOthers));
             if (a.FightFrom >= 0f)
                 parts.Add(a.EnemySawYou ? "an enemy had you in sight during its fight" + (a.PeopleFirst ? " (people were after you already as it began)" : " (only after it began)")
                                         : "no enemy saw you during its fight");
             if (a.Slips >= 0) parts.Add("feet slipped " + Count(a.Slips, "time", "times"));
+            if (a.EdgeStops >= 0) parts.Add("came up at its sand's edge " + Count(a.EdgeStops, "time", "times") + ", stopped there by the end of the sand");
+            if (a.Tunnel.Runs > 0)
+            {
+                TunnelCounts t = a.Tunnel;
+                parts.Add("tunnelled after you " + Count(t.Runs, "time", "times") + (t.Heard ? " (heard)" : " (tunnelling sound off)")
+                          + ": came up at you in " + PlaytestLog.N(t.CameUp) + " (then bit you " + Count(t.Bit, "time", "times")
+                          + ", missed " + PlaytestLog.N(t.Missed) + "), lost you in " + PlaytestLog.N(t.Runs - t.CameUp)
+                          + ", you looked its way first in " + PlaytestLog.N(t.Faced));
+            }
             if (a.WakeUntimed) parts.Add("its wake not timed (a pause or a write of this log fell in it)");
             else if (a.WakeFrameMs >= 0f)
                 parts.Add("its wake frame " + Ms(a.WakeFrameOwnMs) + ", the longest in the half second after " + Ms(a.WakeFrameMs)
@@ -354,17 +566,26 @@ namespace OrbitalAnte.Playtest
             sb.Append("    ").Append(EndWords(a)).Append(".\n");
         }
 
+        /// <summary>
+        /// A sight hunter's calls as it saw the player afresh (Ralph loop pass 12): how many, from how far the first, and
+        /// how long from a call to the warning after it (the time the call gave).
+        /// </summary>
+        public static string CallWords(AnimalRecord a)
+        {
+            var words = new StringBuilder();
+            words.Append("saw you and called ").Append(Count(a.Calls, "time", "times")).Append(" (the first ").Append(PlaytestLog.Metres(a.FirstCallFrom)).Append(" off)");
+            if (a.CallToWarning.Count == 0) return words.Append(", no warning within ").Append(PlaytestLog.Seconds(PlaytestLog.CallHold)).Append(" of a call").ToString();
+            var after = new List<float>(a.CallToWarning);
+            after.Sort();
+            words.Append(", a warning ").Append(PlaytestLog.Seconds(MiddleOf(after))).Append(" after a call in the middle (soonest ").Append(PlaytestLog.Seconds(after[0]))
+                 .Append(", ").Append(PlaytestLog.N(after.Count)).Append(" of the calls followed by one within ").Append(PlaytestLog.Seconds(PlaytestLog.CallHold)).Append(')');
+            return words.ToString();
+        }
+
         static void Lines(StringBuilder sb, List<string> parts)
         {
             if (parts.Count == 0) return;
             sb.Append("    ").Append(string.Join("; ", parts)).Append(".\n");
-        }
-
-        /// <summary>Why "after you" is not counted for the kinds that do not say it (the Cave hunter has no state for it).</summary>
-        static string NoticeWords(AnimalRecord a)
-        {
-            string kind = a.IsGroup ? PlaytestLog.MemberOf(a.Kind) : a.Kind;
-            return kind == "Hunter" ? "whether it was after you is not read for this kind" : "never after you";
         }
 
         static string HitWords(AnimalRecord a)
@@ -411,6 +632,11 @@ namespace OrbitalAnte.Playtest
                     return "killed by you " + PlaytestLog.Minutes(a.EndAt) + " through its " + a.KillPiece + " (" + PlaytestLog.ZoneWords(a.KillZone) + "), "
                            + PlaytestLog.Seconds(a.EndGame - a.FirstHitGame) + " of game time after your first hit; " + PayWords(a);
                 case AnimalEnd.KilledYou: return "killed you " + PlaytestLog.Minutes(a.EndAt);
+                case AnimalEnd.KilledBySoldier:
+                    return "killed by a soldier's bullet " + PlaytestLog.Minutes(a.EndAt) + "; "
+                           + (a.Assisted ? "your assist (a hit of yours did more than glance off it within " + PlaytestLog.Seconds(Tasks.TaskRules.AssistSeconds) + "): " + PayWords(a)
+                              : a.TotalHits > 0 ? "not your assist: no hit of yours that did more than glance off it in the last " + PlaytestLog.Seconds(Tasks.TaskRules.AssistSeconds)
+                              : "not yours: you never hit it");
                 case AnimalEnd.PutAway:
                     return a.InTheRange ? "cleared " + PlaytestLog.Minutes(a.EndAt) + " (the practice range was laid out again)"
                                         : "put away " + PlaytestLog.Minutes(a.EndAt) + " (you left it)";

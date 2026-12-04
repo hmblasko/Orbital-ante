@@ -37,12 +37,27 @@ namespace OrbitalAnte.Creatures
         /// (a full voice list, say) is never replaced by another's.
         /// </summary>
         public static void Tell(IWindup who, in WindupChange change, string warnSound, string aimSound, Vector3 at)
+            => Tell(who, change, warnSound, aimSound, at, null);
+
+        /// <summary>
+        /// As above, for a creature that may be striking at one of the camps' soldiers (Ralph loop pass 10): such a warning
+        /// is heard like any other (the player watching learns the same sounds), but until it could reach the player too
+        /// (<paramref name="aim"/>, <see cref="WarningAim"/>) it is not put on the visor and the playtest log does not count
+        /// it as a warning at the player; the creature's <see cref="IWindup.Windup"/> says None for it too. The frame it
+        /// becomes one at the player (<see cref="WarningAim.TurnedOnPlayer"/>) the visor and the log are told as if it had
+        /// just begun, at the stage it has reached. A null <paramref name="aim"/> is always at the player.
+        /// </summary>
+        public static void Tell(IWindup who, in WindupChange change, string warnSound, string aimSound, Vector3 at, WarningAim aim)
         {
             if (change.Warn) AudioDirector.Play(warnSound, at);
             if (change.Aim) AudioDirector.Play(aimSound, at);
-            if (change.Began) CombatWorld.RaiseCreatureWindup(who);
+            if (aim != null && !aim.AtPlayer) return;
+            bool turned = aim != null && aim.TurnedOnPlayer && !change.Began;
+            if (change.Began || turned) CombatWorld.RaiseCreatureWindup(who);
             // The playtest log (editor and development builds only; null otherwise) counts every warning's stages.
-            if (change.Changed && Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.Warning(who, change);
+            if (Playtest.PlaytestHooks.Log == null) return;
+            if (turned) Playtest.PlaytestHooks.Warning(who, new WindupChange(WindupStage.None, who.Windup, true, false, false));
+            else if (change.Changed) Playtest.PlaytestHooks.Warning(who, change);
         }
     }
 }

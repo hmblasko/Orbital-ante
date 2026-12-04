@@ -45,7 +45,7 @@ namespace OrbitalAnte.Creatures
     ///   own transform's up, never +Y.
     /// - It dies only when its soft body or its head gives way; then it bursts into its segments.
     /// </summary>
-    public sealed class Roller : MonoBehaviour, IWindup, ICreature
+    public sealed class Roller : MonoBehaviour, IWindup, ICreature, ICampFoe
     {
         /// <summary>Who pays for it, given by whatever woke it; null in the practice range.</summary>
         public CreatureCredit Credit { get; set; }
@@ -61,7 +61,11 @@ namespace OrbitalAnte.Creatures
         public RollerBrain Brain { get; private set; }
         /// <summary>Where its strike comes from, for the visor (UI/WindupCues): the middle of the ball.</summary>
         public Vector3 WindupPoint => Middle();
-        public WindupStage Windup => isActiveAndEnabled && Alive ? _windup.Stage : WindupStage.None;
+        /// <summary>
+        /// A roll at one of the camps' soldiers is no warning to the player until the player stands in its line
+        /// (<see cref="WarningAim"/>, <see cref="RollerBrain.LineReaches"/>): the visor shows only one at them (its sounds always play).
+        /// </summary>
+        public WindupStage Windup => isActiveAndEnabled && Alive && _aim.AtPlayer ? _windup.Stage : WindupStage.None;
         public float WindupProgress => _windup.Progress;
         /// <summary>While it rolls: still coming the player's way (<see cref="RollerBrain.RollReaches"/>), and it has not hit them already.</summary>
         public bool Threatens => _threatens;
@@ -72,7 +76,16 @@ namespace OrbitalAnte.Creatures
         /// True while it sees the player or, hurt, still knows where they are, and can still hurt them: for the music and
         /// the readout, as a creature after them (one with too few plates to roll, making off, is not).
         /// </summary>
-        public bool AwareOfPlayer => Alive && (_sees || Brain != null && Brain.Alerted) && Body.CanRoll;
+        public bool AwareOfPlayer => Alive && _camp.AfterPlayer && (_sees || Brain != null && Brain.Alerted) && Body.CanRoll;
+        /// <summary>Whom it is after, the player or one of the camps' soldiers, and whom its strike last landed on (Ralph loop pass 10).</summary>
+        public CampSide Camp => _camp;
+        readonly CampSide _camp = new CampSide();
+        /// <summary>Whether the warning under way is one at the player (it is after them, or they stand in its line).</summary>
+        readonly WarningAim _aim = new WarningAim();
+        /// <summary>Where a soldier aims at it: the middle of its body, or of the ball.</summary>
+        public Vector3 AimPoint => Middle();
+        /// <summary>The soldiers this roll has gone over already: once a roll each, as for the player.</summary>
+        readonly List<MannequinCombat> _rolledOver = new List<MannequinCombat>(4);
         public event System.Action<Roller> Died;
 
         /// <summary>
@@ -140,7 +153,7 @@ namespace OrbitalAnte.Creatures
                 float w = (float)RollerLayout.Scale(i), length = (float)RollerLayout.Length(i);
                 // The link itself is never scaled, so wounds and colliders on it keep their shape; its mesh is.
                 var link = new GameObject(head ? "Head" : tail ? "Tail" : "Segment " + (i - 1));
-                link.layer = Layers.Hitbox;
+                link.layer = Layers.Creature;
                 link.transform.SetParent(transform, false);
                 _link[i] = link.transform;
                 Transform mesh = Mesh(head ? RollerLayout.HeadPiece : tail ? RollerLayout.TailPiece : RollerLayout.SegPiece, link.transform);
@@ -203,7 +216,7 @@ namespace OrbitalAnte.Creatures
         Transform Mesh(string piece, Transform parent)
         {
             var go = new GameObject(piece);
-            go.layer = Layers.Hitbox;
+            go.layer = Layers.Creature;
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = ModelLibrary.PartMesh(RollerLayout.Model, piece);
             Quiet(go.AddComponent<MeshRenderer>());
@@ -235,6 +248,8 @@ namespace OrbitalAnte.Creatures
         }
 
         void OnDestroy() => Everyone.Remove(this);
+        void OnEnable() => CampFight.Join(this);
+        void OnDisable() => CampFight.Leave(this);
 
         static Vector3 V(Vec3d v) => new Vector3((float)v.X, (float)v.Y, (float)v.Z);
         static Quaternion Q(QuatD q) => new Quaternion((float)q.X, (float)q.Y, (float)q.Z, (float)q.W);
@@ -253,9 +268,9 @@ namespace OrbitalAnte.Creatures
             var senses = new RollerSenses { Blocked = _blocked, Stopped = _stopped, Home = D(transform.InverseTransformPoint(home)) };
             Transform eye = CombatWorld.PlayerPresent ? CombatWorld.PlayerEye : null;
             Vector3 up = transform.up;
-            if (eye != null && !CombatWorld.EnemiesHoldFire)
+            bool hostile = eye != null && !CombatWorld.EnemiesHoldFire;
+            if (hostile)
             {
-                senses.Player = D(transform.InverseTransformPoint(eye.position - up * 1.6f));
                 if (Time.time >= _nextLook)
                 {
                     // Four looks a second: near enough, and nothing solid between it and the player.
@@ -264,11 +279,27 @@ namespace OrbitalAnte.Creatures
                     _sees = Vector3.Distance(from, eye.position) < _rules.sightRange * CombatWorld.PlayerSeenFrom
                             && !Physics.Linecast(from, eye.position, Layers.WorldMask, QueryTriggerInteraction.Ignore);
                 }
-                senses.SeesPlayer = _sees;
             }
             else
             {
                 _sees = false;
+            }
+            // Whom it is after (Ralph loop pass 10): whoever hurt it last, else out on a world a soldier of the camps
+            // nearer than the player, else the player, as before. Never changed in the middle of a curl, a roll or a butt.
+            MannequinCombat person = hostile
+                ? _camp.Think(this, Middle(), _rules.sightRange, _windup.Stage != WindupStage.None || Brain.Mode == RollerMode.Butt, _sees, Vector3.Distance(Middle(), eye.position), Footing is LandFooting, Time.time)
+                : null;
+            // Back from the soldiers: their bullets told its brain where they were, never where the player is.
+            if (_camp.LeftPeople) Brain.Calm(Time.time - _camp.PlayerHurtAt);
+            if (person != null)
+            {
+                senses.Player = D(transform.InverseTransformPoint(CampFight.FeetOf(person)));
+                senses.SeesPlayer = _camp.SeesPerson;
+            }
+            else if (hostile)
+            {
+                senses.Player = D(transform.InverseTransformPoint(eye.position - up * 1.6f));
+                senses.SeesPlayer = _sees;
             }
 
             RollerOrders orders = Brain.Think(Body, senses, dt);
@@ -278,6 +309,7 @@ namespace OrbitalAnte.Creatures
                 {
                     _hitThisRoll = false;
                     _threatens = true;
+                    _rolledOver.Clear();
                 }
                 else if (orders.Mode == RollerMode.Open && Brain.Crashed)
                 {
@@ -288,7 +320,12 @@ namespace OrbitalAnte.Creatures
             }
             // Its warning is heard and seen (UI/WindupCues) until the roll is over: its own wind-up as it starts to curl,
             // and its mark the very frame it snaps shut and takes aim.
-            WindupTell.Tell(this, _windup.Step(Windups.Roller(orders)), Windups.RollerWarning, Windups.RollerAim, Middle());
+            WindupChange change = _windup.Step(Windups.Roller(orders));
+            // One at a soldier becomes one at the player the moment they stand in the line it will roll along.
+            bool reaches = hostile && !_camp.AfterPlayer && _windup.Stage != WindupStage.None
+                           && Brain.LineReaches(D(transform.InverseTransformPoint(eye.position - up * 1.6f)));
+            _aim.Step(_windup.Stage, _camp.AfterPlayer, reaches);
+            WindupTell.Tell(this, change, Windups.RollerWarning, Windups.RollerAim, Middle(), _aim);
             Vector3 before = transform.position;
             Move(orders, dt);
             // On a world: back on the ground under it, lying along it (a ball or flat), upright round the world.
@@ -301,20 +338,57 @@ namespace OrbitalAnte.Creatures
             {
                 // A fast ball's hitboxes must be where it is drawn when the player's shot is traced this frame.
                 Physics.SyncTransforms();
+                // The ball goes over any soldier in its way too, whomever it was aimed at (Ralph loop pass 10).
+                if (hostile) RollOverPeople(up);
                 Vec3d feet = eye != null ? D(transform.InverseTransformPoint(eye.position - up * 1.6f)) : Vec3d.Zero;
                 if (!_hitThisRoll && eye != null && !CombatWorld.EnemiesHoldFire && Brain.RollHits(feet)) Hurt(eye, _rules.rollDamage, true);
                 // Once it has hit them, or they are out of its line, the arc on the visor dims: the dodge worked.
                 _threatens = !_hitThisRoll && eye != null && Brain.RollReaches(feet);
             }
-            if (orders.Landed && eye != null && !CombatWorld.EnemiesHoldFire)
+            if (orders.Landed && hostile)
             {
-                // A butt reaches a little past its head, straight ahead.
+                // A butt reaches a little past its head, straight ahead: any soldier there as well as the player.
+                ButtPeople(up);
                 Vector3 feet = transform.InverseTransformPoint(eye.position - up * 1.6f);
                 if (feet.z > 0f && feet.z < _rules.buttRange + 0.4f && Mathf.Abs(feet.x) < 0.9f && feet.y < 1.2f && feet.y > -1.5f) Hurt(eye, _rules.buttDamage, false);
             }
         }
 
         Vector3 Middle() => transform.TransformPoint(V(_pose.Centre));
+
+        /// <summary>Every soldier of the camps under the ball this frame, once a roll each (<see cref="RollerBrain.RollHits"/>, as for the player).</summary>
+        void RollOverPeople(Vector3 up)
+        {
+            IReadOnlyList<MannequinCombat> all = MannequinCombat.All;
+            for (int k = all.Count - 1; k >= 0; k--)
+            {
+                if (k >= all.Count) continue;
+                MannequinCombat c = all[k];
+                if (!CampFight.Fighter(c) || _rolledOver.Contains(c)) continue;
+                if (!Brain.RollHits(D(transform.InverseTransformPoint(CampFight.FeetOf(c))))) continue;
+                // Once a roll whatever it answers: a wall between the ball and them is judged once, not every frame it is over them.
+                _rolledOver.Add(c);
+                CampFight.RollOver(this, _camp, c, Middle(), up, transform.forward, CampFight.Rules.roll);
+            }
+        }
+
+        /// <summary>Every soldier of the camps where the butt lands, by the same reach as the player's (a little past its head, straight ahead).</summary>
+        void ButtPeople(Vector3 up)
+        {
+            // Every soldier's hitboxes where they are drawn this frame: once a butt.
+            Physics.SyncTransforms();
+            IReadOnlyList<MannequinCombat> all = MannequinCombat.All;
+            for (int k = all.Count - 1; k >= 0; k--)
+            {
+                if (k >= all.Count) continue;
+                MannequinCombat c = all[k];
+                if (!CampFight.Fighter(c)) continue;
+                Vector3 feet = transform.InverseTransformPoint(CampFight.FeetOf(c));
+                if (!(feet.z > 0f && feet.z < _rules.buttRange + 0.4f && Mathf.Abs(feet.x) < 0.9f && feet.y < 1.2f && feet.y > -1.5f)) continue;
+                // It lands at its head's height: on the legs of someone standing.
+                CampFight.StrikePerson(this, _camp, c, CampFight.FeetOf(c) + up * 0.5f, Middle(), transform.forward, CampFight.Rules.butt);
+            }
+        }
 
         void Hurt(Transform eye, float damage, bool roll)
         {
@@ -340,8 +414,10 @@ namespace OrbitalAnte.Creatures
             Vector3 flat = to - up * rise;
             float across = flat.magnitude;
             float gained = across > 1e-3f ? Vector3.Dot(moved, flat / across) : 0f;
-            // A ball reaches as far as it charges from.
-            _reach.Step(AwareOfPlayer, refused, across, rise, gained, _rules.chargeTo, 2.0, dt);
+            // After a soldier, its steps say nothing about the player: its judgement is kept, and a player high above it
+            // (a tower over a fight below) is out of its reach. A ball reaches as far as it charges from.
+            if (!_camp.AfterPlayer) _reach.Busy(across, rise, 2.0, Steepest);
+            else _reach.Step(AwareOfPlayer, refused, across, rise, gained, _rules.chargeTo, 2.0, dt);
         }
 
         void Move(in RollerOrders orders, float dt)
@@ -434,7 +510,10 @@ namespace OrbitalAnte.Creatures
             // the plate that leaves it too few to close into a ball takes its charge away (WhereToShoot).
             outcome.Zone = WhereToShoot.Roller(part.Piece, outcome.Severed, couldRoll && Body.Alive && !Body.CanRoll);
             bool armour = outcome.Zone == HitZone.Armour;
-            Brain.Alert();
+            // A soldier's bullet turns it on that soldier; the player's, on the player (CampSide). Only the player's hit
+            // tells its brain where they are.
+            if (hit.By == null) Brain.Alert();
+            _camp.HurtBy(hit.By, Time.time);
             Vector3 push = transform.InverseTransformDirection(hit.Direction);
             _animator.Flinch(new Vec3d(push.x, 0.4, push.z) * (outcome.Severed ? 1.5 : 0.35));
             GoreFx gore = GoreFx.Instance;
@@ -444,6 +523,8 @@ namespace OrbitalAnte.Creatures
             if (result.Killed)
             {
                 outcome.Killed = true;
+                // Killed by a soldier's bullet: still the player's kill if they hurt it lately (Tasks.TaskDirector).
+                CampFight.Died(this, hit);
                 Burst(hit);
             }
             // Hitstop and shake only when something came off or it died, as for people (Part B: on a limb popping): a hit

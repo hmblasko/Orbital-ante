@@ -555,7 +555,7 @@ namespace OrbitalAnte.Creatures
             Vector3 up = transform.up, outward = on != null ? on.TransformDirection(new Vector3(s, -0.2f, 0f).normalized) : up;
             if (on != null) Wound(on, V(BiterLayout.FinRootOf(side)), Quaternion.LookRotation(new Vector3(s, -0.3f, 0f), Vector3.up), 0.05f);
             WalkerChunk chunk = Throw(fin, "Biter fin", 0.4f, direction * 2f + outward * Random.Range(2f, 4f) + up * Random.Range(0.5f, 2f));
-            Pop(chunk.transform.position, outward, 8, "gore.pop.limb");
+            Pop(chunk.transform.position, outward, 8, "gore.pop.small");
         }
 
         void LoseBackFin(Vector3 direction)
@@ -567,7 +567,7 @@ namespace OrbitalAnte.Creatures
             Vector3 up = transform.up;
             if (seg != null) Wound(seg, V(BiterLayout.BackFinRoot), Quaternion.LookRotation(Vector3.up, Vector3.forward), 0.06f);
             WalkerChunk chunk = Throw(fin, "Biter back fin", 0.4f, direction * 2f + up * Random.Range(3f, 5f) + transform.right * Random.Range(-1.5f, 1.5f));
-            Pop(chunk.transform.position, up, 8, "gore.pop.limb");
+            Pop(chunk.transform.position, up, 8, "gore.pop.small");
         }
 
         void LoseTailFin(Vector3 direction)
@@ -581,7 +581,7 @@ namespace OrbitalAnte.Creatures
             if (seg != null) Wound(seg, V(BiterLayout.TailFinRoot) - new Vector3(0f, 0f, (float)BiterLayout.WoundOut), Quaternion.Euler(0f, 180f, 0f), size);
             WalkerChunk chunk = Throw(fin, "Biter tail fin", 0.8f, direction * 2f + back * Random.Range(2f, 4f) + transform.right * Random.Range(-2f, 2f));
             Wound(fin, Vector3.zero, Quaternion.identity, size);
-            Pop(chunk.transform.position, back, 10, "gore.pop.limb");
+            Pop(chunk.transform.position, back, 10, "gore.pop.medium");
         }
 
         void LoseJaw(Vector3 direction)
@@ -594,7 +594,7 @@ namespace OrbitalAnte.Creatures
             if (head != null) Wound(head, V(BiterLayout.JawHinge) + new Vector3(0f, -0.02f, 0.08f), Quaternion.LookRotation(new Vector3(0f, -1f, 0.35f), Vector3.forward), 0.08f);
             WalkerChunk chunk = Throw(jaw, "Biter jaw", 1.2f, direction * 2f + down * Random.Range(2f, 4f) + transform.forward * Random.Range(1f, 3f));
             Wound(jaw, new Vector3(0f, -0.03f, 0f), Quaternion.Euler(0f, 180f, 0f), 0.08f);
-            Pop(chunk.transform.position, down, 12, "gore.pop.limb");
+            Pop(chunk.transform.position, down, 12, "gore.pop.medium");
             _animator.Flinch(new Vec3d(0, 1.0, -1.0));
         }
 

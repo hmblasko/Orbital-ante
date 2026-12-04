@@ -163,9 +163,33 @@ namespace OrbitalAnte.UI
             return rt;
         }
 
-        void OnEnable() => CombatEvents.PlayerHitSomething += OnPlayerHit;
+        void OnEnable()
+        {
+            CombatEvents.PlayerHitSomething += OnPlayerHit;
+            AI.CombatWorld.CreatureLured += OnLured;
+        }
 
-        void OnDisable() => CombatEvents.PlayerHitSomething -= OnPlayerHit;
+        void OnDisable()
+        {
+            CombatEvents.PlayerHitSomething -= OnPlayerHit;
+            AI.CombatWorld.CreatureLured -= OnLured;
+        }
+
+        /// <summary>
+        /// A Blind stalker was lured off the player by a gunfight it heard (Ralph loop pass 13's design review): its rule is
+        /// named once, in the aim line's place and under the aim lines' limits (<see cref="LureLine"/>, <see cref="AimLines.Tell"/>).
+        /// </summary>
+        void OnLured(float playerDistance)
+        {
+            if (_aim == null || !LureLine.Shows(FeelSettings.GuideTips, playerDistance) || !Lines.Tell(LureLine.Key, Time.unscaledTime)) return;
+            PlayerPrefs.SetString(AimKey, Lines.Store());
+            _aim.text = LureLine.Words;
+            _aim.enabled = true;
+            _aimAge = 0f;
+            _aimAlpha = 1f;
+            _aim.canvasRenderer.SetAlpha(1f);
+            if (Playtest.PlaytestHooks.Log != null) Playtest.PlaytestHooks.LureLine();
+        }
 
         void OnPlayerHit(HitOutcome outcome)
         {

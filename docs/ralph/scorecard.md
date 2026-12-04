@@ -113,6 +113,104 @@ None of them is a playtest result. Bar: 8 on every line.
 | 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
 | 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
 
+## Pass 10 (3 Dec 2026): after creatures and the camps
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The new fights add no rule to learn: a creature's strike lands on whoever stands in it, by the warning and reach the player already knows, and a soldier's bullet stops at whatever it meets first; a warning at a soldier is heard, and goes on the visor the moment its strike could reach the player (`WarningAim`), so no strike that can hurt them comes without its arc; a heavy shot at a creature still shows its aim line; a creature a soldier finishes pays only as the player's ASSIST, for a hit that did more than glance in the last 10 s, the same rule as a soldier a creature finishes; the playtest log counts the new fights for the design review's protocol | A Deck playtest, counted from the log; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The four land creatures and the camps notice each other (`CampFightRules`, `CampFight`, `MannequinCombat.Beasts`, held by `CampFightRulesTests` and `CampFightWiringTests`): a claw, bite, roll or scream that lands on a soldier takes pieces off by the people's own rules (a claw the arm or leg it lands on, a roll both legs, two claws to the chest leave a head), soldiers' bullets stop at a creature, a creature goes after whoever hurt it last and, out on a world, after a soldier clearly nearer than the player, and a squad turns its guns on a creature that is after it, yet always answers the player's own shots; leading an animal into a camp, or a squad onto an animal, is a choice the player can make, and hiding on a tower over the fight pays nothing | The Ambusher, the Cave hunter and the Blind stalker are not on the worlds yet (gap 13); nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+## Pass 11 (3 Dec 2026): after the Blind stalker in the cave networks
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The caves add no rule to learn: the stalker warns, takes aim and strikes as it does in the practice range, its tell (a click and a kick of its gills each time it takes a new place) says when it has heard the player, it is never seen appearing, and a kill from somewhere it could never reach (outside a way in, across a shaft's mouth, up on the jets) pays nothing and says so, as on the land | A Deck playtest, counted from the log; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The cave networks have an animal that hunts by ear (`CaveField`, `CaveStep`, `CaveCreatures`, held by `CaveCreatureTests` on the real networks): one to a network, in its deepest dark room, more lived in each ante; it walks the network's own floor anywhere in it, finds its way along the passages and up and down their banks (130 of 130 chases from a lair to the next room bite, 85 of 85 from a lair to every room, and it goes home), bites someone lying flat, never lunges through rock or over a pit, and fights the camps by pass 10's rules; stealth now decides a fight with an animal, not only with soldiers. The tests also fixed the networks themselves: every way in left its room by a ledge of 1 to 3 m and a fifth ran over or under another passage | The Cave hunter (the brief's roof-dropper) and the Ambusher (soft ground) are still only in the practice range (gap 13); the stalker does not hear soldiers who fire (pass 11's design review); nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+## Pass 12 (3 Dec 2026): after the Cave hunter in the cave networks
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The second cave animal adds one sound to learn and no rule: a dry chitter the moment it sees the player afresh (`creature.hunter.spot`, held to the marks by `qa.py`'s `calls`), which comes before every warning in the tests (1.5 to 7.7 s from its lair, 0.18 to 0.70 s across a small room); then the rear, the aim and the strike it has in the practice range. A shot from out of its sight tells it where the shot came from, not where the player is now, and a kill from somewhere it could never reach pays nothing and says so, as for the stalker | A Deck playtest, counted from the log (which counts its calls and the time from a call to its warning); nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Both cave animals' bodies now lie on the path their heads took, never in the rock (0 node-frames in 16 way-in tests where the dragged bodies had up to 2,737); otherwise unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The cave networks have a sight hunter beside the ear hunter (`CaveField.KindOf`, `HunterBrain` with a `Ground`, held by `CaveHunterTests` on the real networks): which one lives in a network follows the kind of cave (most lava tubes, few karst or ice caves); it sees from nearer in the dark and from nearer still a crouched or prone player until it has spotted them, finds its way along the passages and round by them to a shaft's far side, bites (130 of 130 chases from the next room, 85 of 85 from its lair to every room), runs back after a strike and comes again, looks about where it lost someone and gives up, and fights the camps by pass 10's rules. Stealth against it is breaking its sight; against the stalker, keeping quiet | The Ambusher on soft ground and the stalker hearing soldiers who fire (gaps 12 and 13); the hunter's drop from a roof; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+The full rule tests ran before the pass's last two fixes (a lair too small for the hunter is the stalker's; under a
+shaft it goes round by the passages): 3,361 passed, 0 failed, 1 skipped. After the fixes the classes they touch were run
+again (the cave, stalker, hunter, camp, creature kill and playtest log tests): 144 of 144 passed. The runtime compiles
+apart from the two known `excludeLayers` errors.
+
+## Pass 13 (3 Dec 2026): after the Blind stalker hears the camps' guns
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The stalker's new rule is the one the player already knows: a shot is a shot to it, whoever fires it, and it goes for the nearest sound. Its click now always means "it has your place" (only for the player's place; going for a soldier its gills kick silently), someone touching it is always whom it is after (never brushed past on a hidden timer), and the first lure names the rule once over the crosshair, in the aim lines' place and with their limits (IT GOES FOR THE NEAREST SOUND · THEIRS TOO) | A Deck playtest, counted from the log (lures, how each ended, hurts soon after one); nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The Blind stalker hears the camps' guns in its cave (`CampEar`, `CampSide.Listen`, held by `CaveEarTests` on the real networks): a soldier's shot is as loud to it as the player's own, it goes for the nearest sound, goes on to where it last heard a gunfight that pauses or stops, and bites the soldier it finds (32 of 32 gunfights, 32 of 32 gunfights of two bursts, 18 of 18 lone marksmen; never heard over its roof); a player who draws it and goes quiet leaves it the guns (46 of 46), and a player it hears nearer keeps it (12 of 12). So a player can plan to set it on a camp, and its cave asks two things: keep quiet, and know who is louder than you | The Ambusher on soft ground (gap 13); the hunter's drop from a roof; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,378 tests, 3,377 passed, 0 failed, 1 skipped (the cabin bake
+check). The runtime compiles apart from the two known `excludeLayers` errors.
+
+## Pass 14 (3 Dec 2026): after the Ambusher lives in the sand
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | Where the worm can get you can be seen: the sand has a colour of its own (`PlanetTerrain.ColorAt`), paler or darker than the ground it lies on, coming in over a few metres where its sand begins (a typical colour difference of 9 to 32 at the 23 edges tested on four worlds; 5 is plain), from the ship and from the edge of the dunes; a kill from where it could never reach says why (IT CANNOT LEAVE ITS SAND · NO PAY OUT OF REACH). The design review would have taken a point for an edge the player could not see; the colour closes it | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity |
+| 4 | Enjoyable gameplay | 7 | = | The Ambusher lives in the sand of Mars, Titan, inside Saturn and Earth's dune fields (`BurrowField`, `BurrowGround`, `BurrowReach`, held by `AmbusherInTheSandTests` on the real terrain): sand is exactly where the dunes are drawn, burrows are seeded per world, a worm is woken buried and never leaves its sand; a player just off the sand is felt, tunnelled to and struck on all four worlds, one on the rock past its strike or perched over it never is and its kill pays nothing; its hold lets go of someone driven off or lifted clear. The dunes are a choice of route with a known danger, and Titan and Saturn have a third kind of animal | Its fights with the camps (next pass); giving way within the shared cap; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,398 tests, 3,397 passed, 0 failed, 1 skipped (the cabin bake
+check). The runtime compiles apart from the two known `excludeLayers` errors.
+
+## Pass 15 (3 Dec 2026): after the Ambusher and the camps
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The worm's rule toward the camps is the player's own: whoever walks on its sand is felt by the same steps and shots, the nearest steps win, and the first turn to a soldier names the rule once over the crosshair (IT GOES FOR THE NEAREST SOUND · THEIRS TOO); its warning at a soldier reaches the visor only once its jaws could reach the player, so an amber arc still means "you"; soldiers turn their guns on it as the sand breaks, so their fire shows where it rises | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Unchanged | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the pieces in gap 14 |
+| 4 | Enjoyable gameplay | 8 | +1 | The Ambusher fights the camps by feel (`docs/reports/ambusher-and-the-camps.md`, held by `AmbusherAndTheCampsTests` and `AmbusherAndASquadTests` on the real sand of four worlds): soldiers walking into its sand are taken as the player would be (128 of 128), it goes only for soldiers it could come up and strike, its hold costs a soldier a shin unless the squad shoots it loose, and then it gives the camps up for 20 s; in a model of the game's own soldiers (never a playtest) a lone soldier is taken on its first ambush about half the time and a squad of three loses a man in about a third of its fights, none longer than 45 s. A worm lying in wait far off gives its place to a nearer haunt, out of sight. Every land and cave creature now lives where the brief puts it and fights the camps (the swimmers never meet them), so a player can lead a squad into a worm's sand, a stalker's cave or a Strider's path. What is left for this line waits on the Deck or a playtest's answer: the Cave hunter's drop from a roof and the skitter of its legs (pass 12's design review), soldiers taking cover from a creature and a squad's voices (pass 10's), the sea's surface (gap 11) | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,418 tests, 3,417 passed, 0 failed, 1 skipped (the cabin bake
+check); one old wiring test was brought up to date on the way (its pinned line now waits out the worm's rest). The
+runtime compiles apart from the two known `excludeLayers` errors.
+
+## Pass 16 (3 Dec 2026): after the sounds the game asked for but never had
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The worm tunnelling after the player is heard coming, by one rule (`Creatures/TunnelSound.cs`): heard while it moves under the ground, silent while it waits, its grind falling away as it comes up so its heave, the tell, is heard clear; one sound however many worms. Every looping sound in the world now falls silent with distance and fades out where it was | A Deck playtest; nothing heard in Unity |
+| 3 | Strong aesthetics | 6 | = | Every sound the game names now exists, held by a rule test that reads every name in the code (`SoundCoverageTests`): the creatures' pieces pop like a person's of their size, and the prize envelope has eighteen sounds of its own (`tools/audio/sfx/envelope.py`): dry paper, wax and card that never ring like the clock, stars and six reveals in D that grow with the rarity and stand apart from every other reward, and a sound for each kind of prize lifted clear of every reveal (`qa.py` plays each over each). Every envelope builds up the same until its seal cracks (constitution rule 9). All measured, none heard (`docs/reports/missing-sounds.md`) | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the pictures in gap 14 and Part B Milestone 8's heat shimmer (gap 15) |
+| 4 | Enjoyable gameplay | 8 | = | The worm can be heard coming from where it starts after someone (about 26 m), so it can be turned to, waited for or stepped away from; the log counts what came of each run with the sound on and off | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | A prize's kind is heard as well as seen | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,449 tests, 3,448 passed, 0 failed, 1 skipped (the cabin bake
+check). The envelope's test file had been left out of the cloud run without a word (a string in one of its checks named
+the engine's namespace, which the rules project takes as the mark of a Unity file); rewritten, its 20 tests ran. The
+runtime compiles apart from the two known `excludeLayers` errors. `tools/audio/qa.py`: PASS, 0 failed, the eight older
+warnings.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -131,8 +229,24 @@ None of them is a playtest result. Bar: 8 on every line.
 11. **Gameplay: shots and the sea's surface.** Bullets pass through the sea both ways; stopping them at the surface
    would make "get in the water with them" a rule you can see, but lets a swimmer dive out of gunfire (pass 3's design
    review). A design question to settle before the seas get more creatures.
-12. **Gameplay: creatures and the camps notice each other.** In a run most fights with a creature will bring a camp's
-   squad to the sound (pass 8's design review: 83 to 100% of haunts, by world, have a camp within a shot's hearing),
-   but the two sides ignore each other and enemy fire passes through creatures (`EnemyShootMask`). Start cheap: a claw,
-   roll, scream or bite that lands on an enemy hurts and gibs it, and enemy fire stops at a creature. Milestone 12's
-   "moment worth laughing about".
+12. ~~**Gameplay: creatures and the camps notice each other.**~~ Done in pass 10 for the four land creatures
+   (`docs/reports/creatures-and-camps.md`), in pass 11 for the Blind stalker, in pass 12 for the Cave hunter (which
+   sees soldiers through the network's rock as it sees the player) and in pass 13 for the stalker hearing soldiers who
+   fire (`docs/reports/stalker-hears-gunfire.md`: a plan to lure it into a camp, pass 11's design review). Soldiers
+   taking cover from a creature, a creature hearing a soldier who is not firing and a squad's voices on meeting one
+   wait for a playtest to ask for them.
+13. ~~**Gameplay: the cave and burrow creatures on the worlds.**~~ The Blind stalker is done in pass 11
+   (`docs/reports/cave-creatures.md`), the Cave hunter in pass 12 (`docs/reports/cave-hunter.md`), the Ambusher in
+   pass 14 (`docs/reports/ambusher-in-the-sand.md`: it lives in the sand, which is where the dunes are drawn, and the
+   sand has a colour of its own) and the Ambusher and the camps, with giving way within the shared cap, in pass 15
+   (`docs/reports/ambusher-and-the-camps.md`). Left for the Deck to judge first: the hunter's drop from a cave roof and
+   the skitter of its legs (the brief; pass 12's design review). Line 4 has nothing more that can be built in the cloud.
+14. **Aesthetics in the cloud: line 3's pieces that need neither the Deck nor Matthew.** From passes 14 and 15's "not
+   built": ~~the worm's tunnelling sound~~ (done in pass 16, `docs/reports/missing-sounds.md`, with every other sound
+   the game named but never had), its heap taking the ground's colour (it keeps its model's colour on every world,
+   Titan's dark sand too), the ground shader's stones left off the sand (it needs a channel the ground mesh does not
+   carry yet), and the worm's far copy brought down to about 4,800 triangles. The next pass picks the biggest of these,
+   or of gap 15, or of line 6, or reports that nothing more closes without the Deck.
+15. **Aesthetics in the cloud: the launch's heat shimmer.** Part B Milestone 8 asks for heat shimmer at takeoff;
+   `LaunchModel` already works out how much each moment gets, and nothing draws it (Part A: "Heat shimmer is not built
+   yet"). A screen-space bend over the flame's light, small enough for the Deck's budget, made and judged offline.

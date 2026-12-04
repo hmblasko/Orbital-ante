@@ -62,6 +62,8 @@ namespace OrbitalAnte.Items
 
         // The prize, for a reveal.
         public ItemRarity rarity;
+        /// <summary>What kind of thing the prize is: after the reveal's own sound, a short sound of that kind of thing.</summary>
+        public ItemCategory category;
         public string cardTexture = "";
         public string itemName = "";
         public string kindLine = "";
@@ -72,6 +74,11 @@ namespace OrbitalAnte.Items
         public float[] effectColour;
         public int ownedCount = 1;
         public bool fromTest;
+        /// <summary>
+        /// A reveal shown only to be seen and heard (the Collection's test preview, F6): nothing was won, so it never says
+        /// the prize was added (<see cref="EnvelopeScene.PreviewOwnedLine"/>) or where it went into use.
+        /// </summary>
+        public bool preview;
         /// <summary>Where the prize went into use, or how to put it to use (<c>Locker.RevealWords</c>). Empty for a painting.</summary>
         public string useLine = "";
         /// <summary>True when the prize went into use: the use line is drawn in the Collection's IN USE green.</summary>
@@ -108,7 +115,12 @@ namespace OrbitalAnte.Items
         /// <summary>HullKit.Good: the colour that says a prize is in use, here and in the Collection.</summary>
         static readonly float[] InUse = { 0.624f, 0.878f, 0.478f };
 
-        /// <summary>The moments of a reveal, in seconds from the start. Rarer prizes build up longer.</summary>
+        /// <summary>
+        /// The moments of a reveal, in seconds from the start. Every prize builds up the same, whatever its rarity (Ralph loop
+        /// pass 16's design review, constitution rule 9: a build-up that ran longer and shook harder for a rarer prize let a
+        /// Legendary sound like a Celestial's that stopped one rattle short, a near miss staged on a chance result). The
+        /// rarity is told from the crack on, by its colour and then the reveal's own sound.
+        /// </summary>
         public struct Beats
         {
             public float starsStart, starStep, shakeStart, crackStart, splitStart, flapStart, flapEnd;
@@ -125,8 +137,7 @@ namespace OrbitalAnte.Items
             b.starsStart = 1.0f;
             b.starStep = 0.12f;
             b.shakeStart = b.starsStart + 9 * b.starStep + 0.15f;
-            float anticipation = 1.0f + 0.25f * Math.Max(0, (int)rarity - 1);
-            b.crackStart = b.shakeStart + anticipation;
+            b.crackStart = b.shakeStart + Anticipation;
             b.splitStart = b.crackStart + 0.40f;
             b.flapStart = b.splitStart + 0.25f;
             b.flapEnd = b.flapStart + 0.65f;
@@ -140,27 +151,192 @@ namespace OrbitalAnte.Items
             return b;
         }
 
-        /// <summary>The sounds of a reveal. Envelope sounds fall back to the existing reward sounds until they are made.</summary>
+        /// <summary>
+        /// The nine stars round the seal light up the D major pentatonic, in semitones over the star's own note: the ladder
+        /// the point ticks climb, so the run up to the shake is in the soundtrack's key (Ralph loop pass 16; it was a
+        /// whole-tone scale, which rewards never use).
+        /// </summary>
+        public static readonly int[] StarSteps = { 0, 2, 4, 7, 9, 12, 14, 16, 19 };
+
+        /// <summary>Seconds the envelope strains before the seal cracks: the same for every prize.</summary>
+        public const float Anticipation = 1.0f;
+
+        /// <summary>How hard the envelope shakes at the height of its strain, in pixels: the same for every prize.</summary>
+        public const float ShakeStrength = 5.8f;
+
+        /// <summary>The rattle is played again every this many seconds while the envelope strains, louder as it strains.</summary>
+        public const float RattleStep = 0.42f;
+
+        /// <summary>The prize's kind of thing is heard this long after the reveal's burst, over the reveal's own sound.</summary>
+        public const float KindAfter = 0.28f;
+
+        /// <summary>
+        /// Decibels the kind-of-prize sound is lifted over each rarity's reveal (Ralph loop pass 16's design review): by as much
+        /// as that reveal is louder as played than a common one (tools/audio/qa.py, "The prize envelope"), so it stands as
+        /// clear of a Celestial's reveal as of a Common's. qa.py keeps a copy (<c>kind_lift_db</c>), checks it still follows
+        /// the reveals, and checks every kind can be heard over every reveal at its cue.
+        /// </summary>
+        public static readonly float[] KindLiftDb = { 0f, 1.3f, 4.2f, 7.0f, 8.3f, 10.6f };
+
+        /// <summary>The kind-of-prize cue's volume over a rarity's reveal: 0.9, lifted by <see cref="KindLiftDb"/>.</summary>
+        public static float KindVolume(ItemRarity rarity)
+        {
+            int r = Math.Max(0, Math.Min(KindLiftDb.Length - 1, (int)rarity));
+            return KindBaseVolume * (float)Math.Pow(10.0, KindLiftDb[r] / 20.0);
+        }
+
+        /// <summary>The kind-of-prize cue's volume over a common reveal.</summary>
+        public const float KindBaseVolume = 0.9f;
+
+        /// <summary>The reveal's own sound for a rarity: rarer prizes, bigger sounds.</summary>
+        public static string RevealSound(ItemRarity rarity)
+        {
+            switch (rarity)
+            {
+                case ItemRarity.Common: return "envelope.reveal.common";
+                case ItemRarity.Uncommon: return "envelope.reveal.uncommon";
+                case ItemRarity.Rare: return "envelope.reveal.rare";
+                case ItemRarity.Exotic: return "envelope.reveal.exotic";
+                case ItemRarity.Legendary: return "envelope.reveal.legendary";
+                default: return "envelope.reveal.celestial";
+            }
+        }
+
+        /// <summary>
+        /// A short sound of the kind of thing the prize is (Part B section 14: distinct reward sounds for art and
+        /// cosmetics): cloth and a clip for something to wear, a magazine seated for a gun's skin, a part locking in for
+        /// an upgrade, a spray can for paint, a canvas set on its hook for a painting.
+        /// </summary>
+        public static string KindSound(ItemCategory category)
+        {
+            switch (category)
+            {
+                case ItemCategory.WeaponSkin: return "envelope.kind.skin";
+                case ItemCategory.Upgrade: return "envelope.kind.upgrade";
+                case ItemCategory.ShipPaint: return "envelope.kind.paint";
+                case ItemCategory.Artwork: return "envelope.kind.art";
+                default: return "envelope.kind.cosmetic";
+            }
+        }
+
+        /// <summary>The prize's own sounds, the reveal and its kind: the only ones a press that skips the build-up still plays.</summary>
+        public static bool IsPrizeSound(string eventId) =>
+            eventId != null && (eventId.StartsWith("envelope.reveal.", StringComparison.Ordinal) || eventId.StartsWith("envelope.kind.", StringComparison.Ordinal));
+
+        /// <summary>
+        /// The sounds of a reveal, each the envelope's own (Ralph loop pass 16): the stars, the rattle as it strains, the
+        /// seal's crack and break, the flap, the card sliding out, the reveal and the kind of prize. Each keeps the reward
+        /// sound it fell back to before they were made, in case a file is missing.
+        /// </summary>
         public static List<EnvelopeCue> Cues(EnvelopeShow show)
         {
             var cues = new List<EnvelopeCue>();
             if (show.mode == EnvelopeMode.RunStart)
             {
-                cues.Add(new EnvelopeCue { time = 0.15f, eventId = "envelope.present", fallbackId = "reward.discovery", pitch = 1f, volume = 0.6f });
+                cues.Add(new EnvelopeCue { time = 0.15f, eventId = "envelope.present", fallbackId = "reward.discovery", pitch = 1f, volume = 0.8f });
                 return cues;
             }
             Beats b = BeatsFor(show.rarity);
             for (int i = 0; i < 9; i++)
                 cues.Add(new EnvelopeCue { time = b.starsStart + i * b.starStep, eventId = "envelope.star", fallbackId = "reward.points.tick",
-                    pitch = (float)Math.Pow(2.0, i / 12.0 * 2.0), volume = 0.8f });
-            cues.Add(new EnvelopeCue { time = b.shakeStart, eventId = "envelope.rattle", fallbackId = "", pitch = 1f, volume = 1f });
-            cues.Add(new EnvelopeCue { time = b.crackStart, eventId = "envelope.seal_crack", fallbackId = "ui.select", pitch = 0.7f, volume = 1f });
-            cues.Add(new EnvelopeCue { time = b.splitStart, eventId = "envelope.seal_break", fallbackId = "ui.back", pitch = 0.8f, volume = 1f });
+                    pitch = (float)Math.Pow(2.0, StarSteps[i] / 12.0), volume = 0.7f + 0.3f * i / 8f });
+            // The rattle follows the strain, as the shake does: louder each time, until the seal gives.
+            float strainSpan = b.crackStart + 0.3f - b.shakeStart;
+            for (float t = b.shakeStart; t < b.crackStart - 0.1f; t += RattleStep)
+            {
+                float strain = Clamp01((t - b.shakeStart) / strainSpan);
+                cues.Add(new EnvelopeCue { time = t, eventId = "envelope.rattle", fallbackId = "", pitch = 1f, volume = 0.45f + 0.55f * strain });
+            }
+            cues.Add(new EnvelopeCue { time = b.crackStart, eventId = "envelope.seal_crack", fallbackId = "ui.select", pitch = 1f, volume = 1f });
+            cues.Add(new EnvelopeCue { time = b.splitStart, eventId = "envelope.seal_break", fallbackId = "ui.back", pitch = 1f, volume = 1f });
             cues.Add(new EnvelopeCue { time = b.flapStart, eventId = "envelope.flap", fallbackId = "", pitch = 1f, volume = 1f });
             cues.Add(new EnvelopeCue { time = b.riseStart, eventId = "envelope.card_slide", fallbackId = "", pitch = 1f, volume = 1f });
-            cues.Add(new EnvelopeCue { time = b.burst, eventId = "envelope.reveal." + ItemLook.RarityName(show.rarity).ToLowerInvariant(),
-                fallbackId = RewardSoundFor(show.rarity), pitch = 1f, volume = 1f });
+            cues.Add(new EnvelopeCue { time = b.burst, eventId = RevealSound(show.rarity), fallbackId = RewardSoundFor(show.rarity), pitch = 1f, volume = 1f });
+            cues.Add(new EnvelopeCue { time = b.burst + KindAfter, eventId = KindSound(show.category), fallbackId = "", pitch = 1f, volume = KindVolume(show.rarity) });
             return cues;
+        }
+
+        /// <summary>
+        /// The sound a cue plays (Ralph loop pass 16's Unity review): its own when the game has it, else the reward sound it
+        /// falls back to (null when it has none). Only a sound the game does not have falls back: one refused for a moment
+        /// (its cooldown, no voice free) plays nothing, never another sound in its place.
+        /// </summary>
+        public static string SoundFor(EnvelopeCue cue, bool known)
+        {
+            if (known) return cue.eventId;
+            return string.IsNullOrEmpty(cue.fallbackId) ? null : cue.fallbackId;
+        }
+
+        /// <summary>
+        /// A press that skips the show from <paramref name="from"/> to <paramref name="to"/> (Ralph loop pass 16's reviews),
+        /// on the cues from <paramref name="next"/> on (those before it have played): the build-up's sounds skipped over are
+        /// dropped, and the prize's own sounds still to come keep their order and the gaps between them, so the reveal and
+        /// its kind of thing are never heard in the same frame. With the reveal still to come, it is moved to
+        /// <paramref name="to"/> (the result shows now); once a prize sound has played, the rest keep the wait they had left
+        /// at the press, so the kind of thing still comes <see cref="KindAfter"/> after the reveal was heard. The cues from
+        /// <paramref name="next"/> on are changed in place.
+        /// </summary>
+        public static void Skip(List<EnvelopeCue> cues, int next, float from, float to)
+        {
+            bool heard = false;
+            for (int i = 0; i < next && i < cues.Count; i++)
+                if (IsPrizeSound(cues[i].eventId)) { heard = true; break; }
+            float shift = heard ? Math.Max(0f, to - from) : float.NaN;
+            int write = next;
+            for (int i = next; i < cues.Count; i++)
+            {
+                EnvelopeCue cue = cues[i];
+                if (!IsPrizeSound(cue.eventId))
+                {
+                    if (cue.time <= to) continue;
+                }
+                else
+                {
+                    if (float.IsNaN(shift)) shift = Math.Max(0f, to - cue.time);
+                    cue.time += shift;
+                }
+                cues[write++] = cue;
+            }
+            cues.RemoveRange(write, cues.Count - write);
+        }
+
+        /// <summary>What a preview's reveal says in place of "Added to your collection": nothing was won.</summary>
+        public const string PreviewOwnedLine = "Preview only: nothing was added to your collection.";
+
+        /// <summary>One reveal of the test preview: a rarity, and an item of the kind to show with it.</summary>
+        public struct PreviewReveal
+        {
+            public ItemRarity rarity;
+            public ItemSpec item;
+        }
+
+        /// <summary>
+        /// The reveals the test preview steps through (editor and development builds; Ralph loop pass 16's design review: a
+        /// Celestial is one envelope in two hundred, so its reveal could not be heard to judge it): for each rarity from Common
+        /// to Celestial, each kind of prize an envelope can give at it, with the first such item in the catalogue. A Celestial
+        /// is a cosmetic, a skin or a paint that carries an effect (<see cref="ItemSpec.CanCarryEffect"/>).
+        /// </summary>
+        public static List<PreviewReveal> PreviewSteps(IReadOnlyList<ItemSpec> catalog)
+        {
+            var steps = new List<PreviewReveal>();
+            if (catalog == null) return steps;
+            for (int r = 0; r < ItemLook.RarityCount; r++)
+            {
+                var rarity = (ItemRarity)r;
+                for (int k = 0; k < 5; k++)
+                {
+                    var kind = (ItemCategory)k;
+                    for (int i = 0; i < catalog.Count; i++)
+                    {
+                        ItemSpec item = catalog[i];
+                        if (item == null || item.category != kind || !PrizeRoll.InEnvelopes(item)) continue;
+                        if (rarity == ItemRarity.Celestial ? !item.CanCarryEffect : item.rarity != rarity) continue;
+                        steps.Add(new PreviewReveal { rarity = rarity, item = item });
+                        break;
+                    }
+                }
+            }
+            return steps;
         }
 
         /// <summary>The existing reward sound that best fits a rarity (made by the audio tools).</summary>
@@ -250,7 +426,7 @@ namespace OrbitalAnte.Items
             };
             // The rattle: grows as the seal strains, and stops as it breaks.
             float strain = Clamp01((t - b.shakeStart) / (b.crackStart + 0.3f - b.shakeStart));
-            float shaking = t > b.shakeStart && t < b.splitStart + 0.15f ? strain * strain * (3f + 1.4f * rank) : 0f;
+            float shaking = t > b.shakeStart && t < b.splitStart + 0.15f ? strain * strain * ShakeStrength : 0f;
             env.x += shaking * ((float)Math.Sin(t * 53f) + 0.5f * (float)Math.Sin(t * 91f + 1f)) / 1.5f;
             env.y += shaking * 0.6f * (float)Math.Sin(t * 67f + 2f);
             env.rot += shaking * 0.25f * (float)Math.Sin(t * 41f);
@@ -330,8 +506,9 @@ namespace OrbitalAnte.Items
                     RevealLine(items, "down", show.downLine, y + 30f, 28f, 20, new[] { 1.00f, 0.72f, 0.38f }, s0, 5, bold: true);
                     y += 66f;
                 }
-                string owned = show.ownedCount > 1 ? "You now have " + show.ownedCount + " of these." : "Added to your collection.";
-                if (show.fromTest) owned += " (Test item: can be cleared from the collection.)";
+                string owned = show.preview ? PreviewOwnedLine
+                    : show.ownedCount > 1 ? "You now have " + show.ownedCount + " of these." : "Added to your collection.";
+                if (show.fromTest && !show.preview) owned += " (Test item: can be cleared from the collection.)";
                 RevealLine(items, "owned", owned, y + 14f, 50f, 18, Muted, s0, 6);
                 // What the prize does now: green when it went to work by itself (the Collection's IN USE colour).
                 RevealLine(items, "use", show.useLine, y + 66f, 50f, 18, show.inUse ? InUse : Cream, s0, 7);

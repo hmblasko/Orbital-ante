@@ -16,6 +16,14 @@ namespace OrbitalAnte.Audio
         public static float DbToGain(float db) => db <= -80f ? 0f : (float)Math.Pow(10.0, db / 20.0);
 
         /// <summary>
+        /// Whether a looping sound keeps the place it had when it is set (Ralph loop pass 16's reviews): a fade-out asked
+        /// for with no place (level 0, nothing to follow) keeps it, so a sound in the world fades out where it was and never
+        /// jumps into the player's head at full strength (a worm put away while it tunnelled, a Screamer's scream ending).
+        /// Any other call places the loop where it says: on what it follows, or in the head when it follows nothing.
+        /// </summary>
+        public static bool LoopKeepsPlace(bool followGiven, float level) => !followGiven && level <= 0f;
+
+        /// <summary>
         /// A volume slider (0..1) to a gain. Loudness is heard in ratios, so the slider is given a curve: half
         /// way sounds about half as loud (-12 dB), not barely different. 0 is silent, 1 is full.
         /// </summary>

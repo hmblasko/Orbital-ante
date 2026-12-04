@@ -220,6 +220,18 @@ namespace OrbitalAnte.Playtest
             if (Recorder != null) Recorder.Warned(c);
         }
 
+        /// <summary>
+        /// A creature that hunts by sight saw the player afresh and called, from <paramref name="from"/> metres (the Cave
+        /// hunter's chitter, Ralph loop pass 12: <c>SpotCall</c>).
+        /// </summary>
+        public static void Spotted(Component who, float from)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            log.Spotted(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, from);
+        }
+
         /// <summary>A world's spawner woke an animal, or a pack (<c>LandCreatures</c>, <c>SeaCreatures</c>).</summary>
         public static void Woke(Component who, string kind, string world, int body)
         {
@@ -289,6 +301,8 @@ namespace OrbitalAnte.Playtest
             PlaytestLog log = Log;
             if (log == null || who == null) return;
             if (who is Walker walker) log.Slips(who, walker.FootSlips);
+            if (who is Ambusher worm && worm.Footing is LandFooting) log.EdgeStops(who, worm.EdgeStops);
+            if (who is Ambusher tunneller) log.TunnelRuns(who, tunneller.Tunnelled);
             log.PutAway(At, who);
         }
 
@@ -345,6 +359,105 @@ namespace OrbitalAnte.Playtest
             var creature = target as ICreature;
             log.AimLine(At, kind, target, WorldOf(creature), AnteNow, GroupOf(target));
             if (Recorder != null) Recorder.AimLineShown(marker, target);
+        }
+
+        // ------------------------------------------------------------------ the creatures and the camps (pass 10)
+
+        /// <summary>
+        /// A creature turned on a soldier, or left the soldiers for the player again (<c>CampSide.Think</c>).
+        /// <paramref name="byEar"/>: it hunts by ear (the Blind stalker in its cave, pass 13), so a turn not by a hurt is to a
+        /// soldier it heard fire; <paramref name="byFeel"/>: it feels steps (the Ambusher in its sand, pass 15), so such a turn
+        /// is to one it felt walk or fire.
+        /// </summary>
+        public static void CampTurn(Component who, bool toPerson, bool byHurt, bool byEar = false, bool lured = false, bool byFeel = false)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            log.CampTurn(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, toPerson, byHurt, byEar, lured, byFeel);
+        }
+
+        /// <summary>A creature took a soldier in its jaws (the Ambusher's hold, pass 15); <paramref name="onTheirWay"/>: one a restless camp sent to look for the player.</summary>
+        public static void SoldierHeld(Component by, bool onTheirWay)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.SoldierHeld(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, onTheirWay);
+        }
+
+        /// <summary>A creature's hold on a soldier ended (pass 15), and how.</summary>
+        public static void HoldOnSoldierEnded(Component by, HoldEnd how)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.HoldOnSoldierEnded(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, how);
+        }
+
+        /// <summary>A creature gave the camps up for <paramref name="seconds"/> (pass 15's squad model: the Ambusher's rest), after a hold on a soldier or after its goes at them.</summary>
+        public static void CampRest(Component by, bool afterHold, float seconds)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.CampRest(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, afterHold, seconds);
+        }
+
+        /// <summary>The line naming the Blind stalker's rule showed over the crosshair (<c>UI.HitMarker</c>; Ralph loop pass 13).</summary>
+        public static void LureLine()
+        {
+            PlaytestLog log = Log;
+            if (log == null) return;
+            log.LureLine(At);
+        }
+
+        /// <summary>A creature's blow landed on a soldier: <paramref name="off"/> pieces came off, and whether it killed them (<c>CampFight</c>).</summary>
+        public static void StruckPerson(Component by, int off, bool killed)
+        {
+            PlaytestLog log = Log;
+            if (log == null || by == null) return;
+            var creature = by as ICreature;
+            log.StruckPerson(At, by, creature != null ? creature.Kind : by.GetType().Name, WorldOf(creature), AnteNow, off, killed);
+        }
+
+        /// <summary>A soldier's bullet hit a creature (<c>Ballistics.FireFromEnemy</c>).</summary>
+        public static void SoldierShotCreature(Component who)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            log.SoldierShotCreature(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, GroupOf(who));
+        }
+
+        /// <summary>A soldier's bullet killed a creature (<c>CampFight.Died</c>), after whoever pays for creatures has heard it.</summary>
+        public static void CreatureKilledByPerson(Component who)
+        {
+            PlaytestLog log = Log;
+            if (log == null || who == null) return;
+            var creature = who as ICreature;
+            CreatureCredit credit = creature != null ? creature.Credit : null;
+            log.KilledBySoldier(At, who, creature != null ? creature.Kind : who.GetType().Name, WorldOf(creature), AnteNow, GroupOf(who),
+                credit != null ? credit.Claim : null, creature == null || creature.InReach);
+        }
+
+        /// <summary>
+        /// A soldier's round meant for a creature hit the player (<c>MannequinCombat</c>, after <c>Ballistics.FireFromEnemy</c>);
+        /// <paramref name="heavy"/> when the soldier's gun announces its heavy shot with an aim line first.
+        /// </summary>
+        public static void PlayerHitByShotAtCreature(Component shooter, bool heavy)
+        {
+            PlaytestLog log = Log;
+            if (log == null || shooter == null) return;
+            log.PlayerHitByShotAtCreature(At, heavy);
+        }
+
+        /// <summary>A soldier left the creature it fought, for the player (<c>MannequinCombat.LetBeastGo</c>).</summary>
+        public static void SoldierLeftCreature(Component soldier)
+        {
+            PlaytestLog log = Log;
+            if (log == null || soldier == null) return;
+            log.SoldierLeftCreature(At, soldier);
         }
 
         // ------------------------------------------------------------------ helpers
@@ -442,6 +555,9 @@ namespace OrbitalAnte.Playtest
                 case Walker walker: return walker.Footing;
                 case Roller roller: return roller.Footing;
                 case Screamer screamer: return screamer.Footing;
+                case Stalker stalker: return stalker.Footing;
+                case Hunter hunter: return hunter.Footing;
+                case Ambusher ambusher: return ambusher.Footing;
                 default: return null;
             }
         }
@@ -642,11 +758,15 @@ namespace OrbitalAnte.Playtest
             _aimTarget = target;
         }
 
-        /// <summary>Just before the log is finished: the slips of the walkers still about, and a wake still being timed.</summary>
+        /// <summary>Just before the log is finished: the slips of the walkers and the edge stops of the worms still about, and a wake still being timed.</summary>
         public void BeforeEnd(PlaytestLog log, Moment t)
         {
             for (int i = 0; i < _watched.Count; i++)
+            {
                 if (_watched[i] is Walker walker && walker != null) log.Slips(walker, walker.FootSlips);
+                if (_watched[i] is Ambusher worm && worm != null && worm.Footing is LandFooting) log.EdgeStops(worm, worm.EdgeStops);
+                if (_watched[i] is Ambusher tunneller && tunneller != null) log.TunnelRuns(tunneller, tunneller.Tunnelled);
+            }
             if (_waking != null) FinishWake(log);
         }
 
@@ -757,9 +877,26 @@ namespace OrbitalAnte.Playtest
                     o.Label, o.Zone, o.Severed, o.Killed, gun, range, credit != null ? credit.Claim : null, creature.InReach);
                 Watch(target);
                 if (o.Killed && target is Walker walker) log.Slips(target, walker.FootSlips);
+                if (o.Killed && target is Ambusher worm && worm.Footing is LandFooting) log.EdgeStops(target, worm.EdgeStops);
+                if (o.Killed && target is Ambusher tunneller) log.TunnelRuns(target, tunneller.Tunnelled);
                 return;
             }
             if (o.Enemy || o.Disarmed) log.PersonHit(t, gun, o.Label, o.Head, o.Severed, o.Disarmed, o.Killed, o.HeadshotKill, range);
+            // A soldier busy with a creature that the player hurt (pass 10): does it answer them?
+            if (!o.Killed && target is Mannequin m && m.GetComponent<MannequinCombat>() is MannequinCombat c && c != null && c.Beast != null && CampFight.Fighter(c))
+                log.PlayerHitSoldierAtCreature(t, c, BeastUpon(c));
+        }
+
+        /// <summary>
+        /// The creature a soldier fights is after that very soldier and close: by the game's rule the soldier keeps on it
+        /// rather than answer the player (<see cref="SquadFoes.AnswersPlayer"/>).
+        /// </summary>
+        static bool BeastUpon(MannequinCombat c)
+        {
+            ICampFoe foe = c.Beast;
+            if (!(foe is UnityEngine.Object o) || o == null || !foe.Alive) return false;
+            float along = Vector3.ProjectOnPlane(foe.AimPoint - c.transform.position, c.transform.up).magnitude;
+            return !SquadFoes.AnswersPlayer(0.0, foe.Camp.Person == c, along, CampFight.Rules);
         }
 
         void OnSpotted(Vector3 from, float beat, bool hidden)
@@ -901,7 +1038,11 @@ namespace OrbitalAnte.Playtest
                     continue;
                 }
                 if (AwareOfPlayer(who)) log.Noticed(t, who);
+                // After a soldier: its fight with the camps goes on, and how near the player is.
+                if (who is ICampFoe foe && !ReferenceEquals(foe.Camp.Person, null)) log.CampFightGoesOn(t, who, PlaytestHooks.RangeTo(who));
                 if (a.SeenAt >= 0f || view == null) continue;
+                // Wholly under the ground (an Ambusher woken on a world, or between tries) it is not there to be seen.
+                if (who is Ambusher worm && !worm.Showing) continue;
                 Vector3 at = PlaytestHooks.PositionOf(who);
                 if (!PlaytestHooks.InFrame(view, at, out float from) || from > MostInView) continue;
                 if (GroundBetween(who, view.transform.position, at)) continue;
@@ -909,10 +1050,16 @@ namespace OrbitalAnte.Playtest
             }
         }
 
-        /// <summary>True when a hill or the curve of a world hides a creature on it from the eye (rocks, trees and buildings are not checked).</summary>
+        /// <summary>
+        /// True when a hill or the curve of a world hides a creature on it from the eye (rocks, trees and buildings are not
+        /// checked), or, for one in a cave network, the network's rock (seen from outside the cave, it is hidden).
+        /// </summary>
         bool GroundBetween(Component who, Vector3 eye, Vector3 at)
         {
-            if (!(PlaytestHooks.FootingOf(who) is LandFooting land) || land.World == null) return false;
+            Footing footing = PlaytestHooks.FootingOf(who);
+            if (footing is Enemies.CaveFooting cave)
+                return CaveField.RockBetween(cave.Network, SpaceConvert.ToVec3d(cave.Hold(eye)), SpaceConvert.ToVec3d(cave.Hold(at)));
+            if (!(footing is LandFooting land) || land.World == null) return false;
             Transform body = land.World;
             _ground.Land = land;
             bool clear = SightLine.ClearOfGround(SpaceConvert.ToVec3d(body.InverseTransformPoint(eye)), SpaceConvert.ToVec3d(body.InverseTransformPoint(at)),
@@ -921,7 +1068,7 @@ namespace OrbitalAnte.Playtest
             return !clear;
         }
 
-        /// <summary>The creatures that say whether they are after the player. The Cave hunter has no such state, and is not read.</summary>
+        /// <summary>The creatures that say whether they are after the player (every kind, since the Cave hunter's of Ralph loop pass 12).</summary>
         static bool AwareOfPlayer(Component who)
         {
             switch (who)
@@ -931,15 +1078,16 @@ namespace OrbitalAnte.Playtest
                 case Screamer screamer: return screamer.AwareOfPlayer;
                 case Maw maw: return maw.AwareOfPlayer;
                 case BiterShoal pack: return pack.AwareOfPlayer;
-                case Ambusher ambusher: return ambusher.Alive && ambusher.Brain != null && AmbusherAfter(ambusher.Brain.Mode);
-                case Stalker stalker: return stalker.Alive && stalker.Brain != null && StalkerAfter(stalker.Brain.Mode);
+                // Feeling them or coming for them (never a worm that only comes up by itself), whether it can reach them or not.
+                case Ambusher ambusher: return ambusher.Brain != null && ambusher.Hunting;
+                // After the player (not a soldier) and coming: going to a place it heard, rushing, gaping or lunging.
+                case Stalker stalker: return stalker.AwareOfPlayer && StalkerAfter(stalker.Brain.Mode);
+                // After the player (not a soldier): it sees them or, hurt, knows where they are, is going where it last saw
+                // them, or is in a strike and the run back after it.
+                case Hunter hunter: return hunter.AwareOfPlayer;
                 default: return false;
             }
         }
-
-        /// <summary>Rearing, striking, holding, or coming after footsteps under the ground: the Ambusher knows where someone is.</summary>
-        static bool AmbusherAfter(AmbusherMode mode) =>
-            mode == AmbusherMode.Coil || mode == AmbusherMode.Strike || mode == AmbusherMode.Hold || mode == AmbusherMode.Tunnel || mode == AmbusherMode.Rise;
 
         /// <summary>Going to a place it heard, rushing, gaping or lunging: the Blind stalker is after someone.</summary>
         static bool StalkerAfter(StalkerMode mode) =>

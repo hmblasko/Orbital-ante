@@ -16,7 +16,7 @@ Written by `tools/audio/qa.py`. Every number here was measured from the files on
 
 ## Sound effects
 
-142 events, 238 files, all 48 kHz.
+162 events, 262 files, all 48 kHz.
 
 - Highest true peak in any file: -1.0 dB.
 - Clipped samples: 0 files affected.
@@ -62,6 +62,62 @@ A shot that a creature's armour turns plays the glance and the creature's knock,
 | hit.glance | 0.10 | 1317 Hz | 6.4 dB | 7.0 (strider) | 2 / 3 / 2 |
 | impact.armor 1 (worst of 0.42 to 1.06) | 1.00 | 1590 Hz |  | 4.0 (strider) | 6 / 4 / 9 |
 | impact.armor 2 (worst of 0.42 to 1.06) | 0.90 | 1847 Hz |  | 3.6 (strider) | 4 / 6 / 7 |
+
+## Creature calls against the marks
+
+A creature that hunts by sight calls once as it sees the player afresh. *Front* and *Nearest mark* as for the glance (allowed: at most 0.35, at least 3). *Loudest at* is where its loudest 5 ms falls (a mark's is in its first 45 ms; allowed: after 45 ms). *Under its mark* compares the loudest 5 ms above 200 Hz of the call and its own kind's aim, as played (allowed: at least 3 dB). *Rings*: as for the wind-ups, under 10.
+
+| Sound | Front | Loudest at | Under its mark | Nearest mark | Rings at 979 / 1629 / 640 Hz |
+|---|---|---|---|---|---|
+| creature.hunter.spot 1 | 0.10 | 99 ms | 10.2 dB | 3.3 (sprinter) | -2 / -10 / -0 |
+| creature.hunter.spot 2 | 0.15 | 169 ms | 9.6 dB | 3.7 (sprinter) | -1 / -10 / -2 |
+
+## The prize envelope
+
+*Rings* is measured as for the creature wind-ups at the three loudest moments (allowed: under 10). *Under 250 Hz* is the share the Deck's speakers lose (allowed: under 85%). *As played* is the file's loudness plus its volume. *Nearest reward* is the gunshots' measure of difference to the closest other reward sound (allowed: at least 2.5).
+
+| Sound | Length | As played | Under 250 Hz | Rings at 979 / 1629 / 640 Hz | Nearest reward |
+|---|---|---|---|---|---|
+| envelope_present | 1.50 s | -35.5 | 19% |  | 8.1 (reward.loot.common) |
+| envelope_star | 0.45 s | -30.2 | 0% |  |  |
+| envelope_rattle_01 | 0.55 s | -34.2 | 0% | -10 / 2 / -12 |  |
+| envelope_rattle_02 | 0.55 s | -33.1 | 0% | -2 / 2 / -26 |  |
+| envelope_rattle_03 | 0.55 s | -35.1 | 0% | -3 / 0 / -14 |  |
+| envelope_seal_crack_01 | 0.40 s | -38.9 | 48% | 7 / 1 / 1 |  |
+| envelope_seal_crack_02 | 0.40 s | -37.4 | 20% | -0 / -1 / -3 |  |
+| envelope_seal_break | 0.70 s | -29.8 | 30% | 0 / 3 / -12 |  |
+| envelope_flap | 0.72 s | -30.6 | 0% | 2 / 1 / -2 |  |
+| envelope_card_slide | 1.15 s | -29.7 | 0% | -2 / 1 / -0 |  |
+| envelope_kind_cosmetic | 0.50 s | -28.6 | 0% | 0 / -2 / 1 |  |
+| envelope_kind_skin | 0.55 s | -27.9 | 3% | -2 / -4 / -1 |  |
+| envelope_kind_upgrade | 0.60 s | -28.0 | 20% | -8 / 4 / 8 |  |
+| envelope_kind_paint | 0.62 s | -29.5 | 0% | -2 / -4 / -1 |  |
+| envelope_kind_art | 0.55 s | -28.1 | 0% | 2 / 2 / -25 |  |
+| envelope_reveal_common | 1.40 s | -27.4 | 0% |  | 5.2 (reward.points.rack_end) |
+| envelope_reveal_uncommon | 1.80 s | -26.1 | 0% |  | 8.0 (reward.points.rack_end) |
+| envelope_reveal_rare | 2.40 s | -23.2 | 0% |  | 4.0 (reward.target) |
+| envelope_reveal_exotic | 3.00 s | -20.4 | 22% |  | 3.3 (reward.tier3) |
+| envelope_reveal_legendary | 3.80 s | -19.1 | 19% |  | 6.0 (reward.tier4) |
+| envelope_reveal_celestial | 4.80 s | -16.8 | 2% |  | 6.3 (reward.tier3) |
+
+The kind of prize over each reveal: its best own band over the reveal / above 200 Hz against the reveal, in dB (allowed: at least 6 / at least -6).
+
+| Reveal | cosmetic | skin | upgrade | paint | art |
+|---|---|---|---|---|---|
+| common | 8.9 / 1.6 | 9.8 / 5.5 | 50.1 / 10.1 | 19.6 / 0.5 | 40.9 / 6.7 |
+| uncommon | 10.3 / 1.2 | 14.9 / 4.1 | 54.1 / 9.1 | 10.3 / -0.9 | 50.7 / 6.8 |
+| rare | 12.9 / -1.7 | 15.9 / 4.1 | 13.5 / 5.5 | 19.9 / -3.9 | 30.8 / 19.3 |
+| exotic | 25.0 / 11.4 | 23.6 / 11.5 | 14.1 / 6.1 | 18.0 / -4.7 | 26.4 / 13.3 |
+| legendary | 28.4 / 10.1 | 22.2 / 10.8 | 22.0 / 6.8 | 18.0 / -2.6 | 24.8 / 15.0 |
+| celestial | 23.0 / -0.2 | 19.2 / 0.2 | 17.2 / 6.0 | 14.3 / -4.9 | 48.0 / 10.1 |
+
+## The worm tunnelling
+
+*Rings* as for the creature wind-ups, at its three loudest moments (allowed: under 10). *250 Hz to 1.75 kHz* is the share both the Deck's speakers and Mars's thin air keep (allowed: at least 50%).
+
+| Sound | Length | As played, full | Rings at 979 / 1629 / 640 Hz | Under 250 Hz | 250 Hz to 1.75 kHz |
+|---|---|---|---|---|---|
+| creature_ambusher_tunnel | 2.40 s | -24.1 | 6 / 7 / 4 | 21% | 59% |
 
 ## Music
 

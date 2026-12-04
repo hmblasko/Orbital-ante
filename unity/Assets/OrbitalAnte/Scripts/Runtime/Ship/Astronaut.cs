@@ -102,6 +102,29 @@ namespace OrbitalAnte.Ship
         public static bool PlayerInShip => Current != null && (Current.Mode == AstronautMode.Seated || Current.Mode == AstronautMode.Aboard || Current.Mode == AstronautMode.Lift);
         /// <summary>Outside and off the ground: on the jets, jumping, floating. (For the style kills.)</summary>
         public bool Airborne => Mode == AstronautMode.Outside && !_grounded;
+
+        Vector3 _carry;
+        int _carryFrame = -10;
+
+        /// <summary>
+        /// Something has hold of you and drags you this fast (metres a second, along the ground): the Ambusher's jaws out on
+        /// a world (Ralph loop pass 14), as <see cref="FpsController.Carry"/> is in the practice range. Outside on foot only;
+        /// you can look round and shoot, not walk, jump or fire the jets. Off the ground (caught mid-jump) you are carried
+        /// along all the same and never up and away from the ground. It must be said again every frame: the frame it is
+        /// not, you are free.
+        /// </summary>
+        public void Carry(Vector3 velocity)
+        {
+            if (Mode != AstronautMode.Outside || Dead) return;
+            _carry = velocity;
+            _carryFrame = Time.frameCount;
+        }
+
+        /// <summary>
+        /// Something has hold of you: said this frame or the last (the physics' steps of a frame come before its Update, where
+        /// it is said), so a hold is never dropped between two frames and lasts one frame after the last saying of it.
+        /// </summary>
+        public bool Held => Mode == AstronautMode.Outside && !Dead && Time.frameCount - _carryFrame <= 1;
         float _dazed, _deadFor;
         bool _posed, _deathTold;
         // The way the last blow pushed (world), and the burst of the body when you die (null if it could not be made).
@@ -1031,6 +1054,7 @@ namespace OrbitalAnte.Ship
             CombatWorld.PlayerSeenFrom = OrbitalAnte.Planets.CaveLight.VisibilityAt(transform.position + Rover.transform.up * 1.5f);
             CombatWorld.PlayerHeardFrom = 1.5f;
             CombatWorld.PlayerAimBelowEye = 0.3f;
+            CombatWorld.PlayerEyeHeight = 1.6f;
 
             bool slow = Rover.Speed < Rover.Rules.leaveBelow;
             if (Rover.Overturned) Prompt = Words(24, null, GameInput.Reload, ": put the rover back on its wheels");
@@ -1138,6 +1162,7 @@ namespace OrbitalAnte.Ship
             // The laser sword's hum carries whatever stance you are in: no sneaking with it.
             if (Melee != null && Melee.isActiveAndEnabled) CombatWorld.PlayerHeardFrom = Mathf.Max(CombatWorld.PlayerHeardFrom, Melee.Noise);
             CombatWorld.PlayerAimBelowEye = Mathf.Min(0.3f, Stances.Eye * 0.5f);
+            CombatWorld.PlayerEyeHeight = Stances.Eye > 0f ? Stances.Eye : ShipLayout.EyeHeight;
         }
 
         /// <summary>The suit's collider as tall as the stance, feet where they were.</summary>
@@ -1367,6 +1392,14 @@ namespace OrbitalAnte.Ship
             // the jets (and make you loud) while you are lying down.
             if (Posture == Posture.Upright && _airborneFor < 0.3f) jetDown = false;
             bool matchHeld = live && (GameInput.SuitMatch.IsPressed() || _mendingNow);
+            // In something's jaws you go where it drags you: no walking, jumping or jets (you can still look and shoot).
+            bool held = Held;
+            if (held)
+            {
+                move = Vector2.zero;
+                jetUp = jetDown = false;
+                matchHeld = false;
+            }
 
             // What Match Velocity would match, and your speed against it (shown on the suit's readout).
             Vector3 toShip = Ship.Body.worldCenterOfMass - Suit.worldCenterOfMass;
@@ -1390,7 +1423,7 @@ namespace OrbitalAnte.Ship
             // A jump goes on the first step with footing inside the grace (a press just before landing, or just after
             // stepping off an edge). Upright on foot only; floating free, Jump is the jets as always.
             bool upright = Posture == Posture.Upright;
-            bool jumpNow = _jumpGrace.Take(Time.time, _grounded && upright) && upright && live;
+            bool jumpNow = _jumpGrace.Take(Time.time, _grounded && upright) && upright && live && !held;
             float jumpSpeed = Mathf.Sqrt(2f * 9.81f * _config.outsideJumpHeight);
             if (_grounded)
             {
@@ -1400,7 +1433,7 @@ namespace OrbitalAnte.Ship
                 Vector3 wish = (frame * Vector3.right * move.x + frame * Vector3.forward * move.y) * (_config.outsideWalkSpeed * pace * Combat.RunEffects.Mods.Move);
                 Vector3 onGround = Suit.linearVelocity - groundVelocity;
                 Vector3 vertical = Vector3.Project(onGround, _up);
-                Vector3 level = Vector3.MoveTowards(onGround - vertical, wish, 40f * dt);
+                Vector3 level = held ? Vector3.ProjectOnPlane(_carry, _up) : Vector3.MoveTowards(onGround - vertical, wish, 40f * dt);
                 if (jumpNow)
                 {
                     // The same push off whatever the gravity, so low gravity means high, slow jumps.
@@ -1412,6 +1445,16 @@ namespace OrbitalAnte.Ship
             }
             else
             {
+                if (held)
+                {
+                    // In its jaws off the ground (caught as you jumped, or dragged over a lip in low gravity): carried along
+                    // all the same, and never carried up and away from the ground, so the pull brings you back down onto it
+                    // (Ralph loop pass 14).
+                    Vector3 rel = Suit.linearVelocity - _lastGroundVelocity;
+                    Vector3 rising = Vector3.Project(rel, _up);
+                    if (Vector3.Dot(rising, _up) > 0f) rising = Vector3.zero;
+                    Suit.linearVelocity = _lastGroundVelocity + Vector3.ProjectOnPlane(_carry, _up) + rising;
+                }
                 if (jumpNow)
                 {
                     // Just off an edge (coyote time): the same push off, measured against the ground just left.
@@ -1439,6 +1482,8 @@ namespace OrbitalAnte.Ship
             float full = Mathf.Max(0.1f, rules.jetPush);
             _jetLocal = Quaternion.Inverse(frame) * jets / full;
             _jetPush = Mathf.Clamp01(_jetLocal.magnitude);
+            // Held up off the ground by the jets, not falling in a jump's arc (the cave creatures' pay).
+            if (!_grounded && Mode == AstronautMode.Outside && Vector3.Dot(jets, _up) > 0.05f * full) CombatWorld.PlayerJetLiftAt = Time.time;
             Jets.Tick(dt, new P3(_jetLocal.x, _jetLocal.y, _jetLocal.z));
             if (Jets.Lit) _jetPuff = true;
 

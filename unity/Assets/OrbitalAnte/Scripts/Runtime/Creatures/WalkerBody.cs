@@ -52,9 +52,10 @@ namespace OrbitalAnte.Creatures
         }
     }
 
+    /// <summary>What one hit did. The body hands back the same one every hit (no garbage under a squad's fire): read it before hitting again.</summary>
     public sealed class WalkerHit
     {
-        public readonly List<WalkerLoss> Losses = new List<WalkerLoss>();
+        public readonly List<WalkerLoss> Losses = new List<WalkerLoss>(WalkerLayout.Limbs + 2);
         public bool Killed;
         /// <summary>The stance changed with this hit (it fell, or died).</summary>
         public bool StanceChanged;
@@ -171,10 +172,20 @@ namespace OrbitalAnte.Creatures
         /// <summary>How high it carries its body, as a share of the way from its belly on the ground to full height.</summary>
         public double HeightShare => Stance == WalkerStance.Standing ? 0.55 + 0.45 * LegShare : 0.0;
 
-        /// <summary>A hit on one piece of a limb. A sever takes the piece off whatever it has left.</summary>
+        readonly WalkerHit _hit = new WalkerHit();
+
+        WalkerHit Fresh()
+        {
+            _hit.Losses.Clear();
+            _hit.Killed = false;
+            _hit.StanceChanged = false;
+            return _hit;
+        }
+
+        /// <summary>A hit on one piece of a limb. A sever takes the piece off whatever it has left. The result is reused by the next hit.</summary>
         public WalkerHit HitLimb(int limb, int segment, double damage, bool sever = false)
         {
-            var result = new WalkerHit();
+            WalkerHit result = Fresh();
             if (!Alive || segment >= _kept[limb] || damage <= 0 && !sever) return result;
             WalkerStance before = Stance;
             int i = limb * WalkerLayout.Segments + segment;
@@ -188,20 +199,20 @@ namespace OrbitalAnte.Creatures
             return result;
         }
 
-        /// <summary>A hit on a jaw. It comes off when it runs out; that never kills.</summary>
+        /// <summary>A hit on a jaw. It comes off when it runs out; that never kills. The result is reused by the next hit.</summary>
         public WalkerHit HitJaw(int side, double damage, bool sever = false)
         {
-            var result = new WalkerHit();
+            WalkerHit result = Fresh();
             if (!Alive || !JawOn(side) || damage <= 0 && !sever) return result;
             _jaw[side] = sever ? 0.0 : Math.Max(0.0, _jaw[side] - damage);
             if (_jaw[side] <= 0.0) result.Losses.Add(new WalkerLoss(JawLimb(side), 0, false));
             return result;
         }
 
-        /// <summary>A hit on the body: the belly (soft) or the lid (armoured). A lethal hit kills wherever it lands.</summary>
+        /// <summary>A hit on the body: the belly (soft) or the lid (armoured). A lethal hit kills wherever it lands. The result is reused by the next hit.</summary>
         public WalkerHit HitBody(bool belly, double damage, bool lethal = false)
         {
-            var result = new WalkerHit();
+            WalkerHit result = Fresh();
             if (!Alive || damage <= 0 && !lethal) return result;
             if (belly) Belly = lethal ? 0.0 : Math.Max(0.0, Belly - damage);
             else Carapace = lethal ? 0.0 : Math.Max(0.0, Carapace - damage);

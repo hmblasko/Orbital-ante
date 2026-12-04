@@ -15,6 +15,12 @@ namespace OrbitalAnte.Core
         public bool Lethal;
         /// <summary>A cut: an arm or leg part comes off whatever hit points it has left (see BodyModel.ApplySever).</summary>
         public bool Sever;
+        /// <summary>
+        /// Who dealt it: null for the player (every shot, swing and run-over of theirs); the soldier's MannequinCombat for
+        /// an enemy's bullet; the creature for its strike on a person (Ralph loop pass 10). A creature goes after whoever
+        /// hurt it last (Creatures/CampFightRules), and only the player's hits pay.
+        /// </summary>
+        public Component By;
     }
 
     /// <summary>What happened when something was hit, so the shooter can give feedback.</summary>

@@ -58,6 +58,13 @@ namespace OrbitalAnte.AI
             CreatureWarnedAt = Time.time;
             CreatureWindup?.Invoke(source);
         }
+        /// <summary>
+        /// A creature that hunts by ear (the Blind stalker) has just been lured off the player by a gunfight it heard (Ralph
+        /// loop pass 13, <see cref="Creatures.CampEar.Lured"/>): how far off the player is. The hit marker names the rule
+        /// once (<see cref="Creatures.LureLine"/>). Not cleared by <see cref="Reset"/>, as above.
+        /// </summary>
+        public static event Action<float> CreatureLured;
+        public static void RaiseCreatureLured(float playerDistance) => CreatureLured?.Invoke(playerDistance);
         /// <summary>Time.time when a creature last began a warning (for "in a fight": <see cref="Tasks.ReadoutFocus.InFight(float, float, float)"/>).</summary>
         public static float CreatureWarnedAt = -1000f;
         /// <summary>
@@ -79,6 +86,21 @@ namespace OrbitalAnte.AI
         public static float PlayerHeardFrom = 1f;
         /// <summary>How far below the eye enemies aim: less when the player is low, or they would aim into the ground.</summary>
         public static float PlayerAimBelowEye = 0.3f;
+        /// <summary>
+        /// How high the player's eye is over their boots (metres): the suit's stance on foot (1.62 standing, less crouched
+        /// or prone), else the usual 1.6. Where the player's feet are is the eye less this along their up (Ralph loop
+        /// pass 11: the Blind stalker bites a player lying flat where they lie).
+        /// </summary>
+        public static float PlayerEyeHeight = 1.6f;
+        /// <summary>
+        /// When the suit's jets last pushed the player up off the ground (game time; Ralph loop pass 12): someone held up on
+        /// their jets, unlike someone in a jump's arc, who comes down where they jumped. For the cave creatures' pay.
+        /// </summary>
+        public static float PlayerJetLiftAt = -1000f;
+        /// <summary>How long after the jets last pushed up the player still counts as held up by them (seconds).</summary>
+        public const float JetHoldSeconds = 0.75f;
+        /// <summary>Whether the player's jets are holding them up off the ground now (<see cref="PlayerJetLiftAt"/>).</summary>
+        public static bool PlayerOnJets => Time.time - PlayerJetLiftAt < JetHoldSeconds;
 
         /// <summary>True when there is a living player for enemies to react to.</summary>
         public static bool PlayerPresent => PlayerEye != null && (Player == null || Player.Alive);
@@ -96,6 +118,8 @@ namespace OrbitalAnte.AI
             PlayerSeenFrom = 1f;
             PlayerHeardFrom = 1f;
             PlayerAimBelowEye = 0.3f;
+            PlayerEyeHeight = 1.6f;
+            PlayerJetLiftAt = -1000f;
             PlayerLastSeenAt = -1000f;
             CreatureWarnedAt = -1000f;
             CreatureAwareAt = -1000f;

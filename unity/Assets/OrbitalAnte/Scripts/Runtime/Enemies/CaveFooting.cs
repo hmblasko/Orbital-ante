@@ -1,4 +1,5 @@
 using OrbitalAnte.Core;
+using OrbitalAnte.Creatures;
 using OrbitalAnte.Dismemberment;
 using OrbitalAnte.Planets;
 using OrbitalAnte.Space;
@@ -23,6 +24,8 @@ namespace OrbitalAnte.Enemies
         const int Routes = 8;
         readonly Vector3[] _routeFrom = new Vector3[Routes], _routeTo = new Vector3[Routes], _routeStep = new Vector3[Routes];
         readonly float[] _routeAt = { -10f, -10f, -10f, -10f, -10f, -10f, -10f, -10f };   // below 0: never planned
+        /// <summary>Every route plan through a network (soldiers' and the cave creatures'), for the profiler on the Deck.</summary>
+        static readonly Unity.Profiling.ProfilerMarker PlanMarker = new Unity.Profiling.ProfilerMarker("OA.Cave.Plan");
 
         public CaveFooting(Transform body, PlanetSurface surface, CaveNetwork network, int room)
         {
@@ -35,6 +38,27 @@ namespace OrbitalAnte.Enemies
         public CaveNetwork Network => _network;
         public int Room => _room;
         public override bool IsFlat => false;
+
+        /// <summary>
+        /// Only one walks with this footing (a cave creature, Ralph loop pass 11's Deck review): its one route is worked out
+        /// again when its step is reached, when where it is going has moved a couple of metres or when a second has gone by,
+        /// never because it has itself gone on along the route (a camp's members share their footing, and theirs are told
+        /// apart by where each starts, so for them a walker that has moved is planned for again).
+        /// </summary>
+        public bool OneWalker;
+
+        /// <summary>
+        /// For a <see cref="OneWalker"/> (Ralph loop pass 12): its last plan found nothing between it and where it was going,
+        /// so the step it was given is that place itself as it was then, and that plan is still fresh (a second old at
+        /// most, for a place within 2 m of where it last asked to go: with no plan free on a frame, an old one is handed
+        /// back, and it says nothing of where the place has gone since; Ralph loop pass 12's Unity review): it may head
+        /// for where the place is now.
+        /// </summary>
+        public bool StraightThere => OneWalker && _routeAt[0] >= 0f && (_routeStep[0] - _routeTo[0]).sqrMagnitude < 1e-6f
+                                     && Time.time - _routeAt[0] < 1f && (_askedTo - _routeTo[0]).sqrMagnitude < 4f;
+
+        /// <summary>Where its one walker last asked to go (held in the body's space).</summary>
+        Vector3 _askedTo;
 
         public override Vector3 Up(Vector3 at)
         {
@@ -91,6 +115,7 @@ namespace OrbitalAnte.Enemies
             // Kept in the body's own space, so the world turning under it or a recentre never makes it stale.
             Vector3 fromHere = _body.InverseTransformPoint(from);
             Vector3 toHere = _body.InverseTransformPoint(destination);
+            if (OneWalker) return TowardAlone(fromHere, toHere);
             // This walker's route: the one starting and ending nearest to here (else the oldest is reused).
             int r = 0;
             float bestFit = float.MaxValue, oldest = float.MaxValue;
@@ -114,8 +139,30 @@ namespace OrbitalAnte.Enemies
             _routeAt[r] = Time.time;
             _routeFrom[r] = fromHere;
             _routeTo[r] = toHere;
-            _routeStep[r] = SpaceConvert.ToVector3(_network.NextStep(SpaceConvert.ToVec3d(fromHere), SpaceConvert.ToVec3d(toHere)));
+            using (PlanMarker.Auto()) _routeStep[r] = SpaceConvert.ToVector3(_network.NextStep(SpaceConvert.ToVec3d(fromHere), SpaceConvert.ToVec3d(toHere)));
             return _body.TransformPoint(_routeStep[r]);
+        }
+
+        Vector3 TowardAlone(Vector3 fromHere, Vector3 toHere)
+        {
+            _askedTo = toHere;
+            bool planned = _routeAt[0] >= 0f;
+            bool reached = (_routeStep[0] - fromHere).sqrMagnitude <= 0.8f * 0.8f;
+            bool fresh = planned && Time.time - _routeAt[0] < 1f && (toHere - _routeTo[0]).sqrMagnitude < 4f;
+            if (planned && (fresh && !reached || !TakePlan())) return _body.TransformPoint(_routeStep[0]);
+            Vec3d from = SpaceConvert.ToVec3d(fromHere);
+            Vec3d step;
+            using (PlanMarker.Auto()) step = _network.NextStep(from, SpaceConvert.ToVec3d(toHere));
+            // A fresh plan that would turn it back while it is still gaining on its step, for the same place, is not
+            // taken: at the foot of a bank it cannot climb it would walk circles (CaveStep.KeepsStep).
+            if (planned && !reached && (toHere - _routeTo[0]).sqrMagnitude < 4f
+                && CaveStep.KeepsStep(from, SpaceConvert.ToVec3d(_routeFrom[0]), SpaceConvert.ToVec3d(_routeStep[0]), step))
+                step = SpaceConvert.ToVec3d(_routeStep[0]);
+            _routeAt[0] = Time.time;
+            _routeFrom[0] = fromHere;
+            _routeTo[0] = toHere;
+            _routeStep[0] = SpaceConvert.ToVector3(step);
+            return _body.TransformPoint(_routeStep[0]);
         }
 
         /// <summary>At most this many searches through any network a frame, shared by every enemy in every cave.</summary>

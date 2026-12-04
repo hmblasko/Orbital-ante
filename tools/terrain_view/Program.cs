@@ -240,6 +240,38 @@ static class TerrainView
                 }
                 return 0;
             }
+            case "sand":
+            {
+                // Where the Ambusher's sand ends on a world (Ralph loop pass 14): places just inside its edge, and the heading
+                // across it, to point a camera at (shot <body> <lat> <lon> 6 <heading> -28 out.ppm <seed>).
+                string body = args[1];
+                int seed = args.Length > 2 ? int.Parse(args[2]) : 1;
+                PlanetTerrain t = Make(body, seed);
+                int found = 0;
+                for (int lat = -60; lat <= 60 && found < 6; lat += 3)
+                {
+                    for (int lon = -180; lon < 180 && found < 6; lon += 3)
+                    {
+                        Vec3d up = CubeSphere.FromLatLon(lat, lon);
+                        if (t.Sand(up) < 0.6 || t.HasSea && t.Height(up) < t.SeaLevel + 1) continue;
+                        Vec3d north = CubeSphere.North(up), east = Vec3d.Cross(north, up).Normalized;
+                        double radius = t.Radius + t.Height(up);
+                        for (int h = 0; h < 360; h += 30)
+                        {
+                            double a = h * Math.PI / 180;
+                            Vec3d way = north * Math.Cos(a) + east * Math.Sin(a);
+                            double ends = -1;
+                            for (double m = 1; m <= 30 && ends < 0; m += 1)
+                                if (t.Sand((up + way * (m / radius)).Normalized) < 0.5) ends = m;
+                            if (ends < 8) continue;
+                            Console.WriteLine($"{body} {seed}: latitude {lat}, longitude {lon}, its sand ends {ends:0} m off heading {h}");
+                            found++;
+                            break;
+                        }
+                    }
+                }
+                return 0;
+            }
             case "bench": Bench(); return 0;
             case "cost": foreach (string body in new[] { "Earth", "Mars", "Moon", "Titan" }) Cost(Make(body, 1)); return 0;
             case "stats": Stats(Make(args[1], 1)); return 0;

@@ -145,7 +145,7 @@ namespace OrbitalAnte.Creatures
     ///   by the animator. "Up" is its own transform's up, never +Y.
     /// - It dies only when its soft piece or its armoured one gives way; then it bursts.
     /// </summary>
-    public sealed class Walker : MonoBehaviour, IWindup, ICreature
+    public sealed class Walker : MonoBehaviour, IWindup, ICreature, ICampFoe
     {
         /// <summary>Who pays for it, given by whatever woke it; null in the practice range.</summary>
         public CreatureCredit Credit { get; set; }
@@ -160,7 +160,11 @@ namespace OrbitalAnte.Creatures
         public WalkerBrain Brain { get; private set; }
         /// <summary>Where its strike comes from, for the visor (UI/WindupCues): the middle of its body.</summary>
         public Vector3 WindupPoint => _bodyRoot != null ? _bodyRoot.position : transform.position;
-        public WindupStage Windup => isActiveAndEnabled && Alive ? _windup.Stage : WindupStage.None;
+        /// <summary>
+        /// A strike at one of the camps' soldiers is no warning to the player until it could reach them too
+        /// (<see cref="WarningAim"/>): the visor shows only one at them (its sounds always play).
+        /// </summary>
+        public WindupStage Windup => isActiveAndEnabled && Alive && _aim.AtPlayer ? _windup.Stage : WindupStage.None;
         public float WindupProgress => _windup.Progress;
         /// <summary>Its warning ends as the claw lands, so it never shows a strike to step out of.</summary>
         public bool Threatens => true;
@@ -169,8 +173,15 @@ namespace OrbitalAnte.Creatures
         /// True while it sees the player or, hurt, still knows where they are, and can still hurt them: for the music and
         /// the readout, as a creature after them (one with nothing left to strike with, backing away, is not).
         /// </summary>
-        public bool AwareOfPlayer => Alive && (_sees || Brain != null && Brain.Alerted)
+        public bool AwareOfPlayer => Alive && _camp.AfterPlayer && (_sees || Brain != null && Brain.Alerted)
                                      && (Body.CanStrike(WalkerLayout.Right) || Body.CanStrike(WalkerLayout.Left));
+        /// <summary>Whom it is after, the player or one of the camps' soldiers, and whom its strike last landed on (Ralph loop pass 10).</summary>
+        public CampSide Camp => _camp;
+        readonly CampSide _camp = new CampSide();
+        /// <summary>Whether the warning under way is one at the player (it is after them, or its strike could reach them).</summary>
+        readonly WarningAim _aim = new WarningAim();
+        /// <summary>Where a soldier aims at it: the middle of its body.</summary>
+        public Vector3 AimPoint => WindupPoint;
         public event System.Action<Walker> Died;
         public WalkerLayout Kind => _l;
         /// <summary>Its feet that slipped toward their legs out of reach of the ground so far (the playtest log, pass 9).</summary>
@@ -191,6 +202,8 @@ namespace OrbitalAnte.Creatures
         }
         /// <summary>The steepest ground it walks over on a world (rise over run); the practice range is flat.</summary>
         public float Steepest { get; set; } = 0.6f;
+        /// <summary>A lunge's bite reaches a player standing no more than this above where it lands, or this below (metres).</summary>
+        const float BiteAbove = 0.9f, BiteBelow = 2.2f;
         /// <summary>What it steps over on a world (metres high); higher is a wall to it. The practice range keeps its old shin.</summary>
         public float StepOver { get; set; } = CreatureGround.StepOver;
         Footing _footing = Footing.Flat;
@@ -316,7 +329,7 @@ namespace OrbitalAnte.Creatures
         Transform Piece(string piece, Transform parent)
         {
             var go = new GameObject(piece);
-            go.layer = Layers.Hitbox;
+            go.layer = Layers.Creature;
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = ModelLibrary.PartMesh(_l.Model, piece);
             var renderer = go.AddComponent<MeshRenderer>();
@@ -345,6 +358,8 @@ namespace OrbitalAnte.Creatures
         }
 
         void OnDestroy() => Everyone.Remove(this);
+        void OnEnable() => CampFight.Join(this);
+        void OnDisable() => CampFight.Leave(this);
 
         static Vector3 V(Vec3d v) => new Vector3((float)v.X, (float)v.Y, (float)v.Z);
         static Quaternion Q(QuatD q) => new Quaternion((float)q.X, (float)q.Y, (float)q.Z, (float)q.W);
@@ -361,13 +376,10 @@ namespace OrbitalAnte.Creatures
             Vector3 home = transform.parent != null ? transform.parent.TransformPoint(_home) : _home;
             var senses = new WalkerSenses { Blocked = _blocked, Home = D(transform.InverseTransformPoint(home)), BodyHeight = _pose.BodyPosition.Y };
             Transform eye = CombatWorld.PlayerPresent ? CombatWorld.PlayerEye : null;
-            if (eye != null && !CombatWorld.EnemiesHoldFire)
+            bool hostile = eye != null && !CombatWorld.EnemiesHoldFire;
+            Vector3 up = transform.up;
+            if (hostile)
             {
-                Vector3 up = transform.up;
-                Vector3 chest = eye.position - up * 0.35f;
-                Vector3 feet = eye.position - up * 1.6f;
-                senses.Player = D(transform.InverseTransformPoint(feet));
-                senses.Chest = D(transform.InverseTransformPoint(chest));
                 if (Time.time >= _nextLook)
                 {
                     // Four looks a second: near enough, and nothing solid between its eyes and the player.
@@ -377,18 +389,40 @@ namespace OrbitalAnte.Creatures
                     _sees = far < _rules.sightRange * CombatWorld.PlayerSeenFrom
                             && !Physics.Linecast(from, eye.position, Layers.WorldMask, QueryTriggerInteraction.Ignore);
                 }
-                senses.SeesPlayer = _sees;
             }
             else
             {
                 _sees = false;
             }
+            // Whom it is after (Ralph loop pass 10): whoever hurt it last, else out on a world a soldier of the camps
+            // nearer than the player, else the player, as before. Never changed in the middle of a strike.
+            MannequinCombat person = hostile
+                ? _camp.Think(this, _bodyRoot.position, _rules.sightRange, _windup.Stage != WindupStage.None, _sees, Vector3.Distance(_bodyRoot.position, eye.position), _footing is LandFooting, Time.time)
+                : null;
+            // Back from the soldiers: their bullets told its brain where they were, never where the player is.
+            if (_camp.LeftPeople) Brain.Calm(Time.time - _camp.PlayerHurtAt);
+            if (person != null)
+            {
+                senses.Player = D(transform.InverseTransformPoint(CampFight.FeetOf(person)));
+                senses.Chest = D(transform.InverseTransformPoint(CampFight.ChestOf(person)));
+                senses.SeesPlayer = _camp.SeesPerson;
+            }
+            else if (hostile)
+            {
+                senses.Player = D(transform.InverseTransformPoint(eye.position - up * 1.6f));
+                senses.Chest = D(transform.InverseTransformPoint(eye.position - up * 0.35f));
+                senses.SeesPlayer = _sees;
+            }
 
             WalkerOrders orders = Brain.Think(Body, senses, dt);
             // Its warning is heard and seen (UI/WindupCues) from the moment the claw starts up until it lands: its own
-            // wind-up as it starts, and its mark the very frame it takes aim.
+            // wind-up as it starts, and its mark the very frame it takes aim. One at a soldier is heard, never put on the visor.
             WindupRead read = orders.StrikeSide >= 0 ? Windups.Walker(orders, Brain.LockShare(Body)) : WindupRead.None;
-            WindupTell.Tell(this, _windup.Step(read), _raiseSound, _aimSound, _bodyRoot.position);
+            WindupChange change = _windup.Step(read);
+            // One at a soldier becomes one at the player the moment its claw or jaws could reach them where they stand.
+            bool reaches = hostile && !_camp.AfterPlayer && _windup.Stage != WindupStage.None && orders.StrikeSide >= 0 && StrikeReaches(orders, eye);
+            _aim.Step(_windup.Stage, _camp.AfterPlayer, reaches);
+            WindupTell.Tell(this, change, _raiseSound, _aimSound, _bodyRoot.position, _aim);
             Vector3 before = transform.position;
             Walk(orders, dt);
             // On a world: back on the ground under it and upright round the world, and its feet on that ground too.
@@ -402,7 +436,7 @@ namespace OrbitalAnte.Creatures
             // can see it or are near (not every frame far off: a sync moves every changed collider in the scene).
             Transform near = CombatWorld.PlayerEye;
             if (_l.Trot && near != null && (_sees || (near.position - transform.position).sqrMagnitude < 1600f)) Physics.SyncTransforms();
-            if (orders.Landed && eye != null) ClawLanded(orders, eye);
+            if (orders.Landed && hostile) ClawLanded(orders, eye);
         }
 
         /// <summary>Whether it is kept from the player (on a world): how far off they are along the ground and above it, whether its step was refused, and whether it gained on them.</summary>
@@ -418,7 +452,24 @@ namespace OrbitalAnte.Creatures
             Vector3 flat = to - up * rise;
             float across = flat.magnitude;
             float gained = across > 1e-3f ? Vector3.Dot(moved, flat / across) : 0f;
-            _reach.Step(AwareOfPlayer, refused, across, rise, gained, _rules.strikeRange, 3.0, dt);
+            // After a soldier, its steps say nothing about the player: its judgement is kept, and a player high above it
+            // (a tower over a fight below) is out of its reach.
+            if (!_camp.AfterPlayer) _reach.Busy(across, rise, 3.0, Steepest);
+            else _reach.Step(AwareOfPlayer, refused, across, rise, gained, _rules.strikeRange, 3.0, dt);
+        }
+
+        /// <summary>
+        /// Where its strike under way would land (where it aims, from <paramref name="orders"/>) could reach the player
+        /// standing where they are, by the strike's own reach and <see cref="WarningAim.Margin"/>: for the visor, while
+        /// the strike is at someone else.
+        /// </summary>
+        bool StrikeReaches(in WalkerOrders orders, Transform eye)
+        {
+            Vector3 up = transform.up, at = transform.TransformPoint(V(orders.StrikeAt));
+            if (_l.Attack != WalkerAttack.Lunge) return WarningAim.ClawReaches(Vector3.Distance(at, eye.position - up * 0.35f), _rules.strikeRadius);
+            Vector3 apart = eye.position - up * 1.6f - at;
+            float high = Vector3.Dot(apart, up);
+            return WarningAim.BiteReaches((apart - up * high).magnitude, high, _rules.strikeRadius, BiteAbove, BiteBelow);
         }
 
         void Walk(in WalkerOrders orders, float dt)
@@ -490,17 +541,26 @@ namespace OrbitalAnte.Creatures
             Vector3 at = transform.TransformPoint(V(orders.StrikeAt));
             Vector3 chest = eye.position - transform.up * 0.35f;
             Audio.AudioDirector.Play("gore.splat", at, 0.5f, 0.7f);
-            if (_l.Attack == WalkerAttack.Lunge)
+            bool lunge = _l.Attack == WalkerAttack.Lunge;
+            if (lunge)
             {
                 // Where the jaws really are (on its belly it cannot throw itself as far as it aimed).
                 Transform jaw = _jaw[0] != null ? _jaw[0] : _jaw[1];
                 if (jaw == null) return;
                 at = jaw.TransformPoint(0f, 0f, (float)_l.JawLength);
                 at -= transform.right * Vector3.Dot(at - _bodyRoot.position, transform.right);
+            }
+            // Whoever of the camps stands in it is struck too, whomever it was aimed at, by the same reach (Ralph loop pass 10):
+            // a claw or the jaws cut off the arm or leg piece they land on, as hard as it strikes the player for its pieces left.
+            PersonBlow blow = lunge ? CampFight.Rules.bite : CampFight.Rules.claw;
+            blow.damage *= (float)Body.StrikeShare;
+            CampFight.StrikeAt(this, _camp, at, _bodyRoot.position, blow, _rules.strikeRadius);
+            if (lunge)
+            {
                 // A bite is low: it counts by how near it lands along the ground, and a player well above it is missed.
                 Vector3 up = transform.up, apart = eye.position - up * 1.6f - at;
                 float high = Vector3.Dot(apart, up);
-                if ((apart - up * high).magnitude > _rules.strikeRadius || high > 0.9f || high < -2.2f) return;
+                if ((apart - up * high).magnitude > _rules.strikeRadius || high > BiteAbove || high < -BiteBelow) return;
             }
             else if (Vector3.Distance(at, chest) > _rules.strikeRadius) return;
             // Never through a wall.
@@ -521,12 +581,16 @@ namespace OrbitalAnte.Creatures
             if (isJaw && _jaw[part.Limb - WalkerLayout.Limbs] == null) return outcome;
             outcome.Enemy = true;
             outcome.Target = this;
+            // A soldier's bullet turns it on that soldier; the player's, on the player (CampSide). Only the player's hit
+            // tells its brain where they are, and only it is named (nobody reads a soldier's hit's label).
+            bool byPlayer = hit.By == null;
+            _camp.HurtBy(hit.By, Time.time);
             WalkerHit result;
             bool weaponLost = false;
             if (isJaw)
             {
                 result = Body.HitJaw(part.Limb - WalkerLayout.Limbs, hit.Damage, hit.Sever);
-                outcome.Label = _l.Model + " " + _l.JawPiece;
+                if (byPlayer) outcome.Label = _l.Model + " " + _l.JawPiece;
                 for (int i = 0; i < result.Losses.Count; i++)
                 {
                     weaponLost |= TakesWeapon(result.Losses[i]);
@@ -538,7 +602,7 @@ namespace OrbitalAnte.Creatures
             else if (part.Limb >= 0)
             {
                 result = Body.HitLimb(part.Limb, part.Segment, hit.Damage, hit.Sever);
-                outcome.Label = _l.Model + " " + _l.Piece(part.Limb, part.Segment);
+                if (byPlayer) outcome.Label = _l.Model + " " + _l.Piece(part.Limb, part.Segment);
                 for (int i = 0; i < result.Losses.Count; i++)
                 {
                     weaponLost |= TakesWeapon(result.Losses[i]);
@@ -554,11 +618,11 @@ namespace OrbitalAnte.Creatures
             else
             {
                 result = Body.HitBody(part.Limb == WalkerPart.Belly, hit.Damage, hit.Lethal);
-                outcome.Label = _l.Model + " " + (part.Limb == WalkerPart.Belly ? _l.Soft : _l.Armoured);
+                if (byPlayer) outcome.Label = _l.Model + " " + (part.Limb == WalkerPart.Belly ? _l.Soft : _l.Armoured);
             }
             // Where it landed, for the hit marker: the soft piece rings gold, the lid only knocks (WhereToShoot).
             outcome.Zone = WhereToShoot.Walker(part.Limb == WalkerPart.Belly, part.Limb == WalkerPart.Carapace, weaponLost);
-            Brain.Alert();
+            if (byPlayer) Brain.Alert();
             Vector3 push = transform.InverseTransformDirection(hit.Direction);
             _animator.Flinch(new Vec3d(push.x, 0.4, push.z) * (outcome.Severed ? 1.5 : 0.35));
             bool lid = outcome.Zone == HitZone.Armour;
@@ -569,6 +633,8 @@ namespace OrbitalAnte.Creatures
             if (result.Killed)
             {
                 outcome.Killed = true;
+                // Killed by a soldier's bullet: still the player's kill if they hurt it lately (Tasks.TaskDirector).
+                CampFight.Died(this, hit);
                 Burst(result, hit);
             }
             // Hitstop and shake only when something came off or it died, as for people (Part B: on a limb popping): a hit
