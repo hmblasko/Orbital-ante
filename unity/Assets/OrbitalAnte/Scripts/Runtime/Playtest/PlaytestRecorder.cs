@@ -302,6 +302,7 @@ namespace OrbitalAnte.Playtest
             if (log == null || who == null) return;
             if (who is Walker walker) log.Slips(who, walker.FootSlips);
             if (who is Ambusher worm && worm.Footing is LandFooting) log.EdgeStops(who, worm.EdgeStops);
+            if (who is Ambusher tunneller) log.TunnelRuns(who, tunneller.Tunnelled);
             log.PutAway(At, who);
         }
 
@@ -764,6 +765,7 @@ namespace OrbitalAnte.Playtest
             {
                 if (_watched[i] is Walker walker && walker != null) log.Slips(walker, walker.FootSlips);
                 if (_watched[i] is Ambusher worm && worm != null && worm.Footing is LandFooting) log.EdgeStops(worm, worm.EdgeStops);
+                if (_watched[i] is Ambusher tunneller && tunneller != null) log.TunnelRuns(tunneller, tunneller.Tunnelled);
             }
             if (_waking != null) FinishWake(log);
         }
@@ -876,6 +878,7 @@ namespace OrbitalAnte.Playtest
                 Watch(target);
                 if (o.Killed && target is Walker walker) log.Slips(target, walker.FootSlips);
                 if (o.Killed && target is Ambusher worm && worm.Footing is LandFooting) log.EdgeStops(target, worm.EdgeStops);
+                if (o.Killed && target is Ambusher tunneller) log.TunnelRuns(target, tunneller.Tunnelled);
                 return;
             }
             if (o.Enemy || o.Disarmed) log.PersonHit(t, gun, o.Label, o.Head, o.Severed, o.Disarmed, o.Killed, o.HeadshotKill, range);

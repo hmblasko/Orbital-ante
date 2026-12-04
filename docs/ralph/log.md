@@ -986,3 +986,60 @@ built: the swimmers in the camps' fight, soldiers seeing the heap of a tunnellin
 14's list (the shader's stones off the sand, a tunnelling sound, the heap's colour, the far copy to budget). Next pass:
 the biggest piece of line 3 or 6 that can be closed without the Deck (gap 14), or, if none, the report and a request to
 Matthew for a Deck playtest.
+
+## Pass 16 (3 Dec 2026): the sounds the game asked for but never had
+
+**Gap closed:** gap 14's sound, and a wider hole found on the way. Re-scored from the code first: 8/8/6/8/8/7, line 3
+held at 6 by what the cloud cannot do. Before making the worm's tunnelling sound this pass asked whether every sound the
+game names exists. The game plays nothing, and says nothing, for a name its manifest lacks: four creatures asked for
+`gore.pop.limb`, which was never made, so their pieces came off in silence, and the prize envelope's thirteen cues fell
+back to other sounds or to nothing.
+
+**Built** (report `docs/reports/missing-sounds.md`):
+
+- `SoundCoverageTests`: every quoted sound name in the runtime and editor code is looked up in the manifest; a name
+  built from parts needs a test that builds every name it can make (`BuiltFrom`).
+- Creature pieces pop with a person's pop of the piece's size.
+- The prize envelope's eighteen sounds (`tools/audio/sfx/envelope.py`): dry paper, wax and card foley that never rings
+  at the clock's 979, 1629 or 640 Hz; stars on the D pentatonic and six reveals in D, each longer and at least 1 LU louder
+  than the one below, each at least 2.5 from every other reward; a short sound for each kind of prize. Played by
+  `EnvelopeScene.Cues` with the old sounds as fallbacks; a skip plays the prize's own two.
+- The worm heard coming: `creature.ambusher.tunnel` (a 2.4 s loop of churning sand, 59% between 250 Hz and 1.75 kHz)
+  and `Creatures/TunnelSound.cs` (level by its real move from 0.45 held to 1 at pace, eased in and out, pitch with speed,
+  one voice for every worm on the nearest), wired in `Ambusher.HearTunnel` and `QuietTunnel`; the dial
+  `AmbusherRules.tunnelHeard`; the playtest log counts its runs after the player.
+
+**Checked:** the full rule tests after the pass's last fixes: 3,449 tests, 3,448 passed, 0 failed, 1 skipped (the cabin
+bake check); new in this pass: `SoundCoverageTests` (8), `TunnelSoundTests` (13), eight in `EnvelopeLookTests` and one
+in `PlaytestLogTests`. The rules project had been leaving `EnvelopeLookTests` out of the cloud run without a word,
+because a string in one of its source checks named the engine's namespace; rewritten, its 20 tests ran, and CLAUDE.md
+("Verifying without the editor") now says how to see that new tests really ran. The runtime compiles apart from the
+two known `excludeLayers` errors. `tools/audio/qa.py`: PASS, 0 failed, the eight older warnings.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- unity-reviewer: loops kept Unity's default roll-off and never fell silent with distance; a fade-out with no place
+  jumped into the helmet; the grind dipped as it changed worm; a refused envelope sound played its fallback; a skip played
+  the reveal and its kind in one frame; the envelope's sounds stayed in memory all session; the log counted a look only
+  as a run ended. All applied: loops take the one-shots' roll-off and keep their place fading out
+  (`MixMath.LoopKeepsPlace`), `TunnelSound.Takes` hands over by level, `EnvelopeScene.SoundFor` asks
+  `AudioDirector.Has`, `EnvelopeScene.Skip` keeps the gap, the reveals and kinds load as a show opens
+  (`AudioManifest.WarmsAtStart`, `AudioDirector.Warm`), a look is counted at once.
+- game-designer: a rarer prize strained longer and shook harder, so a Legendary was a Celestial's build-up one rattle
+  short (rule 9): every prize now builds up the same until the crack (`Anticipation` 1.0 s, `ShakeStrength`). The
+  tunnelling was heard only in its last metres: full level to 10 m and 6 dB louder, falling away over 0.12 s as it comes
+  up (`RiseFadeOut`) so the heave is heard clear. The kind of prize was lost under the rarer reveals: lifted per rarity
+  (`KindLiftDb`, checked by `qa.py` over every reveal). The Celestial was near silent at its flash: a glass chord struck
+  with it. The Exotic's figure was the new-gun fanfare on the same vibraphone: music box, glass and harp, no vibraphone
+  in any reveal. The protocol could not be run: the F6 preview on the Collection page (27 reveals, nothing won or saved),
+  and the log now says whether the sound was on and what came of each run. Scores: no line moves.
+- deck-performance: no garbage a frame, voices within their caps; the envelope's 4.94 MiB at the start became 1.28
+  (its two prize sounds load as a show opens); a fade-out with no place, the log's faces: applied. Mono foley (0.76 MiB):
+  not done (small once the reveals load when needed, and the paper and wax are placed in stereo).
+
+**Scores after:** see `scorecard.md`, pass 16. No line moves: everything is measured, nothing heard, and line 3's
+blockers stand (the guns, the seat view, nothing of the realism passes seen in Unity). Lines 8/8/6/8/8/7.
+
+**Left open:** nothing here has been heard, in Unity or on a Deck. Gap 14's pictures (the heap's colour, the stones off
+the sand, the far copy) and gap 15 (the launch's heat shimmer, which `LaunchModel.Shimmer` already works out) can still
+be built in the cloud, so the loop goes on. The eight older low-sound warnings wait for the Deck's speakers.

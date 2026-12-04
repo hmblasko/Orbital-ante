@@ -178,6 +178,20 @@ namespace OrbitalAnte.Creatures
         public bool Showing => Alive && _solid;
         /// <summary>On a world: times it came up at its sand's edge, stopped there by the end of the sand, for the playtest log.</summary>
         public int EdgeStops { get; private set; }
+        /// <summary>
+        /// For the playtest log (Ralph loop pass 16): its runs tunnelling after the player and what came of them, and whether
+        /// its tunnelling is heard (<see cref="AmbusherRules.tunnelHeard"/>, the dial the protocol turns off and on). Counted
+        /// only while the log is kept.
+        /// </summary>
+        public Playtest.TunnelCounts Tunnelled
+        {
+            get
+            {
+                Playtest.TunnelCounts counts = _tunnel;
+                counts.Heard = _rules != null && _rules.tunnelHeard;
+                return counts;
+            }
+        }
         public AmbusherBody Body { get; private set; }
         public AmbusherBrain Brain { get; private set; }
         /// <summary>Where its strike comes from, for the visor (UI/WindupCues): its head.</summary>
@@ -196,9 +210,25 @@ namespace OrbitalAnte.Creatures
 
         static readonly List<Ambusher> Everyone = new List<Ambusher>();
         public static IReadOnlyList<Ambusher> All => Everyone;
-        public static void ResetStatics() => Everyone.Clear();
+        public static void ResetStatics()
+        {
+            Everyone.Clear();
+            _tunnelVoice = null;
+        }
 
         const string CoilSound = Windups.AmbusherWarning, AimSound = Windups.AmbusherAim, StrikeSound = "creature.ambusher.strike", RiseSound = "creature.ambusher.rise";
+
+        // Its tunnelling, heard (Ralph loop pass 16, TunnelSound): one looping sound for every worm, on whichever tunnelling
+        // worm is nearest the listener; this one's level, eased, and how far it was from the listener when last heard.
+        static Ambusher _tunnelVoice;
+        double _tunnelLevel;
+        float _tunnelFrom;
+        // The level it is heading for (TunnelSound.Target), which a worm taking the sound from it reads.
+        double _tunnelTarget;
+        // For the playtest log: a run after the player is under way and the player has looked its way in it; a run ended
+        // with it coming up at them, and the strike that follows is still to be counted; its counts.
+        bool _tunnelRun, _tunnelFaced, _strikeAfterRun;
+        Playtest.TunnelCounts _tunnel;
 
         AmbusherRules _rules;
         readonly AmbusherAnimator _animator = new AmbusherAnimator();
@@ -352,6 +382,8 @@ namespace OrbitalAnte.Creatures
         void OnDisable()
         {
             CampFight.Leave(this);
+            // Put away or killed while it tunnels: its sound stops with it.
+            QuietTunnel();
             // Put away with a soldier in its jaws: they go free (their hold lapses by itself).
             EndHold(Playtest.HoldEnd.Gone, false);
         }
@@ -504,6 +536,7 @@ namespace OrbitalAnte.Creatures
                 // one more go at the camps for nothing; enough of them and it gives the camps up for a while.
                 if (orders.Mode == AmbusherMode.Withdraw && _lastMode != AmbusherMode.Hold && !ReferenceEquals(person, null)
                     && _rest.WentUnder(Time.time, CampFight.Rules)) Rested(false);
+                StrikeAfterRun(orders.Mode);
                 _lastMode = orders.Mode;
             }
             // A hold on a soldier its brain ended by itself (hurt, its time up, they were taken out of its reach).
@@ -518,6 +551,7 @@ namespace OrbitalAnte.Creatures
             WindupTell.Tell(this, change, CoilSound, AimSound, transform.position + up * 0.3f, _aim);
             Move(orders, dt, land, out bool refused, out Vector3 moved);
             _blocked = refused;
+            HearTunnel(orders, moved, dt, eye, hostile);
             bool feltQuarry = senses.Hostile && senses.Player.Magnitude < AmbusherBrain.FeelRange(_rules, Body, senses.Noise);
             if (land != null) Watch(hostile, feet, refused, moved, dt);
             Solid(!Brain.Buried);
@@ -532,6 +566,92 @@ namespace OrbitalAnte.Creatures
             // Its jaws close: on whoever stands in them, soldiers too (Ralph loop pass 15).
             if (orders.Landed) Land(orders, eye, hostile, feet, person);
             if (orders.Holding) Hold(orders, eye, hostile, person);
+        }
+
+        /// <summary>
+        /// Its tunnelling heard (Ralph loop pass 16, <see cref="TunnelSound"/>): the one looping sound goes to the tunnelling
+        /// worm nearest the listener, its level following how far this one really moved this frame (refused at the edge of
+        /// its sand, it still grinds); then the playtest log's count of its runs after the player.
+        /// </summary>
+        void HearTunnel(in AmbusherOrders orders, Vector3 moved, float dt, Transform eye, bool hostile)
+        {
+            bool tunnelling = orders.Mode == AmbusherMode.Tunnel && _rules.tunnelHeard;
+            _tunnelTarget = TunnelSound.Target(tunnelling, moved.magnitude / dt, _rules.tunnelPace);
+            _tunnelLevel = TunnelSound.Ease(_tunnelLevel, _tunnelTarget, dt, TunnelSound.FadeOutFor(orders.Mode));
+            if (Playtest.PlaytestHooks.Log != null) CountTunnelRun(orders, eye, hostile);
+            if (_tunnelLevel <= 0.0)
+            {
+                QuietTunnel();
+                return;
+            }
+            Audio.AudioDirector audio = Audio.AudioDirector.Instance;
+            if (audio == null) return;
+            _tunnelFrom = Vector3.Distance(transform.position, audio.ListenerAt);
+            if (!ReferenceEquals(_tunnelVoice, this))
+            {
+                Ambusher holder = _tunnelVoice;
+                bool sounding = holder != null && holder._tunnelLevel > 0.0;
+                if (!TunnelSound.Takes(_tunnelFrom, _tunnelLevel, _tunnelTarget,
+                        sounding ? holder._tunnelFrom : 0.0, sounding ? holder._tunnelLevel : 0.0, sounding ? holder._tunnelTarget : 0.0)) return;
+                _tunnelVoice = this;
+            }
+            audio.SetLoop(TunnelSound.Event, (float)_tunnelLevel, 0.05f, transform);
+            audio.SetLoopPitch(TunnelSound.Event, (float)TunnelSound.Pitch(_tunnelLevel));
+        }
+
+        /// <summary>Its tunnelling sound stops, if this worm has it: it fades out over <see cref="TunnelSound.FadeOut"/>.</summary>
+        void QuietTunnel()
+        {
+            _tunnelLevel = 0.0;
+            if (!ReferenceEquals(_tunnelVoice, this)) return;
+            _tunnelVoice = null;
+            Audio.AudioDirector audio = Audio.AudioDirector.Instance;
+            if (audio != null) audio.SetLoop(TunnelSound.Event, 0f, (float)TunnelSound.FadeOut);
+        }
+
+        /// <summary>
+        /// For the playtest log (Ralph loop pass 16; its design review): a run is the stretch it tunnels after the player.
+        /// It counts as faced the moment the player looks its way along the ground (<see cref="TunnelSound.Faces"/>), so a
+        /// run still under way when the log is written is counted too. A run ends with it coming up at them (a strike may
+        /// follow, <see cref="StrikeAfterRun"/>) or with them lost (they left its sand, it gave them up).
+        /// </summary>
+        void CountTunnelRun(in AmbusherOrders orders, Transform eye, bool hostile)
+        {
+            bool after = orders.Mode == AmbusherMode.Tunnel && Brain.AfterPlayer && _camp.AfterPlayer;
+            if (after && !_tunnelRun)
+            {
+                _tunnelRun = true;
+                _tunnelFaced = false;
+                _tunnel.Runs++;
+            }
+            else if (!after && _tunnelRun)
+            {
+                _tunnelRun = false;
+                if (orders.Mode == AmbusherMode.Rise && Brain.AfterPlayer && _camp.AfterPlayer)
+                {
+                    _tunnel.CameUp++;
+                    _strikeAfterRun = true;
+                }
+            }
+            if (!_tunnelRun || _tunnelFaced || !hostile || eye == null) return;
+            Vector3 look = transform.InverseTransformDirection(eye.forward), from = transform.InverseTransformPoint(eye.position);
+            if (TunnelSound.Faces(look.x, look.z, -from.x, -from.z))
+            {
+                _tunnelFaced = true;
+                _tunnel.Faced++;
+            }
+        }
+
+        /// <summary>
+        /// For the playtest log: a run that ended with it coming up at the player is followed by its strike, counted where
+        /// the strike lands (<c>Land</c>: bit or missed). Told each change of mode, before <c>_lastMode</c> moves on: going
+        /// back down without striking (its warning called off, or it could not come up) counts as neither.
+        /// </summary>
+        void StrikeAfterRun(AmbusherMode now)
+        {
+            if (_strikeAfterRun && _lastMode != AmbusherMode.Strike
+                && (now == AmbusherMode.Withdraw || now == AmbusherMode.Under || now == AmbusherMode.Tunnel || now == AmbusherMode.Lurk))
+                _strikeAfterRun = false;
         }
 
         /// <summary>
@@ -563,6 +683,13 @@ namespace OrbitalAnte.Creatures
             float bite = ReferenceEquals(person, null) ? (float)orders.Bite
                 : _clearLine && Brain.BiteHits(D(transform.InverseTransformPoint(feet)), orders.Out) ? _rules.biteDamage * (float)Body.BiteShare : 0f;
             if (bite > 0f) Bite(eye, bite, true);
+            // The playtest log: the strike after a run that ended with it coming up at the player bit them or missed.
+            if (_strikeAfterRun && ReferenceEquals(person, null))
+            {
+                if (bite > 0f) _tunnel.Bit++;
+                else _tunnel.Missed++;
+                _strikeAfterRun = false;
+            }
         }
 
         /// <summary>
@@ -704,7 +831,11 @@ namespace OrbitalAnte.Creatures
             {
                 Vector3 step = transform.TransformDirection(local);
                 step -= up * Vector3.Dot(step, up);
-                if (land == null) transform.position += step;
+                if (land == null)
+                {
+                    transform.position += step;
+                    moved = step;
+                }
                 else
                 {
                     Vector3 from = transform.position, to = land.OnTheGround(from + step);
@@ -968,7 +1099,7 @@ namespace OrbitalAnte.Creatures
             if (head != null) Wound(head, V(AmbusherLayout.HingeOf(side)), Quaternion.LookRotation(new Vector3(s * 0.5f, 0f, 1f), Vector3.up), (float)AmbusherLayout.JawThick * 1.3f);
             WalkerChunk chunk = Throw(jaw, "Ambusher jaw", 3f, direction * 3f + outward * Random.Range(3f, 5f) + up * Random.Range(3f, 5f));
             Wound(jaw, Vector3.zero, Quaternion.Euler(0f, 180f, 0f), (float)AmbusherLayout.JawThick * 1.3f);
-            Pop(chunk.transform.position, outward, 14, "gore.pop.limb");
+            Pop(chunk.transform.position, outward, 14, "gore.pop.medium");
         }
 
         void LoseFeeler(int index, Vector3 direction)
@@ -986,7 +1117,7 @@ namespace OrbitalAnte.Creatures
         {
             GoreFx gore = GoreFx.Instance;
             if (gore != null) gore.Burst(at, way, drops, 5f);
-            if (!Audio.AudioDirector.Play(sound, at, 0.9f, Random.Range(0.85f, 1.05f))) Audio.AudioDirector.Play("gore.pop.small", at, 0.9f, 0.8f);
+            Audio.AudioDirector.Play(sound, at, 0.9f, Random.Range(0.85f, 1.05f));
         }
 
         /// <summary>A piece leaves the animal as a loose physics object.</summary>

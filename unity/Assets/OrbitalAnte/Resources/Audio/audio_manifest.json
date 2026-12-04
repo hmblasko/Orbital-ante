@@ -264,6 +264,26 @@
    "note": "The strike: its length thrown out through the air in under a fifth of a second, and the jaws snapping shut."
   },
   {
+   "id": "creature.ambusher.tunnel",
+   "bus": "CombatImpacts",
+   "clips": [
+    "Audio/Sfx/creature/creature_ambusher_tunnel"
+   ],
+   "volumeDb": 0,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 1.0,
+   "minDist": 10,
+   "maxDist": 60,
+   "priority": 55,
+   "cooldownMs": 0,
+   "maxVoices": 1,
+   "loop": true,
+   "vacuum": "air",
+   "pitchSteps": [],
+   "note": "It tunnels (Ralph loop pass 16: so it is heard coming, not only seen by its heap): the sand churning over its back as it pushes through, a loop for as long as it goes. A seethe of grains, sand pouring off its back, the ground giving in small crunches, and a slow heave two and a half times a second (the waves of its body), with a low rumble under it. Grit and crunch, never a ring: it is the ground, not wood or a tone, and most of it is between 250 Hz and 2 kHz, so thin air (Mars) and the Deck's own speakers both keep it. The game sets its level by how fast the heap moves and pitches it a little higher the faster it goes (Creatures/TunnelSound)."
+  },
+  {
    "id": "creature.biter.aim",
    "bus": "CombatImpacts",
    "clips": [
@@ -849,6 +869,369 @@
    "vacuum": "suit",
    "pitchSteps": [],
    "note": "The suit's threat sensor: you have just been seen. A low thrum under two quick rising pips, like a radar lock, about a third of a second. Played once when a quiet stretch ends (nobody had you in sight), panned toward whoever saw you, so the ear turns the head before the shot comes."
+  },
+  {
+   "id": "envelope.card_slide",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_card_slide"
+   ],
+   "volumeDb": -15,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 100,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "The card slides out of its pocket: card on paper, catching a little as it goes, and a soft flick as it leaves."
+  },
+  {
+   "id": "envelope.flap",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_flap"
+   ],
+   "volumeDb": -14,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 100,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "The flap swings open: a sweep of paper through the air and the fold settling at the end."
+  },
+  {
+   "id": "envelope.kind.art",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_kind_art"
+   ],
+   "volumeDb": -5,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 60,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "A painting: a stretched canvas set down on its hook, a soft drum-skin thump with a tiny ring of the wire."
+  },
+  {
+   "id": "envelope.kind.cosmetic",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_kind_cosmetic"
+   ],
+   "volumeDb": -13,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 60,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "A prize to wear: a shake of cloth and two clicks of a clip fastening."
+  },
+  {
+   "id": "envelope.kind.paint",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_kind_paint"
+   ],
+   "volumeDb": -13,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 60,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "Paint for the lander: the bead in a spray can rattling three times, then a short hiss of spray."
+  },
+  {
+   "id": "envelope.kind.skin",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_kind_skin"
+   ],
+   "volumeDb": -4,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 60,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "A gun's skin: the two latches of a gun case snapping open, and the lid lifting on its hinge."
+  },
+  {
+   "id": "envelope.kind.upgrade",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_kind_upgrade"
+   ],
+   "volumeDb": -6,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 60,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "An upgrade: a small motor whirring up and a part locking home with a solid clunk."
+  },
+  {
+   "id": "envelope.present",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_present"
+   ],
+   "volumeDb": -14,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 90,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "The run's sealed envelope comes onto the screen: it slides in on paper, settles with a soft tap, and the foil catches the light with two quiet glass notes (A, then D). A promise, not a prize, so it is small."
+  },
+  {
+   "id": "envelope.rattle",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_rattle_01",
+    "Audio/Sfx/envelope/envelope_rattle_02",
+    "Audio/Sfx/envelope/envelope_rattle_03"
+   ],
+   "volumeDb": -15,
+   "volVarDb": 0.0,
+   "pitchVar": 0.6,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 120,
+   "cooldownMs": 120,
+   "maxVoices": 2,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "The envelope straining in the hands: its paper fluttering and the card knocking about inside. Played again and again, louder each time, while the seal holds."
+  },
+  {
+   "id": "envelope.reveal.celestial",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_reveal_celestial"
+   ],
+   "volumeDb": -7,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 20,
+   "cooldownMs": 4000,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "A celestial prize, one envelope in two hundred: a glass chord struck high with the flash, then the air draws in (a reversed shimmer), a choir opens on D with the theme's sharpened fourth leaning up and resolving, the music box and glass ring the ante cell high over it, a low D swells, and a ring of light circles twice before it fades."
+  },
+  {
+   "id": "envelope.reveal.common",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_reveal_common"
+   ],
+   "volumeDb": -12,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 40,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "A common prize: the music box's two notes (A, D) over glass, and the foil's glint."
+  },
+  {
+   "id": "envelope.reveal.exotic",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_reveal_exotic"
+   ],
+   "volumeDb": -9,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 30,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "An exotic prize: the harp's run, then the music box turning over the top (A, F#, B, A) doubled an octave down on the harp, a low D under it and a choir's breath, with points of light circling. Its own figure on the envelope's own instruments: the theme's leap up and step back on vibraphone is the gun ladder's new gun (reward.tier3), and the two must never be taken for each other."
+  },
+  {
+   "id": "envelope.reveal.legendary",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_reveal_legendary"
+   ],
+   "volumeDb": -7,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 25,
+   "cooldownMs": 2500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "A legendary prize: a swell of brass under a struck low drum, the harp's run, the theme's first phrase on the music box, harp and glockenspiel over a D major ninth, a choir, a cymbal and points of light. No vibraphone: that is the reward tiers' voice."
+  },
+  {
+   "id": "envelope.reveal.rare",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_reveal_rare"
+   ],
+   "volumeDb": -10,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 35,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "A rare prize: a harp runs up the D pentatonic into the ante cell's top on the music box, over a glass chord (D, F#, A, E), with points of light."
+  },
+  {
+   "id": "envelope.reveal.uncommon",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_reveal_uncommon"
+   ],
+   "volumeDb": -14,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 40,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "An uncommon prize: the ante cell (A, B, D) high on the music box and glass, answered by a glass fifth (D, A) and the foil's glint. Kept high and bright, well apart from the reward tiers' vibraphone."
+  },
+  {
+   "id": "envelope.seal_break",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_seal_break"
+   ],
+   "volumeDb": -11,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 80,
+   "cooldownMs": 200,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "The seal splits and its halves come away: a duller snap, a soft pop as they part, and crumbs of wax."
+  },
+  {
+   "id": "envelope.seal_crack",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_seal_crack_01",
+    "Audio/Sfx/envelope/envelope_seal_crack_02"
+   ],
+   "volumeDb": -11,
+   "volVarDb": 0.0,
+   "pitchVar": 0.3,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 80,
+   "cooldownMs": 200,
+   "maxVoices": 1,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "The wax seal gives: a brittle crack and a couple of smaller ones running after it, with a dull knock of the wax under them."
+  },
+  {
+   "id": "envelope.star",
+   "bus": "UI",
+   "clips": [
+    "Audio/Sfx/envelope/envelope_star"
+   ],
+   "volumeDb": -16,
+   "volVarDb": 0.0,
+   "pitchVar": 0.0,
+   "spatial": 0.0,
+   "minDist": 2.0,
+   "maxDist": 60.0,
+   "priority": 110,
+   "cooldownMs": 40,
+   "maxVoices": 3,
+   "loop": false,
+   "vacuum": "ui",
+   "pitchSteps": [],
+   "note": "One of the nine stars round the wax seal lighting up, on D. The envelope screen plays it nine times up the D major pentatonic (D E F# A B D E F# A, the point ticks' ladder), so the stars climb in the soundtrack's key."
   },
   {
    "id": "fx.slowmo.in",

@@ -721,7 +721,7 @@ namespace OrbitalAnte.Creatures
             // The lower leg goes with the upper, still joined at the knee.
             if (shin != null) Loosen(shin, chunk.transform);
             Wound(leg, Vector3.zero, Quaternion.Euler(0f, 180f, 0f), (float)StalkerLayout.LegRadius * 1.4f);
-            Pop(chunk.transform.position, outward, 10, "gore.pop.limb");
+            Pop(chunk.transform.position, outward, 10, "gore.pop.medium");
         }
 
         void LoseGill(int side, Vector3 direction)
@@ -758,7 +758,7 @@ namespace OrbitalAnte.Creatures
                 else Loosen(node, chunk.transform);
             }
             Vector3 at = kept != null ? kept.position : transform.position;
-            Pop(at, hit.Direction, 24, "gore.pop.limb");
+            Pop(at, hit.Direction, 24, "gore.pop.big");
         }
 
         void Pop(Vector3 at, Vector3 way, int drops, string sound)

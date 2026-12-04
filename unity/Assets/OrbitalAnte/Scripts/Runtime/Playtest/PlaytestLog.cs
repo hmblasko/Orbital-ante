@@ -39,6 +39,25 @@ namespace OrbitalAnte.Playtest
     }
 
     /// <summary>How one warning ended, as counted for the playtests of pass 2 ("move on the mark").</summary>
+    /// <summary>
+    /// An Ambusher's runs tunnelling after the player (Ralph loop pass 16), counted by the worm while the log is kept, for the
+    /// protocol that compares its tunnelling heard and not heard (<c>AmbusherRules.tunnelHeard</c>): fewer bites a run with
+    /// it heard, but not none.
+    /// </summary>
+    public struct TunnelCounts
+    {
+        /// <summary>Its tunnelling sound was on when the counts were written.</summary>
+        public bool Heard;
+        /// <summary>Times it tunnelled after the player.</summary>
+        public int Runs;
+        /// <summary>Of the runs, those in which the player looked its way along the ground before the run ended (Creatures.TunnelSound.Faces).</summary>
+        public int Faced;
+        /// <summary>Of the runs, those that ended with it coming up at the player; the rest lost them (they left its sand, it gave up).</summary>
+        public int CameUp;
+        /// <summary>Of those it came up at them in, the strike that followed bit them, or missed; the rest it called off.</summary>
+        public int Bit, Missed;
+    }
+
     public enum WarningEnd : byte
     {
         /// <summary>Still under way when the log was written.</summary>
@@ -140,6 +159,11 @@ namespace OrbitalAnte.Playtest
         /// sand while it tunnelled after the player; -1 for every other animal, and for one in the practice range.
         /// </summary>
         public int EdgeStops = -1;
+        /// <summary>
+        /// An Ambusher (Ralph loop pass 16): its runs tunnelling after the player and what came of them (<see cref="TunnelCounts"/>),
+        /// for the protocol that compares its tunnelling heard and not heard; <c>Tunnel.Runs</c> is -1 for every other animal.
+        /// </summary>
+        public TunnelCounts Tunnel = new TunnelCounts { Runs = -1 };
         /// <summary>The wake frame's own length, the longest frame in the half second after it, and the middle frame of the second before, in ms.</summary>
         public float WakeFrameOwnMs = -1f, WakeFrameMs = -1f, WakeBaselineMs = -1f;
         /// <summary>The first of its kind woken this session: its model and pictures may have been loaded as it woke.</summary>
@@ -1629,6 +1653,13 @@ namespace OrbitalAnte.Playtest
         {
             AnimalRecord a = Find(who);
             if (a != null) a.EdgeStops = stops;
+        }
+
+        /// <summary>An Ambusher: its runs so far tunnelling after the player, what came of them, and whether its tunnelling is heard.</summary>
+        public void TunnelRuns(object who, TunnelCounts counts)
+        {
+            AnimalRecord a = Find(who);
+            if (a != null) a.Tunnel = counts;
         }
 
         // ------------------------------------------------------------------ music

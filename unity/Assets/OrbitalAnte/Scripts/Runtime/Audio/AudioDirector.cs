@@ -228,9 +228,22 @@ namespace OrbitalAnte.Audio
             int n = 0;
             foreach (AudioEventDef e in Manifest.Events.Values)
             {
+                // The envelope's reveals and kinds wait for a show to open (AudioManifest.WarmsAtStart, Warm).
+                if (!AudioManifest.WarmsAtStart(e.Id)) continue;
                 foreach (string c in e.Clips) Clip(c);
                 if (++n % 4 == 0) yield return null;
             }
+        }
+
+        /// <summary>
+        /// Loads an event's files now, ahead of playing it: for sounds the start-up warm-up leaves out
+        /// (<see cref="AudioManifest.WarmsAtStart"/>). The envelope screen warms its show's reveal and kind as it opens,
+        /// seconds before they play. Nothing for an unknown event or one already loaded.
+        /// </summary>
+        public void Warm(string eventId)
+        {
+            if (!Ready || eventId == null || !Manifest.Events.TryGetValue(eventId, out AudioEventDef def)) return;
+            foreach (string c in def.Clips) Clip(c);
         }
 
         AudioClip Clip(string path)
@@ -346,6 +359,9 @@ namespace OrbitalAnte.Audio
 
         float _nextListenerSearch;
 
+        /// <summary>Where the listener is (the camera that hears), or the world's origin with none about.</summary>
+        public Vector3 ListenerAt => ListenerPosition();
+
         Vector3 ListenerPosition()
         {
             if (_listener == null || !_listener.gameObject.activeInHierarchy)
@@ -389,6 +405,10 @@ namespace OrbitalAnte.Audio
                 l.Source.volume = 0f;
                 l.Source.minDistance = def.MinDist;
                 l.Source.maxDistance = def.MaxDist;
+                // The same fall to true silence at its far distance as a one-shot (Ralph loop pass 16's reviews): Unity's
+                // own logarithmic setting stops falling at the far distance, so a worm tunnelling 150 m off was still heard.
+                l.Source.rolloffMode = AudioRolloffMode.Custom;
+                l.Source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Rolloff(def.MinDist, def.MaxDist));
                 l.Source.ignoreListenerPause = def.Vacuum == VacuumPolicy.Ui;
                 l.Source.bypassReverbZones = def.Vacuum == VacuumPolicy.Ui || def.Vacuum == VacuumPolicy.Suit;
                 l.Source.outputAudioMixerGroup = Group(def.Bus);
@@ -402,8 +422,11 @@ namespace OrbitalAnte.Audio
                 l.Source.Play();
                 l.Playing = true;
             }
-            l.Follow = follow;
-            l.Source.spatialBlend = follow != null ? l.Def.Spatial : 0f;
+            if (!MixMath.LoopKeepsPlace(follow != null, level))
+            {
+                l.Follow = follow;
+                l.Source.spatialBlend = follow != null ? l.Def.Spatial : 0f;
+            }
             l.Target = Mathf.Clamp01(level);
             l.PerSecond = fadeSeconds <= 0.001f ? 1000f : 1f / fadeSeconds;
         }

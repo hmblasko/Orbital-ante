@@ -535,7 +535,7 @@ namespace OrbitalAnte.Creatures
             if (seg != null) Wound(seg, V(MawLayout.FinRootOf(side)), Quaternion.LookRotation(new Vector3(s, -0.3f, 0f), Vector3.up), 0.22f);
             WalkerChunk chunk = Throw(fin, "Maw fin", 8f, direction * 2f + outward * Random.Range(2f, 4f) + up * Random.Range(0.5f, 2f));
             Wound(fin, Vector3.zero, Quaternion.Euler(0f, 180f, 0f), 0.20f);
-            Pop(chunk.transform.position, outward, 18, "gore.pop.limb");
+            Pop(chunk.transform.position, outward, 18, "gore.pop.big");
         }
 
         void LoseBackFin(Vector3 direction)
@@ -547,7 +547,7 @@ namespace OrbitalAnte.Creatures
             Vector3 up = transform.up;
             if (seg != null) Wound(seg, V(MawLayout.BackFinRoot), Quaternion.LookRotation(Vector3.up, Vector3.forward), 0.22f);
             WalkerChunk chunk = Throw(fin, "Maw back fin", 6f, direction * 2f + up * Random.Range(3f, 5f) + transform.right * Random.Range(-1.5f, 1.5f));
-            Pop(chunk.transform.position, up, 16, "gore.pop.limb");
+            Pop(chunk.transform.position, up, 16, "gore.pop.big");
         }
 
         void LoseTailFin(Vector3 direction)
@@ -560,7 +560,7 @@ namespace OrbitalAnte.Creatures
             if (seg != null) Wound(seg, V(MawLayout.TailFinRoot) - new Vector3(0f, 0f, (float)MawLayout.WoundOut), Quaternion.Euler(0f, 180f, 0f), (float)MawLayout.WoundSize(MawLayout.Segs - 1));
             WalkerChunk chunk = Throw(fin, "Maw tail fin", 10f, direction * 2f + back * Random.Range(2f, 4f) + transform.right * Random.Range(-2f, 2f));
             Wound(fin, Vector3.zero, Quaternion.identity, (float)MawLayout.WoundSize(MawLayout.Segs - 1));
-            Pop(chunk.transform.position, back, 22, "gore.pop.limb");
+            Pop(chunk.transform.position, back, 22, "gore.pop.big");
         }
 
         void LoseJaw(Vector3 direction)
@@ -573,7 +573,7 @@ namespace OrbitalAnte.Creatures
             if (head != null) Wound(head, V(MawLayout.JawHinge) + new Vector3(0f, -0.08f, 0.25f), Quaternion.LookRotation(new Vector3(0f, -1f, 0.35f), Vector3.forward), 0.34f);
             WalkerChunk chunk = Throw(jaw, "Maw jaw", 14f, direction * 2f + down * Random.Range(2f, 4f) + transform.forward * Random.Range(1f, 3f));
             Wound(jaw, new Vector3(0f, -0.12f, 0f), Quaternion.Euler(0f, 180f, 0f), 0.34f);
-            Pop(chunk.transform.position, down, 26, "gore.pop.limb");
+            Pop(chunk.transform.position, down, 26, "gore.pop.big");
             // Whoever it holds is free, and it makes off.
             Brain.JawLost();
             _animator.Flinch(new Vec3d(0, 1.5, -1.5));

@@ -40,6 +40,8 @@ namespace OrbitalAnte.UI
         readonly Dictionary<string, ItemSpec> _catalog = new Dictionary<string, ItemSpec>();
         readonly Dictionary<string, ItemEffect> _effects = new Dictionary<string, ItemEffect>();
         int _page;
+        // The test preview's next reveal (F6, editor and development builds).
+        int _previewStep;
         GameObject _shownFor;
         bool _detailsDirty;
 
@@ -254,6 +256,16 @@ namespace OrbitalAnte.UI
             if (GameInput.UiCancel.WasPressedThisFrame())
             {
                 BackRequested?.Invoke();
+                return;
+            }
+            // Testing only (editor and development builds; Ralph loop pass 16): F6 shows the next reveal of every rarity with
+            // every kind of prize, heard and seen as a real one, with nothing won or saved (EnvelopeDirector.HearReveal).
+            if (EnvelopeDirector.TestsAllowed && UnityEngine.InputSystem.Keyboard.current != null
+                && UnityEngine.InputSystem.Keyboard.current.f6Key.wasPressedThisFrame && EnvelopeDirector.Instance != null)
+            {
+                _canvas.gameObject.SetActive(false);
+                if (EnvelopeDirector.Instance.HearReveal(_previewStep, () => SetVisible(true))) _previewStep++;
+                else SetVisible(true);
                 return;
             }
             GameObject chosen = EventSystem.current.currentSelectedGameObject;

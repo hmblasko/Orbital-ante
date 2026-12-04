@@ -548,6 +548,14 @@ namespace OrbitalAnte.Playtest
                                         : "no enemy saw you during its fight");
             if (a.Slips >= 0) parts.Add("feet slipped " + Count(a.Slips, "time", "times"));
             if (a.EdgeStops >= 0) parts.Add("came up at its sand's edge " + Count(a.EdgeStops, "time", "times") + ", stopped there by the end of the sand");
+            if (a.Tunnel.Runs > 0)
+            {
+                TunnelCounts t = a.Tunnel;
+                parts.Add("tunnelled after you " + Count(t.Runs, "time", "times") + (t.Heard ? " (heard)" : " (tunnelling sound off)")
+                          + ": came up at you in " + PlaytestLog.N(t.CameUp) + " (then bit you " + Count(t.Bit, "time", "times")
+                          + ", missed " + PlaytestLog.N(t.Missed) + "), lost you in " + PlaytestLog.N(t.Runs - t.CameUp)
+                          + ", you looked its way first in " + PlaytestLog.N(t.Faced));
+            }
             if (a.WakeUntimed) parts.Add("its wake not timed (a pause or a write of this log fell in it)");
             else if (a.WakeFrameMs >= 0f)
                 parts.Add("its wake frame " + Ms(a.WakeFrameOwnMs) + ", the longest in the half second after " + Ms(a.WakeFrameMs)

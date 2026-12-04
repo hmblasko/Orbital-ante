@@ -422,7 +422,7 @@ Matthew asked for lighting to be baked in. How that is read, until he says other
 | Looping beds | One source each, created when first asked for, stopped (not destroyed) when faded out. In flight: cabin, main engine and up to three manoeuvring thrusters at once (two directions plus turning), so about 5; opposite thrusters never sound together except for a fifth of a second while one fades. |
 | Low-pass filters | One per one-shot voice, switched on only where there is thin air or vacuum. In normal air none are running. |
 | Reverb | One reverb zone for the whole game, following the listener. |
-| Memory | Music stays compressed in memory: about 44 MB for the five pieces going by the source files (Unity re-encodes them, so read the real figure from "Imported Size" in the Inspector). Sound effects are unpacked on load to plain 16-bit sound: about 22.9 MiB for the 228 effect clips the manifest loads, going by the WAV files (28 Nov 2026; `reward.unlock` is 0.53 MiB of it, the creature sounds made in Ralph loop pass 2 1.1 MiB, `hit.glance` from pass 7 13 KB). Read the real figure as Total Audio Memory in the Profiler's Audio module. If memory gets tight, music can move to streaming from disk (one setting in `AudioImportRules`), at the cost of less exact start times. |
+| Memory | Music stays compressed in memory: about 44 MB for the five pieces going by the source files (Unity re-encodes them, so read the real figure from "Imported Size" in the Inspector). Sound effects are unpacked on load to plain 16-bit sound: about 22.9 MiB for the 228 effect clips the manifest loads, going by the WAV files (28 Nov 2026; `reward.unlock` is 0.53 MiB of it, the creature sounds made in Ralph loop pass 2 1.1 MiB, `hit.glance` from pass 7 13 KB); about 24.4 MiB for 241 clips at the start since Ralph loop pass 16 (the envelope's foley, stars and run sound 1.28 MiB, the worm's tunnelling 0.22 MiB), rising to at most 28.1 MiB for 252 as envelope reveals and kinds of prize are shown (each is loaded as its show opens and kept; see "Envelope sounds and the worm heard"). Read the real figure as Total Audio Memory in the Profiler's Audio module. If memory gets tight, music can move to streaming from disk (one setting in `AudioImportRules`), at the cost of less exact start times. |
 | Per-frame work | A fixed loop over the playing stems and beds to set volumes, and the music director's update (a few comparisons). No allocations in play; the debug panel builds a string ten times a second and lays its text out on every screen event, only while it is open (F9). |
 | Loading | Music (24 stems and 5 cues) is read in one go as the game starts, before the first frame: a guess of 0.1 s from internal storage and up to 0.5 s from a microSD card. Sound effects are loaded a few per frame during the first seconds on the main menu, so the first gunshot does not hitch. The audio device is also restarted once at start-up to raise the voice limit to 48; moving that into project settings (`ProjectSetup.cs`) would remove the restart. |
 
@@ -786,3 +786,17 @@ until a restless squad runs in: `OA.Sand.Feel`, `OA.Sand.Reach` and `Ambusher.Up
 0.3 ms), GC Alloc 0 B; (2) let it strike at a soldier while you stand on the rock: `Ambusher.Update` over the strike's
 frames; (3) during a hold, `Physics.SyncTransforms` calls a frame; (4) a give-way frame: `LandCreatures.Update` (act if
 over 3 ms).
+
+## Envelope sounds and the worm heard (Ralph loop pass 16, 3 Dec 2026): estimates from the WAV files and reading the code, not measured in Unity
+
+The Deck review's numbers with its findings applied. Sound effects are unpacked on load to plain 16-bit sound
+(`DecompressOnLoad`), so in memory PCM and ADPCM files cost the same; ADPCM only makes the build smaller.
+
+| | Cost | Cap |
+|---|---|---|
+| Envelope sounds (18 events, 21 clips, 48 kHz stereo, 27.0 s) | 4.94 MiB unpacked in all. Loaded in the start-up warm-up: the foley, the stars and the run's envelope, 1.28 MiB. Left out of it (`AudioManifest.WarmsAtStart`): the six reveals (3.15 MiB) and five kinds of prize (0.52 MiB); the screen loads its show's two as it opens (`AudioDirector.Warm`, at most 0.99 MiB, the Celestial's reveal and a kind), at least 5.7 s before the reveal plays, on a menu frame (guessed 1 to 15 ms), and keeps them for the session | interface voices only, at most 3 of 6 at once; never during play (the envelope shows at a run's start, between antes and in the Collection) |
+| Worm tunnelling (`TunnelSound`, `Ambusher.HearTunnel`) | 2.4 s mono loop, 0.22 MiB. Every frame for each worm: a distance to the listener, the eased level and the hand-over test; for the worm that holds the voice one `SetLoop` (two dictionary looks and a few source writes): guessed 1 to 3 µs a frame, no garbage | one loop source for every worm (at most 2 awake); heard to 60 m and silent past it (loops now fall off as the one-shots do) |
+
+To read off in Unity: (1) the Profiler's Audio module on the title screen: Total Audio Memory about 1.5 MB more than
+after pass 15, and about 1 MB more again after the first envelope reveal; (2) the frame an envelope opens: under 16 ms;
+(3) a worm tunnelling after you on Mars: `Ambusher.Update` GC Alloc 0 B, Playing Sources at most 48.

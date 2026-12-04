@@ -45,14 +45,23 @@ namespace OrbitalAnte.EditorTools
             {
                 s.loadType = AudioClipLoadType.DecompressOnLoad;
                 // ADPCM is a third of the size and inaudible on bangs and clicks, but adds a faint hiss to clean
-                // held notes, so the chimes (rewards, interface) stay uncompressed.
-                bool tonal = path.Contains("/Sfx/rewards/") || path.Contains("/Sfx/ui/");
+                // held notes, so the chimes (rewards, interface, and the prize envelope's stars and reveals) stay
+                // uncompressed; the envelope's paper, wax and card are foley and take ADPCM.
+                bool tonal = path.Contains("/Sfx/rewards/") || path.Contains("/Sfx/ui/") || EnvelopeTonal(path);
                 s.compressionFormat = tonal ? AudioCompressionFormat.PCM : AudioCompressionFormat.ADPCM;
                 importer.loadInBackground = false;
             }
             // Never "force to mono" here: Unity would also re-normalise the file and undo its designed level.
             s.preloadAudioData = true;
             importer.defaultSampleSettings = s;
+        }
+
+        /// <summary>The prize envelope's sounds that are in tune (Ralph loop pass 16): the run's envelope, the stars and the reveals.</summary>
+        public static bool EnvelopeTonal(string path)
+        {
+            if (!path.Contains("/Sfx/envelope/")) return false;
+            string name = System.IO.Path.GetFileNameWithoutExtension(path);
+            return name.StartsWith("envelope_reveal_") || name.StartsWith("envelope_star") || name.StartsWith("envelope_present");
         }
     }
 }

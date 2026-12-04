@@ -54,6 +54,12 @@ namespace OrbitalAnte.Creatures
         public float restSeconds = 4f;
         /// <summary>Metres a second under the ground: slower than the player walks (5).</summary>
         public float tunnelPace = 4.2f;
+        /// <summary>
+        /// Its tunnelling is heard (Ralph loop pass 16, <see cref="TunnelSound"/>): the sand churning over its back while it
+        /// moves under the ground. Untick to compare on the Deck how often a tunnelling worm is noticed without it (the
+        /// playtest log counts the runs after the player and those in which the player looked its way).
+        /// </summary>
+        public bool tunnelHeard = true;
         /// <summary>It comes up where someone on the move will be in this many seconds.</summary>
         public float ambushAhead = 1.4f;
         /// <summary>It comes up this far short of someone standing still.</summary>

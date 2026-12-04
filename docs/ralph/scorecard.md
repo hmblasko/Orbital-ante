@@ -194,6 +194,23 @@ The full rule tests ran after the pass's last fixes: 3,418 tests, 3,417 passed, 
 check); one old wiring test was brought up to date on the way (its pinned line now waits out the worm's rest). The
 runtime compiles apart from the two known `excludeLayers` errors.
 
+## Pass 16 (3 Dec 2026): after the sounds the game asked for but never had
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | The worm tunnelling after the player is heard coming, by one rule (`Creatures/TunnelSound.cs`): heard while it moves under the ground, silent while it waits, its grind falling away as it comes up so its heave, the tell, is heard clear; one sound however many worms. Every looping sound in the world now falls silent with distance and fades out where it was | A Deck playtest; nothing heard in Unity |
+| 3 | Strong aesthetics | 6 | = | Every sound the game names now exists, held by a rule test that reads every name in the code (`SoundCoverageTests`): the creatures' pieces pop like a person's of their size, and the prize envelope has eighteen sounds of its own (`tools/audio/sfx/envelope.py`): dry paper, wax and card that never ring like the clock, stars and six reveals in D that grow with the rarity and stand apart from every other reward, and a sound for each kind of prize lifted clear of every reveal (`qa.py` plays each over each). Every envelope builds up the same until its seal cracks (constitution rule 9). All measured, none heard (`docs/reports/missing-sounds.md`) | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the pictures in gap 14 and Part B Milestone 8's heat shimmer (gap 15) |
+| 4 | Enjoyable gameplay | 8 | = | The worm can be heard coming from where it starts after someone (about 26 m), so it can be turned to, waited for or stepped away from; the log counts what came of each run with the sound on and off | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | A prize's kind is heard as well as seen | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+The full rule tests ran after the pass's last fixes: 3,449 tests, 3,448 passed, 0 failed, 1 skipped (the cabin bake
+check). The envelope's test file had been left out of the cloud run without a word (a string in one of its checks named
+the engine's namespace, which the rules project takes as the mark of a Unity file); rewritten, its 20 tests ran. The
+runtime compiles apart from the two known `excludeLayers` errors. `tools/audio/qa.py`: PASS, 0 failed, the eight older
+warnings.
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -225,8 +242,11 @@ runtime compiles apart from the two known `excludeLayers` errors.
    (`docs/reports/ambusher-and-the-camps.md`). Left for the Deck to judge first: the hunter's drop from a cave roof and
    the skitter of its legs (the brief; pass 12's design review). Line 4 has nothing more that can be built in the cloud.
 14. **Aesthetics in the cloud: line 3's pieces that need neither the Deck nor Matthew.** From passes 14 and 15's "not
-   built": the worm's tunnelling sound (it can be seen coming, by its heap, but not heard), its heap taking the ground's
-   colour (it keeps its model's colour on every world, Titan's dark sand too), the ground shader's stones left off the
-   sand (it needs a channel the ground mesh does not carry yet), and the worm's far copy brought down to about 4,800
-   triangles. The next pass picks the biggest of these, or of line 6, or reports that nothing more closes without the
-   Deck.
+   built": ~~the worm's tunnelling sound~~ (done in pass 16, `docs/reports/missing-sounds.md`, with every other sound
+   the game named but never had), its heap taking the ground's colour (it keeps its model's colour on every world,
+   Titan's dark sand too), the ground shader's stones left off the sand (it needs a channel the ground mesh does not
+   carry yet), and the worm's far copy brought down to about 4,800 triangles. The next pass picks the biggest of these,
+   or of gap 15, or of line 6, or reports that nothing more closes without the Deck.
+15. **Aesthetics in the cloud: the launch's heat shimmer.** Part B Milestone 8 asks for heat shimmer at takeoff;
+   `LaunchModel` already works out how much each moment gets, and nothing draws it (Part A: "Heat shimmer is not built
+   yet"). A screen-space bend over the flame's light, small enough for the Deck's budget, made and judged offline.

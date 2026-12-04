@@ -985,6 +985,38 @@ namespace OrbitalAnte.Tests
             log.EdgeStops(new Thing("never woken"), 2);
         }
 
+        /// <summary>
+        /// A worm's runs under the ground after the player (Ralph loop pass 16), and the runs in which the player looked its
+        /// way before it came up: the protocol for its tunnelling sound compares them with the sound on and off
+        /// (<c>AmbusherRules.tunnelHeard</c>). Kept for a worm in the practice range too; never for another animal.
+        /// </summary>
+        [Test]
+        public void AWorm_CountsItsTunnelRunsAfterYou_WhatCameOfThem_AndWhetherItWasHeard()
+        {
+            PlaytestLog log = NewLog();
+            var worm = new Thing("worm");
+            var range = new Thing("range worm");
+            var quiet = new Thing("quiet worm");
+            var strider = new Thing("strider");
+            log.Woke(10f, worm, "Ambusher", "Mars", 1, 95f, false);
+            log.Woke(11f, range, "Ambusher", "practice range", 0, 20f, false, true);
+            log.Woke(11.5f, quiet, "Ambusher", "Titan", 1, 60f, false);
+            log.Woke(12f, strider, "Strider", "Mars", 1, 100f, false);
+            log.TunnelRuns(worm, new TunnelCounts { Heard = true, Runs = 1 });
+            log.TunnelRuns(worm, new TunnelCounts { Heard = true, Runs = 3, Faced = 2, CameUp = 2, Bit = 1, Missed = 1 });
+            log.TunnelRuns(range, new TunnelCounts { Heard = false, Runs = 1, Faced = 1, CameUp = 1, Bit = 1 });
+            log.TunnelRuns(quiet, new TunnelCounts { Heard = true });
+            log.Finish(100f, RunEnd.Left, "", 1, 0);
+            string report = PlaytestReport.Write(log);
+            StringAssert.Contains("tunnelled after you 3 times (heard): came up at you in 2 (then bit you 1 time, missed 1), lost you in 1, "
+                                  + "you looked its way first in 2", report, "the latest count");
+            StringAssert.Contains("tunnelled after you 1 time (tunnelling sound off): came up at you in 1 (then bit you 1 time, missed 0), "
+                                  + "lost you in 0, you looked its way first in 1", report, "in the practice range too, and with its sound off");
+            Assert.AreEqual(2, Occurrences(report, "tunnelled after you"), "never for a worm that never tunnelled after you");
+            Assert.AreEqual(-1, log.Find(strider).Tunnel.Runs);
+            log.TunnelRuns(new Thing("never woken"), new TunnelCounts { Runs = 2, Faced = 1 });
+        }
+
         static int Occurrences(string text, string part)
         {
             int n = 0;

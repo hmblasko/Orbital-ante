@@ -61,6 +61,12 @@ namespace OrbitalAnte.Items
             _t = 0f;
             _cues = EnvelopeScene.Cues(show);
             _nextCue = 0;
+            // The prize's own two sounds are loaded now, seconds before they play: the start-up warm-up leaves the reveals and
+            // kinds out, because a show plays one of each (AudioManifest.WarmsAtStart; Ralph loop pass 16's Deck review).
+            Audio.AudioDirector audio = Audio.AudioDirector.Instance;
+            if (audio != null)
+                for (int i = 0; i < _cues.Count; i++)
+                    if (EnvelopeScene.IsPrizeSound(_cues[i].eventId)) audio.Warm(_cues[i].eventId);
             // A press only counts once the envelope has had a moment to arrive, so a held button cannot skip it unseen.
             _readyAt = show.mode == EnvelopeMode.RunStart ? 0.8f : 0.6f;
             _canvas.gameObject.SetActive(true);
@@ -124,8 +130,11 @@ namespace OrbitalAnte.Items
                     // The prize is already in the collection; a press during the show skips to the result.
                     if (_t < b.SkipTo)
                     {
+                        float from = _t;
                         _t = b.SkipTo;
-                        SkipCuesTo(_t);
+                        // The build-up's sounds are dropped; the prize's own two keep the gap between them (EnvelopeScene.Skip).
+                        EnvelopeScene.Skip(_cues, _nextCue, from, _t);
+                        PlayCues();
                     }
                     else if (_t >= b.Done - 0.3f) { Close(); return; }
                 }
@@ -149,29 +158,16 @@ namespace OrbitalAnte.Items
 
         void PlayCues()
         {
-            while (_nextCue < _cues.Count && _cues[_nextCue].time <= _t)
-            {
-                EnvelopeCue cue = _cues[_nextCue++];
-                if (!Audio.AudioDirector.PlayLocal(cue.eventId, cue.volume, cue.pitch) && !string.IsNullOrEmpty(cue.fallbackId))
-                    Audio.AudioDirector.PlayLocal(cue.fallbackId, cue.volume, cue.pitch);
-            }
+            while (_nextCue < _cues.Count && _cues[_nextCue].time <= _t) PlayCue(_cues[_nextCue++]);
         }
 
-        void SkipCuesTo(float t)
+        /// <summary>A cue's own sound, or the reward sound it falls back to only when the game does not have its own (EnvelopeScene.SoundFor).</summary>
+        static void PlayCue(EnvelopeCue cue)
         {
-            // Skipping still plays the prize's own sound, never the build-up.
-            EnvelopeCue last = default;
-            bool hasLast = false;
-            while (_nextCue < _cues.Count && _cues[_nextCue].time <= t)
-            {
-                last = _cues[_nextCue++];
-                hasLast = true;
-            }
-            if (hasLast && last.eventId != null && last.eventId.StartsWith("envelope.reveal"))
-            {
-                if (!Audio.AudioDirector.PlayLocal(last.eventId, last.volume, last.pitch) && !string.IsNullOrEmpty(last.fallbackId))
-                    Audio.AudioDirector.PlayLocal(last.fallbackId, last.volume, last.pitch);
-            }
+            Audio.AudioDirector audio = Audio.AudioDirector.Instance;
+            if (audio == null) return;
+            string id = EnvelopeScene.SoundFor(cue, audio.Has(cue.eventId));
+            if (id != null) Audio.AudioDirector.PlayLocal(id, cue.volume, cue.pitch);
         }
 
         // ------------------------------------------------------------------ drawing the list

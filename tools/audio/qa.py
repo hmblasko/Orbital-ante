@@ -332,6 +332,143 @@ def main() -> int:
                          f"{' / '.join(f'{r:.0f}' for r in rings)} |")
     lines.append("")
 
+    # ------------------------------------------------------------ the prize envelope's own sounds
+    # Ralph loop pass 16: the envelope had no sounds of its own. Its paper, wax, card and the marks of a prize's kind are
+    # dry foley, so none of them may ring like the clock's wood (979, 1629, 640 Hz); each rarer reveal is longer than the
+    # one below it and at least 1 LU louder as played; the run's envelope and every reveal measure far from every other
+    # reward, so a prize is never taken for a kill, a cleared ante or the target; and all of it reaches the Deck's speakers.
+    rarities = ["common", "uncommon", "rare", "exotic", "legendary", "celestial"]
+    foley = ["envelope.rattle", "envelope.seal_crack", "envelope.seal_break", "envelope.flap", "envelope.card_slide",
+             "envelope.kind.cosmetic", "envelope.kind.skin", "envelope.kind.upgrade", "envelope.kind.paint", "envelope.kind.art"]
+    lines.append("## The prize envelope\n")
+    lines.append("*Rings* is measured as for the creature wind-ups at the three loudest moments (allowed: under 10). *Under 250 Hz* "
+                 "is the share the Deck's speakers lose (allowed: under 85%). *As played* is the file's loudness plus its volume. "
+                 "*Nearest reward* is the gunshots' measure of difference to the closest other reward sound (allowed: at least 2.5).\n")
+    lines.append("| Sound | Length | As played | Under 250 Hz | Rings at 979 / 1629 / 640 Hz | Nearest reward |")
+    lines.append("|---|---|---|---|---|---|")
+    others = {i: features(mixing.read(path_of(e["clips"][0]))) for i, e in by_id.items()
+              if i.startswith("reward.") and i != "reward.points.rack"}
+    ladder = []
+    for eid in ["envelope.present", "envelope.star"] + foley + [f"envelope.reveal.{r}" for r in rarities]:
+        e = by_id.get(eid)
+        if e is None:
+            check(False, f"{eid}: no such event")
+            continue
+        for i, clip in enumerate(e["clips"]):
+            x = mixing.read(path_of(clip))
+            mm = mixing.measure(x)
+            low = mm["sub_pct"] + mm["low_pct"]
+            played = (mixing.lufs(x) if len(x) > 0.4 * SR else mm["rms_db"]) + e["volumeDb"]
+            mx = x.mean(axis=1) if x.ndim == 2 else x
+            rings = ""
+            if eid in foley:
+                hx = signal.sosfilt(hp200, mx)
+                rr = [max(ring_over(hx, at - 0.002, f0) for at in loudest(hx, 3)[0]) for f0 in (979.0, 1629.0, 640.0)]
+                rings = " / ".join(f"{r:.0f}" for r in rr)
+                check(max(rr) < 10, f"{clip}: rings like the clock's wood ({rings} dB)")
+            near = ""
+            if eid == "envelope.present" or eid.startswith("envelope.reveal."):
+                f0 = features(x)
+                d, who = min((float(np.linalg.norm(f0 - fo)), o) for o, fo in others.items())
+                near = f"{d:.1f} ({who})"
+                check(d >= 2.5, f"{eid}: measures {d:.1f} from {who}, so it could be taken for it")
+            check(low < 85, f"{clip}: {low:.0f}% of its energy is under 250 Hz, which the Deck's speakers lose")
+            if eid.startswith("envelope.reveal."):
+                ladder.append((eid, len(x) / SR, played))
+            lines.append(f"| {os.path.basename(clip)} | {len(x) / SR:.2f} s | {played:.1f} | {low:.0f}% | {rings} | {near} |")
+    for (a, la, pa), (b, lb, pb) in zip(ladder, ladder[1:]):
+        check(lb >= la, f"{b} is shorter ({lb:.2f} s) than {a} ({la:.2f} s)")
+        check(pb >= pa + 1.0, f"{b} is not at least 1 LU louder as played than {a} ({pb:.1f} against {pa:.1f})")
+    lines.append("")
+
+    # The kind of prize, heard over its reveal (Ralph loop pass 16's design review: a spray can was 8 to 12 dB under the
+    # rare reveals, so every kind a Celestial can be was lost). The game plays it 0.28 s after the reveal's burst
+    # (EnvelopeScene.KindAfter) at 0.9, lifted over each rarity's reveal by kind_lift_db (EnvelopeScene.KindLiftDb, which a
+    # rule test holds to this copy) and never past full volume. Each lift follows the reveals: it is that reveal's loudness
+    # as played over a common one's, to half a decibel. Every kind must stand out of every reveal: in one of its own main
+    # bands (octaves holding at least a tenth of its strongest one's energy) its loudest 50 ms at least 6 dB over the reveal
+    # there and then, and above 200 Hz its loudest 50 ms no more than 6 dB under the reveal at that moment.
+    kind_lift_db = (0.0, 1.3, 4.2, 7.0, 8.3, 10.6)
+    kind_after, kind_volume = 0.28, 0.9
+    kinds = ["cosmetic", "skin", "upgrade", "paint", "art"]
+    played = {eid: p for eid, _, p in ladder}
+    if len(played) == len(rarities):
+        for i, r in enumerate(rarities):
+            over = played[f"envelope.reveal.{r}"] - played["envelope.reveal.common"]
+            check(abs(kind_lift_db[i] - over) <= 0.5,
+                  f"kind_lift_db for {r} is {kind_lift_db[i]:.1f} dB but its reveal is {over:.1f} dB louder as played than a common one")
+    win = int(0.05 * SR)
+    octaves = [(250, 500), (500, 1000), (1000, 2000), (2000, 4000), (4000, 8000), (8000, 16000)]
+    octave_sos = [signal.butter(3, [lo, hi], "bandpass", fs=SR, output="sos") for lo, hi in octaves]
+
+    def short_term(x):
+        return np.sqrt(np.convolve(x ** 2, np.ones(win) / win, mode="full")[win - 1:] + 1e-20)
+
+    lines.append("The kind of prize over each reveal: its best own band over the reveal / above 200 Hz against the reveal, in dB "
+                 "(allowed: at least 6 / at least -6).\n")
+    lines.append("| Reveal | " + " | ".join(kinds) + " |")
+    lines.append("|---" * (len(kinds) + 1) + "|")
+    for i, r in enumerate(rarities):
+        e = by_id.get(f"envelope.reveal.{r}")
+        if e is None:
+            continue
+        rv = mono(e["clips"][0]) * 10 ** (e["volumeDb"] / 20)
+        rv_bands = [short_term(signal.sosfilt(s, rv)) for s in octave_sos]
+        rv_high = short_term(signal.sosfilt(hp200, rv))
+        cells = []
+        for k in kinds:
+            ke = by_id.get(f"envelope.kind.{k}")
+            if ke is None:
+                check(False, f"envelope.kind.{k}: no such event")
+                continue
+            gain = min(1.0, 10 ** (ke["volumeDb"] / 20) * kind_volume * 10 ** (kind_lift_db[i] / 20))
+            kx = mono(ke["clips"][0]) * gain
+            energy = np.array([np.sum(signal.sosfilt(s, kx) ** 2) for s in octave_sos])
+            best = -99.0
+            for bi, s in enumerate(octave_sos):
+                if energy[bi] < energy.max() * 0.1:
+                    continue
+                ks = short_term(signal.sosfilt(s, kx))
+                at = int(np.argmax(ks))
+                off = int(kind_after * SR) + at
+                best = max(best, 20 * np.log10(ks[at] / (rv_bands[bi][off] if off < len(rv_bands[bi]) else 1e-10)))
+            kh = short_term(signal.sosfilt(hp200, kx))
+            at = int(np.argmax(kh))
+            off = int(kind_after * SR) + at
+            broad = 20 * np.log10(kh[at] / (rv_high[off] if off < len(rv_high) else 1e-10))
+            check(best >= 6.0, f"envelope.kind.{k} over the {r} reveal: its best own band is only {best:.1f} dB over the reveal")
+            check(broad >= -6.0, f"envelope.kind.{k} over the {r} reveal: {broad:.1f} dB against it above 200 Hz, buried")
+            cells.append(f"{best:.1f} / {broad:.1f}")
+        lines.append(f"| {r} | " + " | ".join(cells) + " |")
+    lines.append("")
+
+    # ------------------------------------------------------------ the worm tunnelling
+    # Ralph loop pass 16: the Ambusher is heard coming while it tunnels (Creatures/TunnelSound). It is the ground, never
+    # the clock's wood or a tone: nothing in it rings at 979, 1629 or 640 Hz; most of it is above 250 Hz (the Deck's
+    # speakers) and under 1.75 kHz (Mars's thin air keeps only that much, AcousticsModel); and it loops without a seam.
+    lines.append("## The worm tunnelling\n")
+    lines.append("*Rings* as for the creature wind-ups, at its three loudest moments (allowed: under 10). *250 Hz to 1.75 kHz* is the share "
+                 "both the Deck's speakers and Mars's thin air keep (allowed: at least 50%).\n")
+    lines.append("| Sound | Length | As played, full | Rings at 979 / 1629 / 640 Hz | Under 250 Hz | 250 Hz to 1.75 kHz |")
+    lines.append("|---|---|---|---|---|---|")
+    e = by_id.get("creature.ambusher.tunnel")
+    if e is None:
+        check(False, "creature.ambusher.tunnel: no such event")
+    else:
+        x = mono(e["clips"][0])
+        check(bool(e["loop"]), "creature.ambusher.tunnel: is not a loop")
+        hx = signal.sosfilt(hp200, x)
+        rr = [max(ring_over(hx, at - 0.002, f0) for at in loudest(hx, 3)[0]) for f0 in (979.0, 1629.0, 640.0)]
+        check(max(rr) < 10, f"creature.ambusher.tunnel: rings like the clock's wood ({' / '.join(f'{r:.0f}' for r in rr)} dB)")
+        f, pw = signal.welch(x, SR, nperseg=4096)
+        total = pw.sum() + 1e-20
+        under = 100 * pw[f < 250].sum() / total
+        kept = 100 * pw[(f >= 250) & (f <= 1750)].sum() / total
+        check(kept >= 50, f"creature.ambusher.tunnel: only {kept:.0f}% of it is between 250 Hz and 1.75 kHz")
+        played = mixing.lufs(x) + e["volumeDb"]
+        lines.append(f"| creature_ambusher_tunnel | {len(x) / SR:.2f} s | {played:.1f} | {' / '.join(f'{r:.0f}' for r in rr)} | {under:.0f}% | {kept:.0f}% |")
+    lines.append("")
+
     # ------------------------------------------------------------ music
     lines.append("## Music\n")
     lines.append("| Piece | Tempo | Bars | Length | Stems | Full mix | True peak | Under 250 Hz | Above 2 kHz | Loop exactness |")
