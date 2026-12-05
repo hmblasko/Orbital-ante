@@ -60,6 +60,12 @@ namespace OrbitalAnte.Creatures
         /// playtest log counts the runs after the player and those in which the player looked its way).
         /// </summary>
         public bool tunnelHeard = true;
+        /// <summary>
+        /// Its heap takes the colour of the ground it is thrown up from (Ralph loop pass 18, <see cref="HeapLook"/>). Untick to
+        /// compare on the Deck how often a worm is seen coming in the open with the heap in its own dark earth paint (the
+        /// playtest log says which it was).
+        /// </summary>
+        public bool heapTakesGround = true;
         /// <summary>It comes up where someone on the move will be in this many seconds.</summary>
         public float ambushAhead = 1.4f;
         /// <summary>It comes up this far short of someone standing still.</summary>

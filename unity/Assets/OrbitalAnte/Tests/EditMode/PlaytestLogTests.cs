@@ -1004,15 +1004,21 @@ namespace OrbitalAnte.Tests
             log.Woke(12f, strider, "Strider", "Mars", 1, 100f, false);
             log.TunnelRuns(worm, new TunnelCounts { Heard = true, Runs = 1 });
             log.TunnelRuns(worm, new TunnelCounts { Heard = true, Runs = 3, Faced = 2, CameUp = 2, Bit = 1, Missed = 1 });
-            log.TunnelRuns(range, new TunnelCounts { Heard = false, Runs = 1, Faced = 1, CameUp = 1, Bit = 1 });
+            log.TunnelRuns(range, new TunnelCounts { Heard = false, HeapOwnPaint = true, Runs = 1, Faced = 1, CameUp = 1, Bit = 1 });
             log.TunnelRuns(quiet, new TunnelCounts { Heard = true });
+            // Pass 18: a worm whose heap was in its own paint (the dial heapTakesGround off) says so.
+            var brown = new Thing("brown heap");
+            log.Woke(12.5f, brown, "Ambusher", "Earth", 1, 80f, false);
+            log.TunnelRuns(brown, new TunnelCounts { Heard = false, HeapOwnPaint = true, Runs = 2, CameUp = 1, Missed = 1 });
             log.Finish(100f, RunEnd.Left, "", 1, 0);
             string report = PlaytestReport.Write(log);
             StringAssert.Contains("tunnelled after you 3 times (heard): came up at you in 2 (then bit you 1 time, missed 1), lost you in 1, "
                                   + "you looked its way first in 2", report, "the latest count");
-            StringAssert.Contains("tunnelled after you 1 time (tunnelling sound off): came up at you in 1 (then bit you 1 time, missed 0), "
+            StringAssert.Contains("tunnelled after you 1 time (tunnelling sound off, its heap in its own paint): came up at you in 1 (then bit you 1 time, missed 0), "
                                   + "lost you in 0, you looked its way first in 1", report, "in the practice range too, and with its sound off");
-            Assert.AreEqual(2, Occurrences(report, "tunnelled after you"), "never for a worm that never tunnelled after you");
+            StringAssert.Contains("tunnelled after you 2 times (tunnelling sound off, its heap in its own paint): came up at you in 1 (then bit you 0 times, missed 1), "
+                                  + "lost you in 1, you looked its way first in 0", report, "and with its heap in its own paint");
+            Assert.AreEqual(3, Occurrences(report, "tunnelled after you"), "never for a worm that never tunnelled after you");
             Assert.AreEqual(-1, log.Find(strider).Tunnel.Runs);
             log.TunnelRuns(new Thing("never woken"), new TunnelCounts { Runs = 2, Faced = 1 });
         }

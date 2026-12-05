@@ -11,6 +11,12 @@ namespace OrbitalAnte.Planets
         public float[] Normals;
         /// <summary>r, g, b per corner, 0 to 1.</summary>
         public float[] Colors;
+        /// <summary>
+        /// The share of the dunes' sand at each corner, 0 to 1 (<see cref="TerrainPoint.Sand"/>, the same share the ground's
+        /// colour is made from). The ground shader leaves its stones off sand and draws the wind's ripples on it
+        /// (<see cref="GroundRelief"/>); a skirt corner carries its edge corner's.
+        /// </summary>
+        public float[] Sand;
         public int[] Triangles;
         /// <summary>
         /// How many of <see cref="Triangles"/> (as indices, three a triangle) are the ground itself; the rest are
@@ -102,6 +108,7 @@ namespace OrbitalAnte.Planets
                 Positions = new float[(surface + skirt) * 3],
                 Normals = new float[(surface + skirt) * 3],
                 Colors = new float[(surface + skirt) * 3],
+                Sand = new float[surface + skirt],
                 MinHeight = low, MaxHeight = high, CellSize = cell,
                 Centre = TileCentre(face, level, ix, iy),
             };
@@ -135,6 +142,7 @@ namespace OrbitalAnte.Planets
                     data.Colors[o] = r;
                     data.Colors[o + 1] = gr;
                     data.Colors[o + 2] = b;
+                    data.Sand[j * side + i] = samples[k].Sand;
                 }
             }
 
@@ -159,6 +167,7 @@ namespace OrbitalAnte.Planets
                     data.Positions[o + 2] = (float)lowered.Z;
                     Array.Copy(data.Normals, from * 3, data.Normals, o, 3);
                     Array.Copy(data.Colors, from * 3, data.Colors, o, 3);
+                    data.Sand[next] = data.Sand[from];
                     skirtOf[e * side + t] = next;
                     edgeOf[e * side + t] = from;
                     next++;

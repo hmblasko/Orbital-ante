@@ -758,7 +758,14 @@ namespace OrbitalAnte.Tests.EditMode
             Assert.AreEqual(-right, left, 0.06, "a gill spreads as far either side: nothing is mirrored");
 
             ModelFile far = Load(StalkerLayout.Model + "Far");
-            foreach (string piece in pieces) Assert.IsNotNull(far.Part(piece), "the far copy is missing " + piece);
+            foreach (string piece in pieces)
+            {
+                // The wound and the meat are always drawn from the full model.
+                if (piece == StalkerLayout.Stump || piece == StalkerLayout.Meat[0] || piece == StalkerLayout.Meat[1])
+                    Assert.IsNull(far.Part(piece), "the far copy leaves out " + piece);
+                else
+                    Assert.IsNotNull(far.Part(piece), "the far copy is missing " + piece);
+            }
             Assert.AreEqual(model.TextureSet, far.TextureSet);
         }
 

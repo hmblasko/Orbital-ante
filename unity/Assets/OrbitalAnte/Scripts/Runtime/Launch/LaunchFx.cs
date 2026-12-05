@@ -41,6 +41,13 @@ namespace OrbitalAnte.Launch
         /// <summary>The extra turn given to the pilot's view this frame.</summary>
         public Quaternion ViewShake { get; private set; } = Quaternion.identity;
 
+        /// <summary>True when the ground under the engines was found this frame (<see cref="GroundPoint"/> is then where).</summary>
+        public bool GroundKnown => _groundKnown;
+        /// <summary>The ground straight under the engines, in world space, while <see cref="GroundKnown"/>.</summary>
+        public Vector3 GroundPoint => _groundPoint;
+        /// <summary>The heat shimmer over the ground under the engines (Part B Milestone 8).</summary>
+        public HeatShimmerFx Shimmer { get; private set; }
+
         /// <summary>For tests: stands in for the pilot's "up" control (0 to 1). Negative means read the real controls.</summary>
         public float UpOverride { get; set; } = -1f;
 
@@ -79,6 +86,7 @@ namespace OrbitalAnte.Launch
             fx.Config = config;
             fx.Model = new LaunchModel(config.rules);
             fx.Build();
+            fx.Shimmer = HeatShimmerFx.Attach(fx);
             return fx;
         }
 

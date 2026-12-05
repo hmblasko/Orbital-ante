@@ -206,7 +206,7 @@ namespace OrbitalAnte.Creatures
 
             _rings = ScreamRings.Make(transform);
             _rings.Inward = true;
-            ModelDetail.Attach(gameObject, MawLayout.Model, DetailRule.BodyRange, true);
+            ModelDetail.Attach(gameObject, MawLayout.Model, CreatureDetail.RangeOf(MawLayout.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new MawOrders(), Vector3.zero);
         }

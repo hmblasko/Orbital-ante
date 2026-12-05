@@ -204,7 +204,7 @@ namespace OrbitalAnte.Creatures
                 _shin[leg] = Limb(ScreamerLayout.ShinPiece, "Shin " + leg, (float)ScreamerLayout.ShinLength, leg);
             }
             _rings = ScreamRings.Make(transform);
-            ModelDetail.Attach(gameObject, ScreamerLayout.Model, DetailRule.BodyRange, true);
+            ModelDetail.Attach(gameObject, ScreamerLayout.Model, CreatureDetail.RangeOf(ScreamerLayout.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new ScreamerOrders(), Vector3.zero);
         }

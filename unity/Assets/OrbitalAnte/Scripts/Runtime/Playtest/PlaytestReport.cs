@@ -32,6 +32,7 @@ namespace OrbitalAnte.Playtest
             People(sb, log);
             HurtAndDeaths(sb, log);
             Music(sb, log);
+            Shimmer(sb, log);
             EveryWarning(sb, log);
             Events(sb, log);
             return sb.ToString();
@@ -551,7 +552,8 @@ namespace OrbitalAnte.Playtest
             if (a.Tunnel.Runs > 0)
             {
                 TunnelCounts t = a.Tunnel;
-                parts.Add("tunnelled after you " + Count(t.Runs, "time", "times") + (t.Heard ? " (heard)" : " (tunnelling sound off)")
+                parts.Add("tunnelled after you " + Count(t.Runs, "time", "times") + (t.Heard ? " (heard" : " (tunnelling sound off")
+                          + (t.HeapOwnPaint ? ", its heap in its own paint)" : ")")
                           + ": came up at you in " + PlaytestLog.N(t.CameUp) + " (then bit you " + Count(t.Bit, "time", "times")
                           + ", missed " + PlaytestLog.N(t.Missed) + "), lost you in " + PlaytestLog.N(t.Runs - t.CameUp)
                           + ", you looked its way first in " + PlaytestLog.N(t.Faced));
@@ -746,6 +748,50 @@ namespace OrbitalAnte.Playtest
             if (log.FightEntries.Count > 0) sb.Append("  Where each fight's music came in: ").Append(string.Join("; ", log.FightEntries)).Append(".\n");
             if (log.Pieces.Count > 0) sb.Append("  Pieces, in order: ").Append(string.Join(", ", log.Pieces)).Append(".\n");
             sb.Append("  To find when a layer came in after a squad, an alarm or a sighting, read the music lines among the events below.\n");
+        }
+
+        static void Shimmer(StringBuilder sb, PlaytestLog log)
+        {
+            bool warmed = log.ShimmerWarmUpMs >= 0f;
+            if (log.Shimmers.Count == 0 && log.ShimmersDropped == 0 && !warmed && log.ShimmerSettingChanges == 0) return;
+            Heading(sb, "HEAT SHIMMER (pass 17: lift-offs, landings and hovers where there is air)");
+            float seconds = 0f, eyes = 0f, camera = 0f, half = 0f;
+            for (int i = 0; i < log.Shimmers.Count; i++)
+            {
+                seconds += log.Shimmers[i].Seconds;
+                eyes += log.Shimmers[i].EyeSeconds;
+                camera += log.Shimmers[i].CameraSeconds;
+                half += log.Shimmers[i].HalfPixelSeconds;
+            }
+            sb.Append("  Shown ").Append(Count(log.Shimmers.Count, "time", "times")).Append(", ").Append(PlaytestLog.Seconds(seconds))
+              .Append(" in all (drawn for your eyes ").Append(PlaytestLog.Seconds(eyes)).Append(", for a pole camera filling the view ")
+              .Append(PlaytestLog.Seconds(camera)).Append("; game seconds), ").Append(PlaytestLog.Seconds(half))
+              .Append(" of it able to move a pixel half a pixel or more (the game's estimate, which errs large).\n");
+            if (warmed)
+                sb.Append("  Warmed up before the first lift-off: its worst frame ").Append(Ms(log.ShimmerWarmUpMs)).Append(", ")
+                  .Append(Ms(log.ShimmerWarmUpBeforeMs)).Append(" the second before.\n");
+            if (log.ShimmerSettingChanges > 0)
+                sb.Append("  The setting was changed ").Append(Count(log.ShimmerSettingChanges, "time", "times")).Append(" (pause > Feel), and left ")
+                  .Append(log.ShimmerSettingOn ? "on" : "off").Append(".\n");
+            if (log.Shimmers.Count > 0)
+                sb.Append("  Frames are the middle of the last 64 while it showed against the middle of the second before it (their gap is its cost),\n")
+                  .Append("  then the worst of its first ").Append(PlaytestLog.FirstFrames).Append(" (where a shader or a copy made for the first time shows) and the worst of all.\n");
+            for (int i = 0; i < log.Shimmers.Count; i++)
+            {
+                ShimmerRecord r = log.Shimmers[i];
+                sb.Append("  ").Append(PlaytestLog.Clock(r.BeganAt));
+                if (!string.IsNullOrEmpty(r.World)) sb.Append(" over ").Append(r.World);
+                sb.Append(r.FromTheGround ? ", a lift-off" : ", a landing or a hover").Append(r.ShakeOn ? " (shake on)" : " (shake off)");
+                sb.Append(": ").Append(PlaytestLog.Seconds(r.Seconds)).Append(r.Ended ? "" : " so far")
+                  .Append(", most heat ").Append(r.MostHeat.ToString("0.00", CultureInfo.InvariantCulture)).Append(" of full, at most ")
+                  .Append(r.MostPixels.ToString("0.0", CultureInfo.InvariantCulture)).Append(" px (").Append(PlaytestLog.Seconds(r.HalfPixelSeconds))
+                  .Append(" of it half a pixel or more)");
+                if (r.CameraSeconds > 0f) sb.Append(" (a pole camera ").Append(PlaytestLog.Seconds(r.CameraSeconds)).Append(')');
+                sb.Append("\n    frames ").Append(Ms(r.WhileMs)).Append(" while it showed, ").Append(Ms(r.BeforeMs)).Append(" the second before; worst of its first ")
+                  .Append(PlaytestLog.FirstFrames).Append(' ').Append(Ms(r.FirstMs)).Append(", worst ").Append(Ms(r.WorstMs)).Append("; ")
+                  .Append(r.Over20).Append(" of ").Append(r.Frames).Append(" over 20 ms, ").Append(r.Over34).Append(" over 34 ms\n");
+            }
+            if (log.ShimmersDropped > 0) sb.Append("  ").Append(Count(log.ShimmersDropped, "more showing was", "more showings were")).Append(" not kept.\n");
         }
 
         static void EveryWarning(StringBuilder sb, PlaytestLog log)

@@ -12,6 +12,7 @@ namespace OrbitalAnte.Core
         const string SlowMoKey = "oa.feel.headshotSlowMo";
         const string TipsKey = "oa.feel.guideTips";
         const string AimAssistKey = "oa.feel.aimAssist";
+        const string ShimmerKey = "oa.feel.shimmer";
 
         /// <summary>Controller aim assist (the sticks slow a little over an enemy). On until the player turns it off.</summary>
         public static bool AimAssist
@@ -30,6 +31,13 @@ namespace OrbitalAnte.Core
         {
             get => PlayerPrefs.GetInt(ShakeKey, 1) != 0;
             set => Set(ShakeKey, value);
+        }
+
+        /// <summary>The heat shimmer over the ground at a lift-off or a landing (Launch/HeatShimmerFx). On until the player turns it off.</summary>
+        public static bool HeatShimmer
+        {
+            get => PlayerPrefs.GetInt(ShimmerKey, 1) != 0;
+            set => Set(ShimmerKey, value);
         }
 
         public static bool HeadshotSlowMo

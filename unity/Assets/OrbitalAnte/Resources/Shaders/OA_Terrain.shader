@@ -55,7 +55,40 @@ Shader "OrbitalAnte/Terrain"
         // picture: "relief" is their height in metres, for the light to catch, and the colour is broken into
         // patches of soil, mottling and grain. Nothing is repeated, so there is no tiling to see from the air.
         // The fine layers fade out with distance, before they would shimmer.
-        half3 OA_Ground(half3 albedo, float3 place, float range, half amount, out float relief)
+        //
+        // Sand (Ralph loop pass 18): "sand" is how much of the ground here is drawn as sand. The mesh carries the
+        // share of the dunes' sand as the fourth number of its up, written as how much is not sand, so a mesh without
+        // one reads as no sand; it is drawn as sand over a narrow band of that share (OA_SAND_EDGE_FROM to _TO, about
+        // the share where the ground's colour turns to sand and the Ambusher's sand begins), so the stones end and the
+        // ripples begin where the colour changes. Stones and their grit lie only off the sand, and its hummocks are
+        // lower; on it the wind's ripples run across the ground: crests OA_SAND_WAVE apart round the world's axis,
+        // steeper on one side while a wave spans enough dots for that to show, wandering with the hummocks' noise and
+        // turning a little with the soils', stronger in some patches and broken in the hummocks' hollows, left off
+        // slopes too steep to keep them ("level" is the mesh's up against the world's) and near the poles ("up" is the
+        // world's up in its own space), and drawn only while a wave spans enough dots of the picture. The same sums are
+        // GroundRelief in C# (Planets/GroundRelief.cs): change the two together (rule test GroundReliefTests).
+        #define OA_SAND_WAVE 0.7
+        #define OA_SAND_HEIGHT 0.04
+        #define OA_SAND_SKEW 0.6
+        #define OA_SAND_WANDER 0.35
+        #define OA_SAND_BEND 3.0
+        #define OA_SAND_TONE 0.04
+        #define OA_SAND_HUMMOCKS 0.4
+        #define OA_SAND_FULL_DOTS 8.0
+        #define OA_SAND_GONE_DOTS 4.0
+        #define OA_SAND_SLIP_FROM 0.82
+        #define OA_SAND_SLIP_TO 0.93
+        #define OA_SAND_POLE_FROM 0.35
+        #define OA_SAND_POLE_TO 0.6
+        #define OA_SAND_PATCH_LEAST 0.55
+        #define OA_SAND_PATCH_SWING 0.9
+        #define OA_SAND_EDGE_FROM 0.4
+        #define OA_SAND_EDGE_TO 0.6
+        #define OA_SAND_SKEW_GONE_DOTS 8.0
+        #define OA_SAND_SKEW_FULL_DOTS 12.0
+        #define OA_SAND_BREAK_FROM 0.25
+        #define OA_SAND_BREAK_TO 0.5
+        half3 OA_Ground(half3 albedo, float3 place, float3 up, half sand, half level, float range, half amount, out float relief)
         {
             relief = 0.0;
             // Nothing to do where the far-away picture has taken over.
@@ -67,12 +100,13 @@ Shader "OrbitalAnte/Terrain"
             half nearFine = saturate(1.0 - range / 42.0);
             nearFine *= nearFine * saturate(1.5 - footprint * 6.8);
             // Soils a few tens of metres across, hummocks a couple of metres across, stones underfoot. The two
-            // finer layers are only worked out where they are close enough to show.
+            // finer layers are only worked out where they are close enough to show, and the stones only off the sand.
             half broad = OA_Noise(place * 0.043);
             half mid = 0.5;
             half fine = 0.5;
+            half rock = 1.0 - sand;
             if (nearMid > 0.0) mid = OA_Noise(place * 0.62 + 7.0);
-            if (nearFine > 0.0)
+            if (nearFine * rock > 0.0)
             {
                 // The finest layer is looked up on a turned grid, so its pattern never lines up with the others.
                 float3 turned = float3(dot(place, float3(0.36, 0.48, -0.8)), dot(place, float3(-0.8, 0.6, 0.0)), dot(place, float3(0.48, 0.64, 0.6)));
@@ -80,10 +114,33 @@ Shader "OrbitalAnte/Terrain"
             }
             // Stones are rounded lumps with flatter ground between them, not an even ripple.
             half stone = saturate(fine * 1.6 - 0.55);
-            stone *= stone;
-            relief = ((mid - 0.5) * 0.16 * nearMid + stone * 0.05 * nearFine) * amount;
+            stone *= stone * rock;
+            // The wind's ripples on the sand: how strongly, then where the crests are. Ground with no sand at all (most of
+            // every world: sand is exactly 0 off the dunes) skips them in whole waves of dots; nothing in here asks how
+            // fast a value changes across the screen, so it may be skipped.
+            half ripple = 0.0;
+            [branch] if (sand > 0.0)
+            {
+                // How many dots of the picture one wave spans.
+                float dots = OA_SAND_WAVE / max(footprint, 1e-4);
+                half rippleOn = sand * saturate((dots - OA_SAND_GONE_DOTS) / (OA_SAND_FULL_DOTS - OA_SAND_GONE_DOTS))
+                    * smoothstep(OA_SAND_SLIP_FROM, OA_SAND_SLIP_TO, level) * smoothstep(OA_SAND_POLE_FROM, OA_SAND_POLE_TO, length(up.xz))
+                    * smoothstep(OA_SAND_BREAK_FROM, OA_SAND_BREAK_TO, mid);
+                if (rippleOn > 0.0)
+                {
+                    float phase = place.y / OA_SAND_WAVE + (mid - 0.5) * (2.0 * OA_SAND_WANDER) + (broad - 0.5) * (2.0 * OA_SAND_BEND);
+                    // Only where in its wave matters: a small angle keeps sin exact however far the place is from the middle.
+                    float turn = frac(phase) * 6.2831853;
+                    // A steep side is a finer pattern than the wave itself, so it eases out first, while the wave still
+                    // spans plenty of dots; further off the ripples are plain waves until they go.
+                    half skew = OA_SAND_SKEW * saturate((dots - OA_SAND_SKEW_GONE_DOTS) / (OA_SAND_SKEW_FULL_DOTS - OA_SAND_SKEW_GONE_DOTS));
+                    ripple = sin(turn + skew * sin(turn)) * (OA_SAND_PATCH_LEAST + OA_SAND_PATCH_SWING * broad) * rippleOn;
+                }
+            }
+            half hummocks = 1.0 - sand * (1.0 - OA_SAND_HUMMOCKS);
+            relief = ((mid - 0.5) * 0.16 * nearMid * hummocks + stone * 0.05 * nearFine + ripple * (0.5 * OA_SAND_HEIGHT)) * amount;
 
-            half value = (broad - 0.5) * 0.12 + (mid - 0.5) * 0.11 * nearMid + (fine - 0.5) * 0.10 * nearFine;
+            half value = (broad - 0.5) * 0.12 + (mid - 0.5) * 0.11 * nearMid + (fine - 0.5) * 0.10 * nearFine * rock + ripple * (0.5 * OA_SAND_TONE);
             // Soil drifts a little toward brown or grey from place to place; stones are paler and greyer.
             half grey = dot(albedo, half3(0.3, 0.5, 0.2));
             half3 soil = lerp(albedo, albedo * half3(1.05, 1.0, 0.93), broad);
@@ -96,7 +153,8 @@ Shader "OrbitalAnte/Terrain"
             float4 positionOS : POSITION;
             float3 normalOS : NORMAL;
             half4 color : COLOR;
-            float3 direction : TEXCOORD0;
+            // The world's up at this corner (ground only), and in w how much of the ground here is not sand.
+            float4 direction : TEXCOORD0;
         };
 
         struct Varyings
@@ -105,7 +163,7 @@ Shader "OrbitalAnte/Terrain"
             float3 positionWS : TEXCOORD0;
             half3 normalWS : TEXCOORD1;
             half4 color : COLOR;
-            float3 direction : TEXCOORD2;
+            float4 direction : TEXCOORD2;
             float3 positionOS : TEXCOORD3;
             float3 upWS : TEXCOORD4;
         };
@@ -124,8 +182,8 @@ Shader "OrbitalAnte/Terrain"
             output.positionOS = input.positionOS.xyz * scale * _PaintScale;
             // Ground knows which way is up at every corner (planets are small, so "up" changes quickly). Rocks,
             // the ship and anything else without that information use "up" where the viewer is.
-            float3 upWS = TransformObjectToWorldDir(input.direction, false);
-            output.upWS = dot(input.direction, input.direction) > 0.25 ? upWS : _OA_SkyUp.xyz;
+            float3 upWS = TransformObjectToWorldDir(input.direction.xyz, false);
+            output.upWS = dot(input.direction.xyz, input.direction.xyz) > 0.25 ? upWS : _OA_SkyUp.xyz;
             return output;
         }
         ENDHLSL
@@ -156,7 +214,7 @@ Shader "OrbitalAnte/Terrain"
                 half3 farColor = albedo;
                 if (_FarBlend.z > 0.5)
                 {
-                    float3 d = normalize(input.direction);
+                    float3 d = normalize(input.direction.xyz);
                     float u = atan2(d.z, d.x) * 0.15915494;
                     float v = 1.0 - acos(clamp(d.y, -1.0, 1.0)) * 0.31830989;
                     // Work out the blur level from the direction, not from u, so the line where u wraps round
@@ -169,11 +227,19 @@ Shader "OrbitalAnte/Terrain"
                 // Paint only where the ground's own colour still shows.
                 // Smaller patches (things held in the hand) fade out sooner, so they never shimmer at a distance.
                 half3 normal = normalize(input.normalWS);
+                float3 up = input.upWS / max(0.0001, length(input.upWS));
+                // A world's own ground says which way is up at every corner; rocks and the ship do not.
+                half grounded = dot(input.direction.xyz, input.direction.xyz) > 0.25 ? 1.0 : 0.0;
+                // Worked out before the "if": how fast a value changes across the screen cannot be asked inside one.
+                float3 upOS = normalize(input.direction.xyz + float3(0.0, 1e-6, 0.0));
                 if (_Ground > 0.001)
                 {
-                    // Ground has its own break-up of colour in place of the painted one, and fine relief.
+                    // Ground has its own break-up of colour in place of the painted one, and fine relief. Sand only
+                    // where the mesh is a world's ground (anything else reads as none), drawn as sand over the band of
+                    // its share where the ground's colour turns.
+                    half sand = grounded * smoothstep(OA_SAND_EDGE_FROM, OA_SAND_EDGE_TO, saturate(1.0 - input.direction.w));
                     float relief;
-                    albedo = OA_Ground(albedo, input.positionOS, range, _Ground * (1.0 - blend), relief);
+                    albedo = OA_Ground(albedo, input.positionOS, upOS, sand, dot(normal, up), range, _Ground * (1.0 - blend), relief);
                     // Tilt the surface by the slope of that relief, found from how it changes across the screen.
                     float3 dpx = ddx(input.positionWS);
                     float3 dpy = ddy(input.positionWS);
@@ -192,12 +258,7 @@ Shader "OrbitalAnte/Terrain"
                 }
                 albedo = lerp(albedo, farColor, blend);
 
-                float3 up = input.upWS / max(0.0001, length(input.upWS));
-                // A world's own ground says which way is up at every corner; rocks and the ship do not.
-                half grounded = dot(input.direction, input.direction) > 0.25 ? 1.0 : 0.0;
                 half shade = OA_SunShade(input.positionWS);
-                // Worked out before the "if": how fast a value changes across the screen cannot be asked inside one.
-                float3 upOS = normalize(input.direction + float3(0.0, 1e-6, 0.0));
                 float upSpread = max(length(ddx(upOS)), length(ddy(upOS)));
                 if (_CloudShadow.x * grounded > 0.001)
                 {

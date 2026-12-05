@@ -208,7 +208,7 @@ namespace OrbitalAnte.Creatures
                 Tag(piece.gameObject, RollerPiece.Leg, leg);
                 _leg[leg] = piece;
             }
-            ModelDetail.Attach(gameObject, RollerLayout.Model, DetailRule.BodyRange * 1.1f, true);
+            ModelDetail.Attach(gameObject, RollerLayout.Model, CreatureDetail.RangeOf(RollerLayout.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new RollerOrders(), Vector3.zero);
         }

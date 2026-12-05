@@ -260,7 +260,7 @@ namespace OrbitalAnte.Creatures
             }
             // The jaw is only drawn: a hit on it lands on the skull behind it or passes.
             _jaw = Mesh(StalkerLayout.JawPiece, transform, false);
-            ModelDetail.Attach(gameObject, StalkerLayout.Model, DetailRule.BodyRange, true);
+            ModelDetail.Attach(gameObject, StalkerLayout.Model, CreatureDetail.RangeOf(StalkerLayout.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new StalkerOrders(), Vector3.zero);
         }

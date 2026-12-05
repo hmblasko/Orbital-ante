@@ -136,6 +136,11 @@ namespace OrbitalAnte.UI
             UiKit.LayoutLabel(card, "Turn off anything that bothers you. Saved between sessions.", 18, UiKit.Cream, 30f, TextAnchor.MiddleCenter, FontStyle.Normal);
             _defaults[Page.Feel] = Toggle(card, "Hitstop on limb pops", () => FeelSettings.Hitstop, v => FeelSettings.Hitstop = v).gameObject;
             Toggle(card, "Camera shake", () => FeelSettings.CameraShake, v => FeelSettings.CameraShake = v);
+            Toggle(card, "Heat shimmer under the engines", () => FeelSettings.HeatShimmer, v =>
+            {
+                FeelSettings.HeatShimmer = v;
+                OrbitalAnte.Playtest.PlaytestHooks.ShimmerSetting(v);
+            });
             Toggle(card, "Slow-mo on headshot kills", () => FeelSettings.HeadshotSlowMo, v => FeelSettings.HeadshotSlowMo = v);
             Toggle(card, "Aim assist (controller)", () => FeelSettings.AimAssist, v => FeelSettings.AimAssist = v);
             Toggle(card, "Tips for new players", () => FeelSettings.GuideTips, v => FeelSettings.GuideTips = v);

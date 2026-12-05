@@ -92,6 +92,38 @@ namespace OrbitalAnte.Tests
         }
 
         [Test]
+        public void TheFullPlaces_GoToWhatIsDrawnLargest_NotToWhatIsNearest()
+        {
+            // Eight troopers from 12 to 19 m and a Strider at 25 m (its range 1.6 of a body's, the trooper's shortened for
+            // its triangles). The Strider is drawn far larger than the furthest trooper, so it keeps its full copy and the
+            // furthest trooper wears its far copy (by distance alone it was the other way round).
+            float trooper = DetailRule.RangeFor(DetailRule.BodyRange, 21176), strider = DetailRule.RangeFor(DetailRule.BodyRange * 1.6f, 16212);
+            var distance = new[] { 12f, 13f, 14f, 15f, 16f, 17f, 18f, 19f, 25f };
+            var ranges = new[] { trooper, trooper, trooper, trooper, trooper, trooper, trooper, trooper, strider };
+            var counted = new bool[9];
+            for (int i = 0; i < 9; i++) counted[i] = true;
+            var far = new bool[9];
+            DetailRule.Pick(distance, ranges, counted, null, far, new float[9], 9, 8);
+            Assert.IsFalse(far[8], "the Strider at 25 m keeps its full copy");
+            Assert.IsTrue(far[7], "the trooper at 19 m gives up its place");
+            for (int i = 0; i < 7; i++) Assert.IsFalse(far[i], "trooper " + i);
+
+            // By triangles too: eight troopers and the Strider come to more than the full triangles allowed, and the one
+            // that goes is the trooper furthest into its range.
+            var cost = new[] { 21460f, 21460f, 21460f, 21460f, 21460f, 21460f, 21460f, 21460f, 16212f };
+            far = new bool[9];
+            DetailRule.Pick(distance, ranges, counted, null, far, new float[9], 9, DetailRule.FullBodies, cost, DetailRule.FullTriangles);
+            Assert.IsFalse(far[8], "the Strider keeps its full copy");
+            Assert.IsTrue(far[7], "the furthest trooper gives way");
+
+            // Things with the same range are still ranked by distance alone.
+            var same = new[] { trooper, trooper, trooper };
+            far = new bool[3];
+            DetailRule.Pick(new[] { 5f, 3f, 4f }, same, new[] { true, true, true }, null, far, new float[3], 3, 2);
+            Assert.IsTrue(far[0]); Assert.IsFalse(far[1]); Assert.IsFalse(far[2]);
+        }
+
+        [Test]
         public void TheSizeLimit_OnlyCountsBodies_AndCanBeSwitchedOff()
         {
             var distance = new[] { 2f, 3f, 4f };

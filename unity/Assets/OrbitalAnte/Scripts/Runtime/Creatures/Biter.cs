@@ -312,7 +312,7 @@ namespace OrbitalAnte.Creatures
             Tag(_tailFin.gameObject, BiterPiece.TailFin, 0);
 
             // A fish is about 2 m long: full detail only while it is drawn large (half a body's range).
-            ModelDetail.Attach(gameObject, BiterLayout.Model, DetailRule.BodyRange * 0.5f, true);
+            ModelDetail.Attach(gameObject, BiterLayout.Model, CreatureDetail.RangeOf(BiterLayout.Model), true);
             Everyone.Add(this);
             Pose(0.0001f, new BiterOrders(), Vector3.zero);
         }

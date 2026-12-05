@@ -79,6 +79,7 @@ namespace OrbitalAnte.Core
             OrbitalAnte.Look.ModelLibrary.ResetStatics();
             OrbitalAnte.Look.ModelDetail.ResetStatics();
             OrbitalAnte.Launch.LaunchConfig.ResetStatics();
+            OrbitalAnte.Launch.HeatShimmerFx.ResetStatics();
             OrbitalAnte.Cockpit.CockpitConfig.ResetStatics();
             OrbitalAnte.Spacewalk.SuitConfig.ResetStatics();
             OrbitalAnte.Enemies.EnemyConfig.ResetStatics();

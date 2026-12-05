@@ -63,6 +63,7 @@ If Unity shows red errors in the Console before you can press Play, stop and sen
 | E1 | The ship sits still on the pad until you fly it | |
 | E2 | Takeoff gives a little rush: smoke, grit, light, shake, sound | |
 | E3 | It still does on the fifth launch | |
+| E4 | As the engines blast the pad the view through the hot air swims for a second or two (heat shimmer), and fades as you climb; the cabin, console and landing camera never swim; pause > Feel > "Heat shimmer under the engines" turns it off | |
 
 ## F. Cockpit (Milestone 9)
 
@@ -127,7 +128,6 @@ If Unity shows red errors in the Console before you can press Play, stop and sen
 ## Known gaps, so they do not surprise you
 
 - Base buildings have no insides and no doors that open yet.
-- Heat shimmer at launch is not built.
 - Saved key bindings not loading back after a restart was reported earlier and is not yet fixed (line A4 checks it).
 - The ante timer, points, upgrades, loot, factions and the rest of Phase 2 are not in the game, on purpose.
 

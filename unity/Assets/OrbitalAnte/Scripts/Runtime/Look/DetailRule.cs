@@ -9,8 +9,9 @@ namespace OrbitalAnte.Look
     /// A thing goes over to its far copy a little beyond its range and comes back a little inside it, so one
     /// standing at the edge does not flicker between the two. Bodies are also counted: only a few are ever
     /// drawn in full, however many stand close, so that the worst frame of a big fight has a known size
-    /// (docs/performance_budget.md; an estimate until it is measured on the Deck). The places go to the
-    /// nearest, and to bodies in front of the player before ones behind, which are not drawn at all.
+    /// (docs/performance_budget.md; an estimate until it is measured on the Deck). The places go to what is
+    /// nearest for its size (its distance over its range), and to bodies in front of the player before ones
+    /// behind, which are not drawn at all.
     /// </summary>
     public static class DetailRule
     {
@@ -86,7 +87,8 @@ namespace OrbitalAnte.Look
         /// <summary>
         /// Decides for everything at once. <paramref name="far"/> holds what each was drawn as last time and is
         /// rewritten with what each should be drawn as now. Of the things that are <paramref name="counted"/>,
-        /// at most <paramref name="fullCap"/> stay full: the nearest, with one already full keeping its place
+        /// at most <paramref name="fullCap"/> stay full: the nearest for their size (distance over range: a thing
+        /// with twice the range is drawn as large at twice the distance), with one already full keeping its place
         /// against one a little nearer, so two at the same distance do not swap every time, and with one that is
         /// <paramref name="unseen"/> (may be null: all seen) giving way to one in view.
         /// <paramref name="scratch"/> is working room at least <paramref name="count"/> long; nothing is allocated.
@@ -115,9 +117,12 @@ namespace OrbitalAnte.Look
             {
                 bool was = far[i];
                 far[i] = Far(distance[i], range[i], was);
-                // How weak its claim to a full copy is: further is weaker, and so is not having one already,
-                // and so is standing where the player is not looking.
-                float d = float.IsNaN(distance[i]) ? float.MaxValue : distance[i];
+                // How weak its claim to a full copy is: how far it stands into its own range, so a Strider at 25 m (its
+                // range 38 m) claims before a trooper at 20 m (20.9 m), being drawn three times the size (pass 19's design
+                // review: by distance alone the creature went to its far copy first); weaker for not having one already,
+                // and for standing where the player is not looking. A thing with no range (always full) is measured
+                // against an ordinary body's.
+                float d = float.IsNaN(distance[i]) ? float.MaxValue : distance[i] / (range[i] > 0f ? range[i] : BodyRange);
                 if (was) d *= 1f + Slack;
                 if (unseen != null && unseen[i]) d *= Yield;
                 scratch[i] = d;

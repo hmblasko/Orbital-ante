@@ -211,6 +211,58 @@ the engine's namespace, which the rules project takes as the mark of a Unity fil
 runtime compiles apart from the two known `excludeLayers` errors. `tools/audio/qa.py`: PASS, 0 failed, the eight older
 warnings.
 
+## Pass 17 (4 Dec 2026): after the launch's heat shimmer
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | Unchanged: the shimmer carries no meaning to learn, and never touches the cabin, the console, the readouts or the landing camera | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | The last of Part B Milestone 8's six launch pieces: the view through the air the engines heat over the pad swims and fades as the ship climbs (`Launch/HeatShimmer.cs`, `OA_Shimmer.shader`, the same sums step for step). At a real lift-off on Earth the seat sees about 2.6 px for two seconds and a pole camera 2.7 px for four, Mars less, the Moon nothing; it is drawn for a camera only while it can move a pixel half a pixel, and warmed up on the pad so the first lift-off makes nothing new. Held by 32 rule tests on the real ship's numbers and judged in offline pictures at the Deck's 1280 x 800, none of it seen in Unity (`docs/reports/heat-shimmer.md`) | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the pictures in gap 14 |
+| 4 | Enjoyable gameplay | 8 | = | Unchanged | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Every run's first moment now has all of the launch Part B asks for: smoke, grit, light, shake, the roar and the heat | Moves with the other five, and with a playtest |
+
+Line 3 stays at 6: what holds it there is the guns, the seat view and nothing of the realism passes seen in Unity, and
+the shimmer is one piece of one milestone, judged only offline. The full rule tests ran after the pass's last fixes:
+3,481 tests, 3,480 passed, 0 failed, 1 skipped (the cabin bake check). The runtime compiles apart from the two known `excludeLayers` errors. The offline shader check: no failures.
+
+## Pass 18 (4 Dec 2026): after sand that looks like sand
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | Where the worm can be is now seen underfoot as well as in the ground's colour: on its sand no stones and the wind's ripples, changing over a few metres where the colour does and where its world ends (8.8 m across half of the edges measured on Mars and Titan, against 46.5 m had the relief followed the share of sand). Its heap stays a shade darker than the sand it is made of, and can be turned back to its old paint to compare | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Gap 14's three pictures (`docs/reports/sand-look.md`): sand drawn as sand near the eye (`GroundRelief`, the shader's sums in C# step for step: no stones, lower hummocks, lopsided ripples that wander, turn and break, never finer than four dots of the Deck's picture); the worm's heap in the colour of the ground it is thrown up from, a shade darker, on Mars, Titan, Saturn and Earth alike (it was two to five and a half times off the sand's brightness); the worm's far copy cut evenly, 4,656 triangles as drawn (was 6,395) and within a few millimetres of the full model where the old one was a box and tubes. Judged only offline (`tools/terrain_view`, Blender with the game's pictures, the Deck's shader compiler) | Unchanged: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. In the cloud: the other creatures' far copies (gap 16) |
+| 4 | Enjoyable gameplay | 8 | = | Unchanged | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+Line 3 stays at 6: gap 14 closes, but what holds the line is the guns, the seat view and nothing of the realism passes
+seen in Unity, and the design review found gap 16 open. The full rule tests ran after the pass's last fixes:
+3,505 tests, 3,504 passed, 0 failed, 1 skipped (the cabin bake check). The runtime compiles apart from the two known `excludeLayers` errors. The offline
+shader check: no failures. The ground shader on the Deck's GPU (offline): 56 vector registers and 18 waves, unchanged,
+2.4% more estimated work a pixel.
+
+## Pass 19 (4 Dec 2026): after every creature's far copy
+
+| # | Criterion | Score | Change | Evidence | Biggest gaps |
+|---|---|---|---|---|---|
+| 1 | Clear goal | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 2 | Easily understandable | 8 | = | A creature now reads as the same animal where it changes to its far copy (its armour, its weak place, which way it faces), and the Pack biter's warning is always shown on its full model, as every creature's already was | A Deck playtest; nothing seen in Unity |
+| 3 | Strong aesthetics | 6 | = | Gap 16 (`docs/reports/creature-far-copies.md`): every creature's far copy measured six ways from where the game first shows it, at the size each piece is drawn (`CreatureFarCopyTests`, 56 cases: the surface both ways within half a pixel, no hard lines of light the full model does not draw, each side of a thin shape lit as that side, the pictures at the full model's size, the colours as the Deck sees them), and all nine cut again by one method that gives every shape the same error (`oa.thin(..., fit=True)`). Pass 18's far copies fail 31 of the 56 (nine for carrying wound pieces never drawn) and the new ones none: within 0.32 of a pixel where they change, no hard line the full model does not draw (was up to 6.2 m a square metre), pictures stretched on at most 1.6% (was 48.6% of the Roller's plates), colours within 0.141 (was 0.40), the same triangles, 9% fewer corners, a quarter less on disk. In a crowd the full places now go to what is drawn largest. Judged only offline, in Blender with the game's pictures | Unchanged and not the cloud's: the guns (Matthew's downloads), the seat view (PR 72), nothing of the realism passes seen in Unity. Nothing left for line 3 in the cloud |
+| 4 | Enjoyable gameplay | 8 | = | Unchanged | A Deck playtest; nothing seen in Unity |
+| 5 | Fun unlockables | 8 | = | Unchanged | Nothing left that can be closed without the Deck |
+| 6 | All-round fun | 7 | = | Moves with the other five; line 3 holds it | Moves with the other five, and with a playtest |
+
+Line 3 stays at 6: gap 16 closes, but what holds the line is the guns, the seat view and nothing of the realism passes
+seen in Unity (the design review agrees, and says nothing for line 3 is left in the cloud). The full rule tests ran
+after the pass's last fixes: 3,556 tests, 3,555 passed, 0 failed, 1 skipped (the cabin bake check), the 51 new ones
+confirmed to run in the cloud. The runtime compiles apart from the two known `excludeLayers` errors.
+
+**The loop stops here.** Every line that the cloud can move is at 8; line 3 waits on Matthew's two decisions (the gun
+packs, PR 72) and, with line 6, on a Deck playtest. The one cloud step left is small next to those: measuring the
+people's far copies the creatures' way (gap 17).
+
 ## Gaps, biggest first
 
 1. ~~**Unlockables: goal unlocks.**~~ Done in pass 1.
@@ -241,12 +293,25 @@ warnings.
    sand has a colour of its own) and the Ambusher and the camps, with giving way within the shared cap, in pass 15
    (`docs/reports/ambusher-and-the-camps.md`). Left for the Deck to judge first: the hunter's drop from a cave roof and
    the skitter of its legs (the brief; pass 12's design review). Line 4 has nothing more that can be built in the cloud.
-14. **Aesthetics in the cloud: line 3's pieces that need neither the Deck nor Matthew.** From passes 14 and 15's "not
-   built": ~~the worm's tunnelling sound~~ (done in pass 16, `docs/reports/missing-sounds.md`, with every other sound
-   the game named but never had), its heap taking the ground's colour (it keeps its model's colour on every world,
-   Titan's dark sand too), the ground shader's stones left off the sand (it needs a channel the ground mesh does not
-   carry yet), and the worm's far copy brought down to about 4,800 triangles. The next pass picks the biggest of these,
-   or of gap 15, or of line 6, or reports that nothing more closes without the Deck.
-15. **Aesthetics in the cloud: the launch's heat shimmer.** Part B Milestone 8 asks for heat shimmer at takeoff;
-   `LaunchModel` already works out how much each moment gets, and nothing draws it (Part A: "Heat shimmer is not built
-   yet"). A screen-space bend over the flame's light, small enough for the Deck's budget, made and judged offline.
+14. ~~**Aesthetics in the cloud: line 3's pieces that need neither the Deck nor Matthew.**~~ The worm's tunnelling
+   sound was done in pass 16 (`docs/reports/missing-sounds.md`), and the rest in pass 18 (`docs/reports/sand-look.md`):
+   the ground's mesh carries the sand, the ground shader leaves its stones off it and draws the wind's ripples on it,
+   the worm's heap takes the colour of the ground under it, and the worm's far copy is cut evenly to 4,656 triangles
+   as drawn. Left for the Deck: whether the ripples hold still at 1280 x 800, and whether the heap is still seen coming.
+15. ~~**Aesthetics in the cloud: the launch's heat shimmer.**~~ Done in pass 17 (`docs/reports/heat-shimmer.md`): drawn
+   from `LaunchModel.Shimmer`, for the camera filling the screen and only while it can be seen, judged offline at the
+   Deck's screen size over a real lift-off. Left for the Deck: whether it reads as heat, whether it makes landing
+   harder, and what it costs (the report's protocol; On Pole Cameras is the first dial to lower).
+16. ~~**Aesthetics in the cloud: the other creatures' far copies.**~~ Done in pass 19
+   (`docs/reports/creature-far-copies.md`): every creature's far copy measured six ways from where it is first shown
+   (the surface both ways in pixels at the size it is drawn, hard lines of light, each side of a thin shape lit as
+   that side, picture stretch, colours as the Deck sees them; `CreatureFarCopyTests`) and all nine cut again by a fit
+   that gives every shape the same error, the wounds left out and the shading carried a stretch of faces at a time.
+   The Pack biter is drawn in full before it can take its turn, and full places in a crowd go to what is drawn largest.
+   Left for the Deck: whether any creature pops where it changes (the report's protocol).
+17. **Aesthetics in the cloud: the people's far copies measured the creatures' way.** The four soldiers' far copies
+   (`EnemyFar` and the others; Matthew's Tripo trooper and the three script-built kinds) are cut by the old method and
+   held only to their triangles, corners and holes (`ModelFileTests`). Measuring them as the creatures' are needs their
+   own scales (0.85 to 1.3), ranges (20 to 31 m) and, for the three untextured kinds, corner colours in place of the
+   pictures. Small next to the playtest: worth doing if the Deck shows far copies popping, or if the loop goes on while
+   the playtest waits.

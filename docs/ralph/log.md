@@ -1043,3 +1043,166 @@ blockers stand (the guns, the seat view, nothing of the realism passes seen in U
 **Left open:** nothing here has been heard, in Unity or on a Deck. Gap 14's pictures (the heap's colour, the stones off
 the sand, the far copy) and gap 15 (the launch's heat shimmer, which `LaunchModel.Shimmer` already works out) can still
 be built in the cloud, so the loop goes on. The eight older low-sound warnings wait for the Deck's speakers.
+
+## Pass 17 (4 Dec 2026): the launch's heat shimmer
+
+**Gap closed:** gap 15. Re-scored from the code first: 8/8/6/8/8/7, line 3 held at 6 by what the cloud cannot do. Of
+what the cloud can still do for line 3, the largest piece was Part B Milestone 8's heat shimmer: the last of the six
+launch pieces it names, worked out by `LaunchModel.Shimmer` since Milestone 8 and never drawn, in the first minute of
+every run. Weighed against the rest of gap 14 (each one creature on a few worlds).
+
+**Built** (report `docs/reports/heat-shimmer.md`):
+
+- `Launch/HeatShimmer.cs` (plain C#): the hot air (a layer over the ground and the exhaust column under the bells, in a
+  round bound, never inside the cabin), how far a line of sight is bent (six steps weighed by the lever, the column's
+  four only where the line passes it, the strength as a random walk through stirred air), which way (two sizes of rising
+  ripple read in the air near the eye, so neighbouring pixels swim together), never a colour from something nearer,
+  warming and cooling on game time, each showing's ripples from a place of their own, and the pixel gate: the most it
+  could move a pixel of a camera's picture (`MostPixels`), drawn from half a pixel until under a third (`Judge`).
+- `OA_Shimmer.shader`: the same sums step for step, as the first see-through draw, from URP's copies of the scene.
+- `HeatShimmerFx` on the ship: a column about the hot spot drawn from inside, only for the camera filling the screen
+  (the pilot's eyes or a pole camera; never the landing camera), the copies asked for once as it starts to show and
+  given back as it stops (`PostFx.SceneCopies`, both or neither), warmed up on the pad before the first lift-off.
+- The setting (pause > Feel, "Heat shimmer under the engines"), F3's words, the playtest log's HEAT SHIMMER section,
+  `ProjectSetup`'s "heat shimmer copies" step, the budget row, sign-off line E4.
+- `tools/terrain_view shimmer <view>`: the view at Earth's pad at the Deck's 1280 x 800, bent frame by frame by the
+  game's own C# (pictures in `/mnt/project-files/orbital-ante/ralph/pass17/`; not Unity screenshots).
+
+**Checked:** the full rule tests after the pass's last fixes: 3,481 tests, 3,480 passed, 0 failed, 1 skipped (the cabin bake check). New in this pass: `HeatShimmerTests` (32),
+on the real ship's numbers at the Deck's screen size, following a real lift-off from the pad (the seat on Earth 2.6 px
+at most, over 0.75 px for 1.9 s; a pole camera 2.7 px for 4.4 s; Mars 1.7 px; the Moon nothing; never visible and not
+drawn). The offline shader check: no failures. Offline Deck figures (RADV, Van Gogh): pixel shader 898 instructions,
+32 registers, no spills. The runtime compiles apart from the two known `excludeLayers` errors.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- game-designer: as first tuned the seat barely saw it (about a pixel for under a second at a real lift-off, inside the
+  heaviest shake), and the report's timings came from an 8 m/s climb. Applied: `mostAngle` 0.016 and `warmSeconds` 0.3
+  with the pole cameras held to 0.6 of it; a real lift-off in the rule tests; the pixel gate; `fineRise` 3.0 so the fine
+  ripples never step at 30 frames a second; every showing scattered; the setting renamed; principle 8, not 1. Scores: no
+  line moves.
+- unity-reviewer: no blockers. The first ignition would build the shader's program, URP's copy passes and a texture on
+  one frame (warmed up on the pad, and the log keeps each showing's worst early frames); a refused camera was asked
+  again every frame (kept); `SceneCopies` said yes when nothing was set (both or neither, with words); a "²" in the
+  shader (plain ASCII now).
+- deck-performance: no blockers. A pole camera filling the view is the dearest (1.2 to 1.9 ms with the copy): On Pole
+  Cameras is the first dial to lower; the seat paid full while the bend was under half a pixel (the pixel gate); the
+  first showing (the warm-up); per-frame reads and once-a-second conversions (gone); the log could not see the cost (it
+  keeps the worst frames and counts over 20 and 34 ms). Not applied: one noise call for both ripple directions (the
+  next lever), the copy's texture made afresh at each showing.
+
+**Scores after:** see `scorecard.md`, pass 17. No line moves: line 3 is held by the guns, the seat view and nothing of
+the realism passes seen in Unity, and the shimmer is judged only offline. Lines 8/8/6/8/8/7.
+
+**Left open:** nothing here has been seen in Unity or on a Deck. Gap 14's pictures (the heap's colour, the stones off
+the sand, the far copy) can still be built in the cloud, so the loop goes on.
+
+## Pass 18 (4 Dec 2026): sand that looks like sand
+
+**Gap closed:** gap 14. Re-scored from the code first: 8/8/6/8/8/7, line 3 held at 6 by what the cloud cannot do. Of
+what the cloud could still build for line 3, gap 14's three pieces were left (the stones off the sand, the worm's heap
+in the ground's colour, the worm's far copy), all from passes 14 and 15, and one piece of work: the sand where the worm
+lives, and its mark on it, drawn as sand. Line 6 had nothing larger.
+
+**Built** (report `docs/reports/sand-look.md`):
+
+- The ground's mesh carries the sand: `TerrainMesher` keeps each corner's `TerrainPoint.Sand` (`ChunkData.Sand`; a skirt
+  corner its edge's) and `PlanetSurface` hands it to the shader as UV0's fourth number, written as how much is not sand
+  (`GroundRelief.Packed`), so a mesh without it is no sand.
+- `OA_Ground` in `OA_Terrain.shader` and its C# twin `Planets/GroundRelief.cs` (the same sums, held together by the rule
+  tests; `tools/terrain_view` now draws with it instead of its own drifted copy): sand drawn as sand over a narrow band
+  of its share round the worm's sand and the colour's edge (`Shown`); on it no stones, lower hummocks and the wind's
+  ripples (0.7 m apart, 4 cm high, lopsided while a wave spans enough dots, wandering, turning, stronger in patches,
+  broken in the hummocks' hollows, off slip faces and the poles, gone before they could shimmer), behind a branch so
+  ground with no sand pays nothing for them.
+- `Creatures/HeapLook.cs` and `Ambusher.TintHeap`: the heap takes the colour of the ground under it, a shade darker,
+  over its paint as measured from the model's own files, held under the palest ground the realism rule allows, looked
+  at again as it moves and while it lies still (`OA.Sand.Tint`), only in linear colour; the dial
+  `AmbusherRules.heapTakesGround` and the playtest log's "its heap in its own paint".
+- The worm's far copy: `FAR_HOW` in `build_creatures.py` thins its small shapes too; 4,656 triangles as drawn (was
+  6,395), within a few millimetres of the full model both ways (`CreatureFarCopyTests`).
+- Pictures in `/mnt/project-files/orbital-ante/ralph/pass18/` (terrain_view and Blender, not Unity screenshots).
+
+**Checked:** the full rule tests after the pass's last fixes: 3,505 tests, 3,504 passed, 0 failed, 1 skipped (the cabin bake check). New in this pass: `GroundReliefTests` (13),
+`HeapLookTests` (5), `CreatureFarCopyTests` (6) and a `PlaytestLogTests` case, confirmed to run in the cloud. Across 12
+edges of Mars's and Titan's sand the stones give way to ripples over 8.8 m (half of them), against 46.5 m had they
+followed the share; nothing of a ripple finer than four dots is drawn at more than 0.054 of its height (0.391 before
+the review); 13% of the sand has no ripples and 56% full ones; the heap is the ground's hue at 0.7 of its brightness on
+Mars, Titan and Saturn (0.68 on Earth). The offline shader check: no failures. Offline Deck figures (RADV, Van Gogh,
+the matrix swizzle written out in a scratch copy): 56 registers and 18 waves before and after, 2.4% more estimated work
+a pixel. The runtime compiles apart from the two known `excludeLayers` errors.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- unity-reviewer: nothing that must be fixed. In gamma colour the heap would turn near white (only in linear colour
+  now); a heap lying still was never looked at again (every 2 s); the look on the main thread is safe (a profiler
+  marker and a budget line); one draw outside the SRP Batcher (noted).
+- game-designer: the edge was in the wrong place, ripples up to 70 m outside the worm's sand (the band); the heap is
+  right for realism but too faint at range, and serves realism, not rule 7 (`Fresh` 0.7, `MostLight` 0.71, the dial,
+  the protocol's absolute bar); the steep side would shimmer first (eased out from 12 to 8 dots); the crests never
+  ended (breaks); CLAUDE.md drift (fixed). Scores: no line moves; next is gap 16, then the Deck playtest.
+- deck-performance: the first offline figures were wrong (glslang turned the matrix swizzle into nonsense and the
+  ground's noise was dropped: 56 registers and 18 waves, not 40 and 24; `OA_Model` and `OA_Water` use the same swizzle,
+  so pass 6's figures for `OA_Model` are suspect); ground with no sand paid for the ripples (the branch); 1.5 MB more
+  vertex memory (in the budget; the colour's alpha not used, see the report).
+
+**Scores after:** see `scorecard.md`, pass 18. No line moves: line 3 is held by the guns, the seat view and nothing of
+the realism passes seen in Unity, and the design review found the other creatures' far copies (gap 16) open. Lines
+8/8/6/8/8/7.
+
+**Left open:** nothing here has been seen in Unity or on a Deck. Gap 16 (every creature's far copy measured as the
+worm's is, with checks for facets and picture stretch, the Roller and the Sprinter cut again) can be built in the cloud,
+so the loop goes on; after it, the design review says to ask for the Deck playtest and Matthew's two line-3 decisions.
+
+## Pass 19 (4 Dec 2026): every creature's far copy
+
+**Gap closed:** gap 16. Re-scored from the code first: 8/8/6/8/8/7, line 3 held at 6 by what the cloud cannot do. Gap
+16 was the last piece of line 3 the cloud could build, and pass 18's design review said to stop after it.
+
+**Built** (report `docs/reports/creature-far-copies.md`):
+
+- `CreatureFarCopyTests` grew from the worm's 6 checks to 56 cases over all nine kinds, each judged from where the game
+  first shows the far copy and at the size each piece is drawn (`PixelIn`): triangles and corners as drawn, no wound
+  piece; the surface both ways within the lesser of a tenth of a piece's half-width and half a pixel; no more hard
+  lines of light than the full model plus 0.5 m a square metre (the facet check, as it is seen); each side of a thin
+  shape lit as that side; pictures at the full model's size (the stretch check); colours as the Deck sees them (95th
+  per cent and average); every creature class changing where the tests judge it; the Pack biter's turn.
+- `oa.thin(..., fit=True)` in `oa_blender.py`: every shape cut to the fewest triangles that keep it within one error,
+  the same share of its piece's half-width for every shape, found by halving to fit `FAR_SHARE` 0.30 of the full
+  model as drawn; what is left over goes to the shape furthest off; shading carried from the full model a stretch of
+  faces at a time; places on the pictures from the full model's file (`oa.pictures_from`). `FAR_HOW` is empty. All nine
+  far copies cut again (far copies only); the wound pieces are out of them.
+- `Creatures/CreatureDetail.cs`: one function for each kind's range, which the eight creature classes and the tests
+  share. The Pack biter's range is 0.6 of a body's, so it is drawn in full before it can ask for its turn
+  (`BiterBrain.BidWithin`).
+- `DetailRule.Pick`: full places go nearest for its size (distance over range), not nearest.
+- `Tests/EditMode/TestPicture.cs`: the PNG reading shared with `HeapLookTests`.
+- Pictures in `/mnt/project-files/orbital-ante/ralph/pass19/` (Blender with the game's pictures, not Unity screenshots).
+
+**Checked:** the full rule tests after the pass's last fixes: 3,556 tests, 3,555 passed, 0 failed, 1 skipped (the cabin
+bake check); the 51 new ones (50 far copy cases and a `DetailRuleTests` case) confirmed to run in the cloud. Pass 18's
+far copies fail 31 of the 56. The new ones: 27 to 30% of the full models' triangles as drawn, 19 to 43% of their
+corners; within 0.32 of a pixel where they change; no piece draws more hard lines than its full model; at most 0.2%
+lit from another side; pictures stretched on at most 1.6%; colours within 0.141 (0.036 on average); seen from inside
+0.00%; 1,017 KB on disk (1,360 before). The runtime compiles apart from the two known `excludeLayers` errors.
+
+**Specialist reviews** (the report's "Reviews" section has all of them):
+
+- deck-performance: neutral on the Deck. The far files kept the wound pieces, never drawn (left out now, and tested);
+  the tests' garbage and cache in Unity's runner (one stack a thread, structs, the cache let go).
+- game-designer: the Screamer's far wings lit from their rims, 38% and 52% (shading carried a stretch of faces at a
+  time, and a test); the belly and the hunter's head thinnest (declined as a rule: the same error for every shape, and
+  both are within a third of a pixel; the head took the leftover); bars a player would not see (pixels at the drawn
+  size, an average colour bar, hard lines 0.5); full places by size; the Pack biter's turn on its far copy; the stretch
+  bar (3%). Line 3 stays 6; nothing for it left in the cloud.
+- unity-reviewer: the Cave hunter's far legs drew 5.4 m of hard lines a square metre (fixed by the same shading); the
+  docs' old figures (updated); pixels in the model's metres (`PixelIn`); the crowd putting a far copy closer (the
+  protocol); `AssetsFolder` (kept); the run time under Mono (not measured).
+
+**Scores after:** see `scorecard.md`, pass 19. No line moves: line 3 is held by the guns, the seat view and nothing of
+the realism passes seen in Unity. Lines 8/8/6/8/8/7.
+
+**Left open:** nothing here has been seen in Unity or on a Deck. **The loop stops**: nothing more that matters closes
+in the cloud. It asks Matthew for a Deck playtest (the protocols of passes 8 to 19's reports) and his two line-3
+decisions (the gun packs, PR 72). The one cloud step left, the people's far copies measured the creatures' way, is
+gap 17.
