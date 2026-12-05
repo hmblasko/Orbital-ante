@@ -215,6 +215,8 @@ namespace OrbitalAnte.Tasks
             if (!ReadoutFocus.TipMayStart(tip, AnteLoop.InFight)) return;
             Remember(tip);
             _tip.text = RunGuide.Text(tip, Keys(), d.Target);
+            // In the seat the dash strip and its lamps sit low in the middle, so the tip goes above them.
+            ((RectTransform)_tip.transform).anchoredPosition = new Vector2(0f, FlightHud.Showing ? FlightHud.TopOfDisplay + 12f : 190f);
             _tip.canvasRenderer.SetAlpha(1f);
             _tip.gameObject.SetActive(true);
             _tipLeft = RunGuide.TipSeconds;
